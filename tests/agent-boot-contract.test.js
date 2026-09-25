@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 const boot = readFileSync("scripts/agent/boot.mjs", "utf8");
 const agent = readFileSync("scripts/agent/image-agent.mjs", "utf8");
 const browser = readFileSync("scripts/agent/chatgpt-project.mjs", "utf8");
+const readiness = readFileSync("scripts/agent/generation-readiness.mjs", "utf8");
 const routes = readFileSync("src/server/agent-control-routes.ts", "utf8");
+const agentControl = readFileSync("src/client/AgentControl.tsx", "utf8");
 const migration = readFileSync("migrations/0009_agent_boot_control.sql", "utf8");
 const envExample = readFileSync(".env.example", "utf8");
 const packageJson = readFileSync("package.json", "utf8");
@@ -39,6 +41,18 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).not.toContain("CHATGPT_MAJU_GENERATION_CHAT_URL");
   });
 
+  it("does not claim jobs until the fixed ChatGPT Project is verified", () => {
+    expect(readiness).toContain("export function probeGenerationTarget()");
+    expect(readiness).toContain("Projeto ChatGPT não encontrado");
+    expect(readiness).toContain("projectPageValid");
+    expect(readiness).toContain("writeProjectCache(url)");
+    expect(agent).toContain("probeGenerationTarget");
+    expect(agent).toContain("if (!readiness.ok)");
+    expect(agent.indexOf("if (!readiness.ok)")).toBeLessThan(agent.indexOf("const item = await nextItem()"));
+    expect(agentControl).toContain('state === "error" ? "Bloqueado"');
+    expect(agentControl).toContain("readinessDetail");
+  });
+
   it("never takes over the visible Chrome session", () => {
     expect(browser).not.toContain("chrome.activate()");
     expect(browser).not.toContain("set frontmost to true");
@@ -48,6 +62,7 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).toContain("set minimized of w to true");
     expect(browser).toContain("input.files = transfer.files");
     expect(browser).toContain("send.click()");
+    expect(readiness).toContain("set minimized of w to true");
   });
 
   it("keeps DNA above text above external references", () => {
