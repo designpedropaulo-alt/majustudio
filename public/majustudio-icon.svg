@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">MAJU icon</title>
+  <desc id="desc">Minimal M icon inside a rounded square.</desc>
+  <style>
+    .frame{stroke:#D8D5CF}.mark{fill:#111111}
+    @media (prefers-color-scheme: dark){.frame{stroke:#55575d}.mark{fill:#F3F3F0}}
+  </style>
+  <rect class="frame" x="16" y="16" width="224" height="224" rx="42" fill="none" stroke-width="6"/>
+  <path class="mark" d="M72 178V78h24l32 43 32-43h24v100h-26v-61l-30 39-30-39v61z"/>
+</svg>
