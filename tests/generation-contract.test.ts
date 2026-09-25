@@ -20,16 +20,18 @@ const dna = {
 };
 
 describe("generation orchestration contract", () => {
-  it("builds one ChatGPT item for normal image generation with multiple references", () => {
+  it("builds one ChatGPT item for normal image generation with connected DNA and multiple references", () => {
     const text = node("t", "text", "Troque a roupa");
+    const identity = node("dna", "dna");
     const refA = { ...node("r1", "upload"), assetId: "a1" };
     const refB = { ...node("r2", "upload"), assetId: "a2" };
     const image = node("img", "image", "Preserve o cenário");
     const board: CanvasBoard = {
       version: 2,
       viewport: { x: 0, y: 0, zoom: 1 },
-      nodes: [text, refA, refB, image],
+      nodes: [text, identity, refA, refB, image],
       edges: [
+        { id: "e0", source: identity.id, target: image.id, role: "identity" },
         { id: "e1", source: text.id, target: image.id, role: "prompt" },
         { id: "e2", source: refA.id, target: image.id, role: "composition" },
         { id: "e3", source: refB.id, target: image.id, role: "clothes" },
@@ -43,8 +45,23 @@ describe("generation orchestration contract", () => {
     expect(built.items[0].references.map((r) => r.role)).toEqual(["composition", "clothes"]);
     expect(built.items[0].prompt).toContain("Troque a roupa");
     expect(built.items[0].prompt).toContain("Preserve o cenário");
+    expect(built.items[0].controls.identity).toBe("maju");
     expect(built.items[0].dna?.authorityAssetIds.identityBoard).toBe("board-1");
     expect(built.items[0].dna?.authorityAssetIds.faceClose).toEqual(["face-1", "face-2"]);
+  });
+
+  it("does not inject MAJU DNA when the DNA node is not connected", () => {
+    const text = node("t", "text", "Retrato em luz natural");
+    const image = node("img", "image");
+    const board: CanvasBoard = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [text, image],
+      edges: [{ id: "e1", source: text.id, target: image.id, role: "prompt" }],
+    };
+    const built = buildGenerationRequests({ projectId: "p", sourceNode: image, board, dna });
+    expect(built.items[0].controls.identity).toBe("free");
+    expect(built.items[0].dna).toBeNull();
   });
 
   it("maps ten batch references to ten independent ChatGPT items", () => {
@@ -58,12 +75,14 @@ describe("generation orchestration contract", () => {
       instruction: index === 1 ? "trocar a roupa" : "",
     }));
     const text = node("t", "text", "Substituir pela MAJU");
+    const identity = node("dna", "dna");
     const image = node("img", "image");
     const board: CanvasBoard = {
       version: 2,
       viewport: { x: 0, y: 0, zoom: 1 },
-      nodes: [batch, text, image],
+      nodes: [batch, text, identity, image],
       edges: [
+        { id: "e0", source: identity.id, target: image.id, role: "identity" },
         { id: "e1", source: batch.id, target: image.id, role: "batch" },
         { id: "e2", source: text.id, target: image.id, role: "prompt" },
       ],
@@ -74,6 +93,7 @@ describe("generation orchestration contract", () => {
     expect(built.items).toHaveLength(10);
     expect(built.items[1].prompt).toContain("trocar a roupa");
     expect(built.items.every((item) => item.engine === "chatgpt")).toBe(true);
+    expect(built.items.every((item) => item.dna?.authorityAssetIds.identityBoard === "board-1")).toBe(true);
   });
 
   it("creates an automatic ChatGPT anchor before motion transfer when no anchor is connected", () => {
