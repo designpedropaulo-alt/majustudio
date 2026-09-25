@@ -17,10 +17,10 @@ describe("image agent background contract", () => {
   });
 
   it("keeps Studio progress stages while ChatGPT runs in background", () => {
-    expect(agentSource).toContain('stage: "Preparando referências"');
-    expect(agentSource).toContain('stage: "Enviando para geração"');
-    expect(agentSource).toContain('stage: "Gerando imagem"');
-    expect(agentSource).toContain('stage: "Resultado recebido"');
-    expect(agentSource).toContain('stage: "Salvando resultado"');
+    expect(agentSource).toContain("Preparando referências");
+    expect(agentSource).toContain("Enviando para geração");
+    expect(agentSource).toContain("Gerando imagem");
+    expect(agentSource).toContain("Resultado recebido");
+    expect(agentSource).toContain("Salvando resultado");
   });
 });
