@@ -25,10 +25,11 @@ type CanvasRow = { board_json: string };
 type DnaRow = {
   traits_json: string;
   rules_json: string;
-  face_asset_id: string | null;
-  half_body_asset_id: string | null;
-  full_body_asset_id: string | null;
-  back_asset_id: string | null;
+  identity_board_asset_id: string | null;
+};
+type DnaAuthorityIdRow = {
+  group_key: "face_close" | "expression_angle" | "full_body" | "back";
+  asset_id: string;
 };
 type RunRow = {
   id: string; project_id: string; source_node_id: string; kind: GenerationRun["kind"]; engine: GenerationRun["engine"];
@@ -73,16 +74,38 @@ async function readCanvas(db: D1Database, projectId: string): Promise<CanvasBoar
 
 async function readDnaSnapshot(db: D1Database): Promise<GenerationDnaSnapshot | null> {
   const row = await db.prepare(
-    `SELECT traits_json,rules_json,face_asset_id,half_body_asset_id,full_body_asset_id,back_asset_id
+    `SELECT traits_json,rules_json,identity_board_asset_id
      FROM dna_profiles WHERE id='maju'`,
   ).first<DnaRow>();
   if (!row) return null;
+
+  const authorityResult = await db.prepare(
+    `SELECT group_key,asset_id
+     FROM dna_authority_assets
+     WHERE profile_id='maju'
+     ORDER BY group_key ASC,sort_order ASC,created_at ASC`,
+  ).all<DnaAuthorityIdRow>();
+
+  const authorityAssetIds: GenerationDnaSnapshot["authorityAssetIds"] = {
+    identityBoard: row.identity_board_asset_id,
+    faceClose: [],
+    expressionAngle: [],
+    fullBody: [],
+    back: [],
+  };
+  for (const authority of authorityResult.results ?? []) {
+    if (authority.group_key === "face_close") authorityAssetIds.faceClose.push(authority.asset_id);
+    else if (authority.group_key === "expression_angle") authorityAssetIds.expressionAngle.push(authority.asset_id);
+    else if (authority.group_key === "full_body") authorityAssetIds.fullBody.push(authority.asset_id);
+    else if (authority.group_key === "back") authorityAssetIds.back.push(authority.asset_id);
+  }
+
   const rules = JSON.parse(row.rules_json);
   return {
     profileId: "maju",
     traits: JSON.parse(row.traits_json),
     rules: Array.isArray(rules) ? rules.filter((item): item is string => typeof item === "string") : [],
-    authorityAssetIds: { face: row.face_asset_id, halfBody: row.half_body_asset_id, fullBody: row.full_body_asset_id, back: row.back_asset_id },
+    authorityAssetIds,
   };
 }
 

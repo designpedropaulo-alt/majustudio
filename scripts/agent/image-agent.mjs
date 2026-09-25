@@ -183,6 +183,18 @@ function buildPrompt(request, labels) {
   ].filter(Boolean).join("\n\n");
 }
 
+function dnaAttachments(dna) {
+  const ids = dna?.authorityAssetIds;
+  if (!ids) return [];
+  const result = [];
+  if (ids.identityBoard) result.push([ids.identityBoard, "MAJU IDENTITY BOARD — canonical visual overview"]);
+  for (const id of (ids.faceClose || []).slice(0, 2)) result.push([id, "MAJU FACE / CLOSE — highest facial identity authority"]);
+  for (const id of (ids.expressionAngle || []).slice(0, 1)) result.push([id, "MAJU EXPRESSION / ANGLE — canonical facial variation"]);
+  for (const id of (ids.fullBody || []).slice(0, 1)) result.push([id, "MAJU FULL BODY — canonical body and proportion authority"]);
+  for (const id of (ids.back || []).slice(0, 1)) result.push([id, "MAJU BACK — canonical rear hair and proportion authority"]);
+  return result;
+}
+
 async function prepare(item) {
   const dir = path.join(TMP_DIR, item.id);
   mkdirSync(dir, { recursive: true });
@@ -210,10 +222,7 @@ async function prepare(item) {
     await add(source.assetId, "SOURCE VIDEO FRAME", { sourceFrame: true });
   }
 
-  const dna = item.request?.dna;
-  if (dna?.authorityAssetIds?.face) await add(dna.authorityAssetIds.face, "MAJU FACE — highest identity authority");
-  const body = dna?.authorityAssetIds?.fullBody || dna?.authorityAssetIds?.halfBody;
-  if (body) await add(body, "MAJU BODY — highest body/proportion authority");
+  for (const [assetId, label] of dnaAttachments(item.request?.dna)) await add(assetId, label);
 
   if (item.request?.purpose !== "video_anchor") {
     for (const reference of item.request?.references || []) {

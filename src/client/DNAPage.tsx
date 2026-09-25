@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import type { DnaAuthorityIds, DnaHistoryEntry, DnaProfile, DnaSectionKey, DnaTraits } from "../shared/dna";
-import type { IdentityVariant, LibraryAsset } from "../shared/library";
-import { StudioSelect } from "./StudioSelect";
+import type { DnaAuthorityGroup, DnaAuthorityIds, DnaHistoryEntry, DnaProfile, DnaSectionKey, DnaTraits } from "../shared/dna";
+import { EMPTY_DNA_AUTHORITY_IDS } from "../shared/dna";
+import type { LibraryAsset } from "../shared/library";
+import { AssetPicker } from "./AssetPicker";
 import "./dna.css";
 
 type Modal = "edit" | "authorities" | "history" | null;
 
-const AUTHORITY_META: Array<{ key: IdentityVariant; label: string; description: string }> = [
-  { key: "face", label: "Rosto", description: "Autoridade facial" },
-  { key: "half_body", label: "Meio corpo", description: "Proporção superior" },
-  { key: "full_body", label: "Corpo inteiro", description: "Proporção corporal" },
-  { key: "back", label: "Costas", description: "Referência posterior" },
+type AuthorityMeta = {
+  key: DnaAuthorityGroup;
+  label: string;
+  description: string;
+};
+
+const AUTHORITY_META: AuthorityMeta[] = [
+  { key: "face_close", label: "Rosto / Close", description: "Identidade facial principal" },
+  { key: "expression_angle", label: "Expressões e ângulos", description: "Sorrisos, olhares, perfil e variações naturais" },
+  { key: "full_body", label: "Corpo inteiro", description: "Proporções corporais e silhueta" },
+  { key: "back", label: "Costas", description: "Cabelo e proporção posterior" },
 ];
 
 const SECTION_META: Array<{ key: DnaSectionKey; label: string; fields: Array<{ key: string; label: string }> }> = [
@@ -42,7 +49,8 @@ export function DNAPage() {
   const [modal, setModal] = useState<Modal>(null);
   const [draftTraits, setDraftTraits] = useState<DnaTraits | null>(null);
   const [draftRules, setDraftRules] = useState<string[]>([]);
-  const [draftAuthorities, setDraftAuthorities] = useState<DnaAuthorityIds>({ face: null, half_body: null, full_body: null, back: null });
+  const [draftAuthorities, setDraftAuthorities] = useState<DnaAuthorityIds>(structuredClone(EMPTY_DNA_AUTHORITY_IDS));
+  const [draftIdentityBoard, setDraftIdentityBoard] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -69,7 +77,8 @@ export function DNAPage() {
 
   useEffect(() => { load(); }, []);
 
-  const authorityCount = useMemo(() => profile ? Object.values(profile.authorities).filter(Boolean).length : 0, [profile]);
+  const authorityImageCount = useMemo(() => profile ? Object.values(profile.authorities).reduce((sum, assets) => sum + assets.length, 0) : 0, [profile]);
+  const authorityGroupCount = useMemo(() => profile ? Object.values(profile.authorities).filter((assets) => assets.length > 0).length : 0, [profile]);
 
   function openEdit() {
     if (!profile) return;
@@ -81,11 +90,12 @@ export function DNAPage() {
   function openAuthorities() {
     if (!profile) return;
     setDraftAuthorities({
-      face: profile.authorities.face?.id ?? null,
-      half_body: profile.authorities.half_body?.id ?? null,
-      full_body: profile.authorities.full_body?.id ?? null,
-      back: profile.authorities.back?.id ?? null,
+      face_close: profile.authorities.face_close.map((asset) => asset.id),
+      expression_angle: profile.authorities.expression_angle.map((asset) => asset.id),
+      full_body: profile.authorities.full_body.map((asset) => asset.id),
+      back: profile.authorities.back.map((asset) => asset.id),
     });
+    setDraftIdentityBoard(profile.identityBoard ? [profile.identityBoard.id] : []);
     setModal("authorities");
   }
 
@@ -103,7 +113,7 @@ export function DNAPage() {
   }
 
   async function saveAuthorities() {
-    await save({ authorityIds: draftAuthorities });
+    await save({ authorityIds: draftAuthorities, identityBoardId: draftIdentityBoard[0] ?? null });
   }
 
   async function save(payload: Record<string, unknown>) {
@@ -126,6 +136,14 @@ export function DNAPage() {
     }
   }
 
+  function assetsForGroup(group: DnaAuthorityGroup) {
+    if (group === "face_close" || group === "expression_angle") return identityAssets.filter((asset) => asset.identityVariant === "face");
+    if (group === "full_body") return identityAssets.filter((asset) => asset.identityVariant === "full_body" || asset.identityVariant === "half_body");
+    return identityAssets.filter((asset) => asset.identityVariant === "back");
+  }
+
+  const identityBoards = identityAssets.filter((asset) => asset.identityVariant === "identity_board");
+
   if (loading) return <main className="dnaPage"><div className="dnaState">Carregando DNA Maju…</div></main>;
   if (!profile) return <main className="dnaPage"><div className="dnaState">{error || "DNA Maju indisponível."}</div></main>;
 
@@ -136,7 +154,7 @@ export function DNAPage() {
           <div className="dnaStatus"><span className="dnaStatusDot" /> Identidade principal ativa</div>
           <div className="eyebrow">DNA MAJU</div>
           <h1>A identidade oficial da MAJU.</h1>
-          <p>Defina as autoridades visuais e as características que devem permanecer consistentes em todas as gerações. A Biblioteca guarda os arquivos; aqui você decide o que é canônico.</p>
+          <p>Defina os grupos de autoridades visuais e as características que devem permanecer consistentes em todas as gerações. A Biblioteca guarda os arquivos; aqui você decide o que é canônico.</p>
         </div>
         <button className="primaryButton" type="button" onClick={openEdit}>Editar DNA</button>
       </section>
@@ -146,32 +164,36 @@ export function DNAPage() {
       <section className="dnaOverview">
         <article className="dnaPanel">
           <div className="dnaPanelHead">
-            <div><h2>Autoridades visuais</h2><p>As imagens oficiais usadas como referência de identidade.</p></div>
+            <div><h2>Autoridades visuais</h2><p>Cada grupo pode usar várias imagens canônicas. Meio corpo não é obrigatório.</p></div>
             <button className="secondaryButton" type="button" onClick={openAuthorities}>Gerenciar</button>
           </div>
           <div className="dnaAuthorityGrid">
             {AUTHORITY_META.map((meta) => {
-              const asset = profile.authorities[meta.key];
+              const assets = profile.authorities[meta.key];
               return (
                 <article className="dnaAuthorityCard" key={meta.key}>
-                  <div className="dnaAuthorityVisual">
-                    {asset ? <img src={asset.url} alt={`${meta.label}: ${asset.name}`} /> : <div className="dnaAuthorityEmpty">Sem imagem</div>}
-                    <span className="dnaCanonicalBadge">CANÔNICA</span>
-                  </div>
-                  <div className="dnaAuthorityMeta"><strong>{meta.label}</strong><span>{asset?.name ?? meta.description}</span></div>
+                  <AuthorityMosaic assets={assets} label={meta.label} />
+                  <div className="dnaAuthorityMeta"><strong>{meta.label}</strong><span>{assets.length ? `${assets.length} imagem(ns) canônica(s)` : meta.description}</span></div>
                 </article>
               );
             })}
+          </div>
+          <div className="dnaIdentityBoardRow">
+            <div>
+              <strong>Identity Board</strong>
+              <span>Montagem canônica complementar enviada ao ChatGPT; não conta como autoridade individual.</span>
+            </div>
+            {profile.identityBoard ? <img src={profile.identityBoard.url} alt={profile.identityBoard.name} /> : <div className="dnaIdentityBoardEmpty">Não definido</div>}
           </div>
         </article>
 
         <article className="dnaPanel">
           <div className="dnaPanelHead"><div><h2>Resumo do DNA</h2><p>Estado atual da identidade principal.</p></div></div>
           <div className="dnaSummary">
-            <div className="dnaMetric"><strong>{String(authorityCount).padStart(2, "0")}</strong><span>autoridades definidas</span></div>
-            <div className="dnaMetric"><strong>01</strong><span>identidade ativa</span></div>
-            <div className="dnaMetric"><strong>06</strong><span>grupos de características</span></div>
-            <div className="dnaMetric"><strong>{Math.round((authorityCount / 4) * 100)}%</strong><span>autoridades visuais</span></div>
+            <div className="dnaMetric"><strong>{String(authorityImageCount).padStart(2, "0")}</strong><span>imagens canônicas</span></div>
+            <div className="dnaMetric"><strong>{authorityGroupCount}/4</strong><span>grupos preenchidos</span></div>
+            <div className="dnaMetric"><strong>{profile.identityBoard ? "01" : "00"}</strong><span>Identity Board</span></div>
+            <div className="dnaMetric"><strong>{Math.round((authorityGroupCount / 4) * 100)}%</strong><span>grupos visuais</span></div>
           </div>
         </article>
       </section>
@@ -208,25 +230,33 @@ export function DNAPage() {
       </div>
 
       {modal === "authorities" && (
-        <ModalShell title="Autoridades visuais" description="Escolha, para cada posição, um arquivo de Identidade já salvo na Biblioteca." onClose={() => !busy && setModal(null)}>
+        <ModalShell title="Autoridades visuais" description="Selecione várias imagens por grupo. Todo seletor de imagem usa miniaturas para você reconhecer o arquivo visualmente." wide onClose={() => !busy && setModal(null)}>
           <div className="dnaAuthorityForm">
-            {AUTHORITY_META.map((meta) => {
-              const options = [
-                { value: "none", label: "Nenhuma imagem" },
-                ...identityAssets.filter((asset) => asset.identityVariant === meta.key).map((asset) => ({ value: asset.id, label: asset.name })),
-              ];
-              return (
-                <label className="dnaField" key={meta.key}>
-                  <span>{meta.label}</span>
-                  <StudioSelect
-                    value={draftAuthorities[meta.key] ?? "none"}
-                    options={options}
-                    ariaLabel={`Autoridade de ${meta.label}`}
-                    onChange={(value) => setDraftAuthorities((current) => ({ ...current, [meta.key]: value === "none" ? null : value }))}
-                  />
-                </label>
-              );
-            })}
+            {AUTHORITY_META.map((meta) => (
+              <div className="dnaField" key={meta.key}>
+                <div className="dnaFieldHead"><strong>{meta.label}</strong><span>{meta.description}</span></div>
+                <AssetPicker
+                  assets={assetsForGroup(meta.key)}
+                  value={draftAuthorities[meta.key]}
+                  ariaLabel={`Autoridades de ${meta.label}`}
+                  placeholder={`Selecionar ${meta.label.toLowerCase()}`}
+                  onChange={(ids) => setDraftAuthorities((current) => ({ ...current, [meta.key]: ids }))}
+                  disabled={busy}
+                />
+              </div>
+            ))}
+            <div className="dnaField dnaBoardField">
+              <div className="dnaFieldHead"><strong>Identity Board</strong><span>Uma montagem canônica complementar. Não substitui as imagens separadas.</span></div>
+              <AssetPicker
+                assets={identityBoards}
+                value={draftIdentityBoard}
+                ariaLabel="Identity Board da MAJU"
+                placeholder="Selecionar Identity Board"
+                maxSelections={1}
+                onChange={setDraftIdentityBoard}
+                disabled={busy}
+              />
+            </div>
           </div>
           <div className="modalActions"><button className="secondaryButton" type="button" onClick={() => setModal(null)} disabled={busy}>Cancelar</button><button className="primaryButton" type="button" onClick={saveAuthorities} disabled={busy}>{busy ? "Salvando..." : "Salvar autoridades"}</button></div>
         </ModalShell>
@@ -279,6 +309,16 @@ export function DNAPage() {
   );
 }
 
+function AuthorityMosaic({ assets, label }: { assets: LibraryAsset[]; label: string }) {
+  if (!assets.length) return <div className="dnaAuthorityVisual"><div className="dnaAuthorityEmpty">Sem imagens</div><span className="dnaCanonicalBadge">0</span></div>;
+  return (
+    <div className={`dnaAuthorityVisual dnaAuthorityMosaic count-${Math.min(assets.length, 4)}`}>
+      {assets.slice(0, 4).map((asset) => <img key={asset.id} src={asset.url} alt={`${label}: ${asset.name}`} />)}
+      <span className="dnaCanonicalBadge">{assets.length}</span>
+    </div>
+  );
+}
+
 function ModalShell({ title, description, children, onClose, wide = false }: { title: string; description: string; children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
     <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -292,5 +332,5 @@ function ModalShell({ title, description, children, onClose, wide = false }: { t
 function formatDateTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
+  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }

@@ -28,10 +28,11 @@ export type GenerationDnaSnapshot = {
   traits: unknown;
   rules: string[];
   authorityAssetIds: {
-    face: string | null;
-    halfBody: string | null;
-    fullBody: string | null;
-    back: string | null;
+    identityBoard: string | null;
+    faceClose: string[];
+    expressionAngle: string[];
+    fullBody: string[];
+    back: string[];
   };
 };
 
