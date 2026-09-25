@@ -8,7 +8,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "agent:check": "node --check scripts/agent/boot.mjs && node --check scripts/agent/image-agent.mjs && node --check scripts/agent/chatgpt-project.mjs && node --check scripts/agent/generation-readiness.mjs && node --check scripts/agent/macos-service.mjs",
+    "agent:check": "node --check scripts/agent/access-client.mjs && node --check scripts/agent/boot.mjs && node --check scripts/agent/image-agent.mjs && node --check scripts/agent/chatgpt-project.mjs && node --check scripts/agent/generation-readiness.mjs && node --check scripts/agent/macos-service.mjs",
     "audit:dead-files": "node scripts/dead-files-audit.mjs",
     "audit": "node scripts/audit.mjs && npm run audit:dead-files && npm run agent:check && npm run test && npm run typecheck && npm run build",
     "agent:boot": "node scripts/agent/boot.mjs",
