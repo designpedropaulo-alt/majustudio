@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import "./agent-control.css";
+
+type AgentControlState = "offline" | "paused" | "starting" | "ready" | "generating" | "error";
+type AgentControlStatus = {
+  state: AgentControlState;
+  desiredState: "active" | "paused";
+  command: "activate" | "pause" | "restart";
+  commandSeq: number;
+  ackSeq: number;
+  updatedAt: string | null;
+  boot: { online: boolean; state: string; detail: string | null; lastSeenAt: string | null };
+  agent: { online: boolean; state: string; detail: string | null; lastSeenAt: string | null };
+};
+
+const LABEL: Record<AgentControlState, string> = {
+  offline: "Agent offline",
+  paused: "Agent pausado",
+  starting: "Agent iniciando",
+  ready: "Agent pronto",
+  generating: "Gerando imagem",
+  error: "Erro no Agent",
+};
+
+const PANEL_LABEL: Record<AgentControlState, string> = {
+  offline: "Offline",
+  paused: "Pausado",
+  starting: "Iniciando",
+  ready: "Pronto",
+  generating: "Gerando",
+  error: "Erro",
+};
+
+function latestSeen(status: AgentControlStatus | null) {
+  const value = status?.agent.lastSeenAt || status?.boot.lastSeenAt;
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
+  return seconds < 5 ? "agora" : seconds < 60 ? `${seconds}s atrás` : `${Math.floor(seconds / 60)}min atrás`;
+}
+
+export function AgentControl() {
+  const [status, setStatus] = useState<AgentControlStatus | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const loadStatus = useCallback(async () => {
+    try {
+      const response = await fetch("/api/agent-control/status", { cache: "no-store" });
+      if (!response.ok) throw new Error("status_failed");
+      const payload = await response.json() as AgentControlStatus;
+      setStatus(payload);
+      setError("");
+    } catch {
+      setStatus((current) => current ? { ...current, state: "offline", boot: { ...current.boot, online: false }, agent: { ...current.agent, online: false } } : null);
+      setError("Não foi possível consultar o MAJU Boot.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStatus();
+    const timer = window.setInterval(() => void loadStatus(), 3000);
+    return () => window.clearInterval(timer);
+  }, [loadStatus]);
+
+  useEffect(() => {
+    const close = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  const command = useCallback(async (action: "activate" | "pause" | "restart") => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/agent-control/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const payload = await response.json() as AgentControlStatus & { error?: string };
+      if (!response.ok) throw new Error(payload.error || "command_failed");
+      setStatus(payload);
+      window.setTimeout(() => void loadStatus(), 1000);
+    } catch {
+      setError("Não foi possível enviar o comando ao MAJU Boot.");
+    } finally {
+      setBusy(false);
+    }
+  }, [loadStatus]);
+
+  const state: AgentControlState = status?.state ?? "offline";
+  const active = status?.desiredState === "active";
+  const toggleAction = active ? "pause" : "activate";
+  const toggleLabel = busy ? "Enviando…" : active ? (state === "generating" ? "Pausar após geração" : "Pausar Agent") : "Ativar Agent";
+
+  return (
+    <div className="agentControl" ref={rootRef}>
+      <button className={`agentPill state-${state}`} type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open}>
+        <span className="agentDot" aria-hidden="true" />
+        <span>{LABEL[state]}</span>
+      </button>
+
+      {open && (
+        <section className="agentPanel" aria-label="Controle do MAJU Agent">
+          <div className="agentPanelHead">
+            <span className={`agentDot state-${state}`} aria-hidden="true" />
+            <div><strong>MAJU Agent</strong><span>Boot {status?.boot.online ? "online" : "offline"} · {LABEL[state].replace("Agent ", "")}</span></div>
+          </div>
+
+          <div className="agentStatusCard">
+            <div className="agentStatusTitle"><strong>{PANEL_LABEL[state]}</strong><span>Project: MAJU Generation</span></div>
+            {state === "starting" || state === "generating" ? <div className="agentProgress"><i /></div> : null}
+            <dl>
+              <dt>Boot</dt><dd>{status?.boot.online ? "Online" : "Offline"}</dd>
+              <dt>Image Agent</dt><dd>{status?.agent.online ? (state === "generating" ? "Gerando" : "Online") : active ? "Iniciando" : "Pausado"}</dd>
+              <dt>Chrome</dt><dd>Segundo plano</dd>
+              <dt>Última resposta</dt><dd>{latestSeen(status)}</dd>
+            </dl>
+          </div>
+
+          {error && <div className="agentError">{error}</div>}
+
+          <div className="agentActions">
+            <button className="agentPrimaryButton" type="button" disabled={busy} onClick={() => void command(toggleAction)}>{toggleLabel}</button>
+            <button className="agentSecondaryButton" type="button" disabled={busy || !active} onClick={() => void command("restart")}>Reiniciar Agent</button>
+          </div>
+          <p>O Boot fica disponível no Mac. Pausar impede novos jobs sem desligar a infraestrutura de controle.</p>
+        </section>
+      )}
+    </div>
+  );
+}
