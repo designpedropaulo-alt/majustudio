@@ -23,6 +23,13 @@ CREATE TABLE IF NOT EXISTS image_generation_jobs (
   completed_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS image_agent_heartbeats (
+  id TEXT PRIMARY KEY NOT NULL,
+  state TEXT NOT NULL,
+  detail TEXT,
+  last_seen_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_image_generation_jobs_project_created
 ON image_generation_jobs(project_id, created_at DESC);
 
