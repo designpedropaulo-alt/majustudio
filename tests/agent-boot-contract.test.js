@@ -56,16 +56,19 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).not.toContain("project_picker_not_found");
   });
 
-  it("does not claim jobs until the fixed Project URL is active and its composer exists", () => {
-    expect(browser).toContain("export function probeGenerationTarget()");
-    expect(browser).toContain("ensureProjectContext()");
-    expect(browser).toContain("waitForComposer()");
-    expect(readiness.trim()).toBe('export { probeGenerationTarget } from "./chatgpt-project.mjs";');
-    expect(agent).toContain("probeGenerationTarget");
-    expect(agent).toContain("if (!readiness.ok)");
-    expect(agent.indexOf("if (!readiness.ok)")).toBeLessThan(agent.indexOf("const item = await nextItem()"));
-    expect(agentControl).toContain('state === "error" ? "Bloqueado"');
-    expect(agentControl).toContain("readinessDetail");
+  it("keeps readiness passive and opens ChatGPT only after a real generation job starts", () => {
+    expect(readiness).toContain('import { probeBrowser } from "./chatgpt-project.mjs"');
+    expect(readiness).toContain("export function probeGenerationTarget()");
+    expect(readiness).toContain("ok: true");
+    expect(readiness).toContain("deferred: true");
+    expect(readiness).not.toContain("ensureGenerationTab");
+    expect(readiness).not.toContain("navigate(");
+    expect(readiness).not.toContain("waitForComposer");
+    expect(agent).toContain("const item = await nextItem()");
+    expect(browser).toContain("export async function generateInChatGPT");
+    const generateStart = browser.indexOf("export async function generateInChatGPT");
+    const openFresh = browser.indexOf("openFreshProjectChat();", generateStart);
+    expect(openFresh).toBeGreaterThan(generateStart);
   });
 
   it("recovers and reuses one marked background tab across Agent restarts", () => {
