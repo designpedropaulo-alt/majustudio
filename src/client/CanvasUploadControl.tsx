@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import type { CanvasNode } from "../shared/canvas";
+import "./canvas-media.css";
 
 type Props = {
   projectId: string;
