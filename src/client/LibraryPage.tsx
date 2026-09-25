@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import type { LibraryAsset, LibraryKind } from "../shared/library";
+import type { IdentityVariant, LibraryAsset, LibraryKind } from "../shared/library";
 import "./library.css";
 
 type Filter = "all" | LibraryKind;
+type IdentityFilter = "all" | IdentityVariant;
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "all", label: "Todos" },
@@ -11,15 +12,25 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "identity", label: "Identidade" },
 ];
 
+const IDENTITY_FILTERS: Array<{ value: IdentityFilter; label: string }> = [
+  { value: "all", label: "Todos" },
+  { value: "face", label: "Rosto" },
+  { value: "half_body", label: "Meio corpo" },
+  { value: "full_body", label: "Corpo inteiro" },
+  { value: "back", label: "Costas" },
+];
+
 export function LibraryPage() {
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
+  const [identityFilter, setIdentityFilter] = useState<IdentityFilter>("all");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadKind, setUploadKind] = useState<LibraryKind>("identity");
+  const [uploadIdentityVariant, setUploadIdentityVariant] = useState<IdentityVariant>("face");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
 
   async function loadAssets() {
@@ -45,10 +56,11 @@ export function LibraryPage() {
     const normalized = query.trim().toLowerCase();
     return assets.filter((asset) => {
       const filterOk = filter === "all" || asset.kind === filter;
+      const identityOk = filter !== "identity" || identityFilter === "all" || asset.identityVariant === identityFilter;
       const queryOk = !normalized || asset.name.toLowerCase().includes(normalized);
-      return filterOk && queryOk;
+      return filterOk && identityOk && queryOk;
     });
-  }, [assets, filter, query]);
+  }, [assets, filter, identityFilter, query]);
 
   async function upload() {
     if (!uploadFile) return;
@@ -59,13 +71,15 @@ export function LibraryPage() {
       form.set("file", uploadFile);
       form.set("kind", uploadKind);
       form.set("name", uploadFile.name.replace(/\.[^.]+$/, ""));
+      if (uploadKind === "identity") form.set("identityVariant", uploadIdentityVariant);
+
       const response = await fetch("/api/library", { method: "POST", body: form });
       if (!response.ok) throw new Error("upload_failed");
       setUploadOpen(false);
       setUploadFile(null);
       await loadAssets();
     } catch {
-      setError("Não foi possível enviar o arquivo. Confira o tipo e o tamanho máximo de 50 MB.");
+      setError("Não foi possível enviar o arquivo. Confira a categoria, o tipo e o tamanho máximo de 50 MB.");
     } finally {
       setBusy(false);
     }
@@ -106,13 +120,31 @@ export function LibraryPage() {
               className={`filterButton ${filter === item.value ? "active" : ""}`}
               type="button"
               key={item.value}
-              onClick={() => setFilter(item.value)}
+              onClick={() => {
+                setFilter(item.value);
+                if (item.value !== "identity") setIdentityFilter("all");
+              }}
             >
               {item.label}
             </button>
           ))}
         </div>
       </div>
+
+      {filter === "identity" && (
+        <div className="identitySubfilters" aria-label="Tipos de identidade">
+          {IDENTITY_FILTERS.map((item) => (
+            <button
+              className={`identitySubfilter ${identityFilter === item.value ? "active" : ""}`}
+              type="button"
+              key={item.value}
+              onClick={() => setIdentityFilter(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && <div className="errorBanner">{error}</div>}
 
@@ -133,7 +165,7 @@ export function LibraryPage() {
                 ) : (
                   <img src={asset.url} alt={asset.name} loading="lazy" />
                 )}
-                <span className="libraryBadge">{kindLabel(asset.kind)}</span>
+                <span className="libraryBadge">{assetLabel(asset)}</span>
               </a>
               <div className="libraryMeta">
                 <div className="libraryTitleRow">
@@ -162,12 +194,27 @@ export function LibraryPage() {
 
             <label className="libraryField">
               <span>Categoria</span>
-              <select value={uploadKind} onChange={(event) => setUploadKind(event.target.value as LibraryKind)}>
+              <select value={uploadKind} onChange={(event) => {
+                setUploadKind(event.target.value as LibraryKind);
+                setUploadFile(null);
+              }}>
                 <option value="generated_image">Imagem gerada</option>
                 <option value="video">Vídeo</option>
                 <option value="identity">Identidade</option>
               </select>
             </label>
+
+            {uploadKind === "identity" && (
+              <label className="libraryField">
+                <span>Tipo de identidade</span>
+                <select value={uploadIdentityVariant} onChange={(event) => setUploadIdentityVariant(event.target.value as IdentityVariant)}>
+                  <option value="face">Rosto</option>
+                  <option value="half_body">Meio corpo</option>
+                  <option value="full_body">Corpo inteiro</option>
+                  <option value="back">Costas</option>
+                </select>
+              </label>
+            )}
 
             <label className="libraryFileInput">
               <input
@@ -189,10 +236,17 @@ export function LibraryPage() {
   );
 }
 
-function kindLabel(kind: LibraryKind) {
-  if (kind === "generated_image") return "Imagem gerada";
-  if (kind === "video") return "Vídeo";
-  return "Identidade";
+function assetLabel(asset: LibraryAsset) {
+  if (asset.kind === "generated_image") return "Imagem gerada";
+  if (asset.kind === "video") return "Vídeo";
+  return asset.identityVariant ? `Identidade · ${identityVariantLabel(asset.identityVariant)}` : "Identidade";
+}
+
+function identityVariantLabel(variant: IdentityVariant) {
+  if (variant === "face") return "Rosto";
+  if (variant === "half_body") return "Meio corpo";
+  if (variant === "full_body") return "Corpo inteiro";
+  return "Costas";
 }
 
 function formatDate(value: string) {
