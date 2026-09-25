@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import type { CanvasNode } from "../shared/canvas";
+import "./canvas-media.css";
 
 type Props = {
   projectId: string;
@@ -52,6 +53,7 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       onChange({
         assetId: body.asset.id,
         assetUrl: body.asset.url,
+        assetMediaKind: body.asset.mediaKind,
         progress: 100,
         stage: body.asset.mediaKind === "video" && body.asset.durationSeconds != null
           ? `Vídeo pronto · ${body.asset.durationSeconds.toFixed(1)}s`
@@ -74,12 +76,16 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       event.target.value = "";
       if (file) upload(file);
     }} />
-    <div className="canvasMediaPlaceholder" style={node.assetUrl ? { backgroundImage: `url(${node.assetUrl})`, backgroundSize: "cover", backgroundPosition: "center", color: "transparent" } : undefined}>
-      {node.assetId ? "REFERÊNCIA" : "IMAGEM OU VÍDEO"}
-    </div>
+    {node.assetUrl ? (
+      node.assetMediaKind === "video"
+        ? <video className="canvasMediaPreview" src={node.assetUrl} muted controls preload="metadata" />
+        : <img className="canvasMediaPreview" src={node.assetUrl} alt="Referência" />
+    ) : (
+      <div className="canvasMediaEmpty">Selecione uma imagem ou vídeo</div>
+    )}
     <button className="canvasActionButton" type="button" disabled={node.progress !== undefined && node.progress < 100} onClick={() => inputRef.current?.click()}>
       {node.progress !== undefined && node.progress < 100 ? `${node.progress}%` : node.assetId ? "Trocar arquivo" : "Escolher arquivo"}
     </button>
-    <div className="canvasStatus"><i /> {node.stage || (node.assetId ? "Referência pronta" : "Pronto")}</div>
+    <div className="canvasStatus"><i /> {node.stage || (node.assetId ? "Referência pronta" : "Aguardando arquivo")}</div>
   </>;
 }
