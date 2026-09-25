@@ -8,7 +8,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "audit": "node scripts/audit.mjs && npm run test && npm run typecheck && npm run build",
+    "agent:check": "node --check scripts/image-agent/browser.mjs && node --check scripts/image-agent/run.mjs",
+    "audit": "node scripts/audit.mjs && npm run agent:check && npm run test && npm run typecheck && npm run build",
+    "agent:image": "node scripts/image-agent/run.mjs",
     "deploy": "wrangler deploy"
   },
   "dependencies": {
