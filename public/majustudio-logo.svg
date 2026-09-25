@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" role="img" aria-labelledby="title desc">
+  <title id="title">MAJU STUDIO logo</title>
+  <desc id="desc">Minimal wordmark with bold MAJU and light STUDIO.</desc>
+  <rect width="1200" height="260" fill="none"/>
+  <text x="40" y="185" font-family="Inter, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="150" font-weight="800" letter-spacing="-6" fill="#111111">MAJU</text>
+  <text x="438" y="185" font-family="Inter, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="150" font-weight="300" letter-spacing="-5" fill="#111111">STUDIO</text>
+</svg>
