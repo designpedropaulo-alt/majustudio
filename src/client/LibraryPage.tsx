@@ -19,6 +19,7 @@ const IDENTITY_FILTERS: Array<{ value: IdentityFilter; label: string }> = [
   { value: "half_body", label: "Meio corpo" },
   { value: "full_body", label: "Corpo inteiro" },
   { value: "back", label: "Costas" },
+  { value: "identity_board", label: "Identity Board" },
 ];
 
 const UPLOAD_KIND_OPTIONS: Array<{ value: LibraryKind; label: string }> = [
@@ -32,6 +33,7 @@ const IDENTITY_VARIANT_OPTIONS: Array<{ value: IdentityVariant; label: string }>
   { value: "half_body", label: "Meio corpo" },
   { value: "full_body", label: "Corpo inteiro" },
   { value: "back", label: "Costas" },
+  { value: "identity_board", label: "Identity Board / Montagem canônica" },
 ];
 
 export function LibraryPage() {
@@ -77,9 +79,21 @@ export function LibraryPage() {
     });
   }, [assets, filter, identityFilter, query]);
 
+  const uploadPreviews = useMemo(() => uploadFiles.map((file) => ({ file, url: URL.createObjectURL(file) })), [uploadFiles]);
+
+  useEffect(() => () => {
+    uploadPreviews.forEach((preview) => URL.revokeObjectURL(preview.url));
+  }, [uploadPreviews]);
+
   function resetUploadSelection() {
     setUploadFiles([]);
     setUploadProgress({ current: 0, total: 0 });
+  }
+
+  function closeUpload() {
+    if (busy) return;
+    setUploadOpen(false);
+    resetUploadSelection();
   }
 
   async function upload() {
@@ -111,7 +125,7 @@ export function LibraryPage() {
       if (failed.length) {
         setUploadFiles(failed);
         setUploadProgress({ current: 0, total: failed.length });
-        setError(`${failed.length} arquivo(s) não foram enviados: ${failed.map((file) => file.name).join(", ")}. Os demais foram adicionados normalmente.`);
+        setError(`${failed.length} arquivo(s) não foram enviados. Os demais foram adicionados normalmente.`);
       } else {
         setUploadOpen(false);
         resetUploadSelection();
@@ -222,39 +236,41 @@ export function LibraryPage() {
 
       {uploadOpen && (
         <div className="modalBackdrop" role="presentation" onMouseDown={(event) => {
-          if (event.currentTarget === event.target && !busy) setUploadOpen(false);
+          if (event.currentTarget === event.target) closeUpload();
         }}>
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="library-upload-title">
+          <div className="modal libraryUploadModal" role="dialog" aria-modal="true" aria-labelledby="library-upload-title">
             <h2 id="library-upload-title">Adicionar à Biblioteca</h2>
             <p>Escolha onde estes arquivos pertencem.</p>
 
-            <div className="libraryField">
-              <span>Categoria</span>
-              <StudioSelect
-                value={uploadKind}
-                options={UPLOAD_KIND_OPTIONS}
-                ariaLabel="Categoria do arquivo"
-                onChange={(value) => {
-                  setUploadKind(value);
-                  resetUploadSelection();
-                }}
-              />
-            </div>
-
-            {uploadKind === "identity" && (
+            <div className="libraryUploadFields">
               <div className="libraryField">
-                <span>Tipo de identidade</span>
+                <span>Categoria</span>
                 <StudioSelect
-                  value={uploadIdentityVariant}
-                  options={IDENTITY_VARIANT_OPTIONS}
-                  ariaLabel="Tipo de identidade"
+                  value={uploadKind}
+                  options={UPLOAD_KIND_OPTIONS}
+                  ariaLabel="Categoria do arquivo"
                   onChange={(value) => {
-                    setUploadIdentityVariant(value);
+                    setUploadKind(value);
                     resetUploadSelection();
                   }}
                 />
               </div>
-            )}
+
+              {uploadKind === "identity" && (
+                <div className="libraryField">
+                  <span>Tipo de identidade</span>
+                  <StudioSelect
+                    value={uploadIdentityVariant}
+                    options={IDENTITY_VARIANT_OPTIONS}
+                    ariaLabel="Tipo de identidade"
+                    onChange={(value) => {
+                      setUploadIdentityVariant(value);
+                      resetUploadSelection();
+                    }}
+                  />
+                </div>
+              )}
+            </div>
 
             <label className="libraryFileInput">
               <input
@@ -266,14 +282,18 @@ export function LibraryPage() {
               <span>{uploadFiles.length ? `${uploadFiles.length} arquivo(s) selecionado(s)` : "Selecionar arquivos"}</span>
             </label>
 
-            {uploadFiles.length > 0 && (
-              <div className="libraryState">
-                <span>{uploadFiles.map((file) => file.name).join(" · ")}</span>
+            {uploadPreviews.length > 0 && (
+              <div className="libraryUploadPreviewGrid" aria-label="Prévia dos arquivos selecionados">
+                {uploadPreviews.map(({ file, url }) => (
+                  <div className="libraryUploadPreview" key={`${file.name}-${file.size}-${file.lastModified}`}>
+                    {file.type.startsWith("video/") ? <video src={url} muted /> : <img src={url} alt={file.name} />}
+                  </div>
+                ))}
               </div>
             )}
 
-            <div className="modalActions">
-              <button className="secondaryButton" type="button" onClick={() => setUploadOpen(false)} disabled={busy}>Cancelar</button>
+            <div className="modalActions libraryUploadActions">
+              <button className="secondaryButton" type="button" onClick={closeUpload} disabled={busy}>Cancelar</button>
               <button className="primaryButton" type="button" onClick={upload} disabled={!uploadFiles.length || busy}>
                 {busy ? `Enviando ${uploadProgress.current}/${uploadProgress.total}...` : `Adicionar${uploadFiles.length > 1 ? ` ${uploadFiles.length} arquivos` : ""}`}
               </button>
@@ -295,7 +315,8 @@ function identityVariantLabel(variant: IdentityVariant) {
   if (variant === "face") return "Rosto";
   if (variant === "half_body") return "Meio corpo";
   if (variant === "full_body") return "Corpo inteiro";
-  return "Costas";
+  if (variant === "back") return "Costas";
+  return "Identity Board";
 }
 
 function formatDate(value: string) {
