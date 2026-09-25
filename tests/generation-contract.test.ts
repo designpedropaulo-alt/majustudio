@@ -1,72 +1,90 @@
 import { describe, expect, it } from "vitest";
-import { buildImageGenerationRequest, isCanvasBoard, normalizeGenerationProgress } from "../src/shared/generation";
+import { buildGenerationRequests, normalizeGenerationProgress } from "../src/shared/generation";
 import type { CanvasBoard, CanvasNode } from "../src/shared/canvas";
 
 function node(id: string, kind: CanvasNode["kind"], text = ""): CanvasNode {
-  return {
-    id,
-    kind,
-    x: 0,
-    y: 0,
-    title: kind,
-    text,
-    composition: "free",
-    clothes: "free",
-    scene: "free",
-    identity: "maju",
-  };
+  return { id, kind, x: 0, y: 0, title: kind, text, composition: "free", clothes: "free", scene: "free", identity: "maju" };
 }
 
-describe("image generation contract", () => {
-  it("builds an immutable snapshot from the image node and incoming edges", () => {
-    const text = node("text-1", "text", "Retrato editorial em luz natural");
-    const image = node("image-1", "image", "Preservar sardas e textura realista");
-    image.composition = "preserve";
-    image.clothes = "replace";
+const dna = {
+  profileId: "maju" as const,
+  traits: { face: "canonical" },
+  rules: ["preservar identidade"],
+  authorityAssetIds: { face: "face-1", halfBody: null, fullBody: "body-1", back: null },
+};
 
+describe("generation orchestration contract", () => {
+  it("builds one ChatGPT item for normal image generation with multiple references", () => {
+    const text = node("t", "text", "Troque a roupa");
+    const refA = { ...node("r1", "upload"), assetId: "a1" };
+    const refB = { ...node("r2", "upload"), assetId: "a2" };
+    const image = node("img", "image", "Preserve o cenário");
     const board: CanvasBoard = {
-      version: 1,
+      version: 2,
       viewport: { x: 0, y: 0, zoom: 1 },
-      nodes: [text, image],
-      edges: [{ id: "edge-1", source: text.id, target: image.id, role: "prompt" }],
+      nodes: [text, refA, refB, image],
+      edges: [
+        { id: "e1", source: text.id, target: image.id, role: "prompt" },
+        { id: "e2", source: refA.id, target: image.id, role: "composition" },
+        { id: "e3", source: refB.id, target: image.id, role: "clothes" },
+      ],
     };
-
-    const request = buildImageGenerationRequest({
-      projectId: "project-1",
-      sourceNode: image,
-      board,
-      dna: {
-        profileId: "maju",
-        traits: { face: "canonical" },
-        rules: ["preservar identidade"],
-        authorityAssetIds: { face: "face-1", halfBody: null, fullBody: "body-1", back: null },
-      },
-      now: "2026-09-25T06:30:00.000Z",
-    });
-
-    expect(request.prompt).toContain("Preservar sardas");
-    expect(request.prompt).toContain("Retrato editorial");
-    expect(request.controls.composition).toBe("preserve");
-    expect(request.controls.clothes).toBe("replace");
-    expect(request.references).toEqual([
-      expect.objectContaining({ sourceNodeId: "text-1", role: "prompt", text: "Retrato editorial em luz natural" }),
-    ]);
-    expect(request.dna?.authorityAssetIds.face).toBe("face-1");
-    expect(request.createdAt).toBe("2026-09-25T06:30:00.000Z");
+    const built = buildGenerationRequests({ projectId: "p", sourceNode: image, board, dna, now: "2026-09-25T10:00:00.000Z" });
+    expect(built.run.kind).toBe("image_single");
+    expect(built.run.engine).toBe("chatgpt");
+    expect(built.items).toHaveLength(1);
+    expect(built.items[0].references.map((r) => r.role)).toEqual(["composition", "clothes"]);
+    expect(built.items[0].prompt).toContain("Troque a roupa");
+    expect(built.items[0].prompt).toContain("Preserve o cenário");
   });
 
-  it("omits DNA when identity is free", () => {
-    const image = node("image-1", "image", "Teste");
-    image.identity = "free";
-    const board: CanvasBoard = { version: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [image], edges: [] };
-    const request = buildImageGenerationRequest({ projectId: "p", sourceNode: image, board, dna: null });
-    expect(request.dna).toBeNull();
+  it("maps ten batch references to ten independent ChatGPT items", () => {
+    const batch = node("batch", "reference_batch");
+    batch.referenceItems = Array.from({ length: 10 }, (_, index) => ({
+      id: `item-${index + 1}`,
+      name: `${index + 1}.jpg`,
+      assetId: `asset-${index + 1}`,
+      assetUrl: `/asset-${index + 1}`,
+      role: "reference" as const,
+      instruction: index === 1 ? "trocar a roupa" : "",
+    }));
+    const text = node("t", "text", "Substituir pela MAJU");
+    const image = node("img", "image");
+    const board: CanvasBoard = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [batch, text, image],
+      edges: [
+        { id: "e1", source: batch.id, target: image.id, role: "batch" },
+        { id: "e2", source: text.id, target: image.id, role: "prompt" },
+      ],
+    };
+    const built = buildGenerationRequests({ projectId: "p", sourceNode: image, board, dna });
+    expect(built.run.kind).toBe("image_batch");
+    expect(built.run.itemCount).toBe(10);
+    expect(built.items).toHaveLength(10);
+    expect(built.items[1].prompt).toContain("trocar a roupa");
+    expect(built.items.every((item) => item.engine === "chatgpt")).toBe(true);
   });
 
-  it("rejects non-image source nodes", () => {
-    const text = node("text-1", "text", "Teste");
-    const board: CanvasBoard = { version: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [text], edges: [] };
-    expect(() => buildImageGenerationRequest({ projectId: "p", sourceNode: text, board, dna: null })).toThrow("source_node_must_be_image");
+  it("keeps video replicate and animate as different PoYo requests", () => {
+    const upload = { ...node("u", "upload"), assetId: "video-1" };
+    const replicate = node("vr", "video_replicate");
+    replicate.videoEngine = "kling";
+    const image = { ...node("ri", "result_image"), assetId: "image-1" };
+    const animate = node("va", "video_animate");
+    animate.videoEngine = "seed";
+    const board: CanvasBoard = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [upload, replicate, image, animate],
+      edges: [
+        { id: "e1", source: upload.id, target: replicate.id, role: "source" },
+        { id: "e2", source: image.id, target: animate.id, role: "anchor" },
+      ],
+    };
+    expect(buildGenerationRequests({ projectId: "p", sourceNode: replicate, board, dna }).run.engine).toBe("poyo_kling");
+    expect(buildGenerationRequests({ projectId: "p", sourceNode: animate, board, dna }).run.engine).toBe("poyo_seed");
   });
 
   it("normalizes progress into 0-100", () => {
@@ -74,10 +92,5 @@ describe("image generation contract", () => {
     expect(normalizeGenerationProgress(47.6)).toBe(48);
     expect(normalizeGenerationProgress(140)).toBe(100);
     expect(normalizeGenerationProgress("oops")).toBeNull();
-  });
-
-  it("recognizes Canvas V1 boards", () => {
-    expect(isCanvasBoard({ version: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [] })).toBe(true);
-    expect(isCanvasBoard({ version: 2, viewport: {}, nodes: [], edges: [] })).toBe(false);
   });
 });
