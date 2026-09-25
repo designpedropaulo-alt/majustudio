@@ -6,12 +6,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { generateInChatGPT, probeBrowser } from "./chatgpt-project.mjs";
+import { probeGenerationTarget } from "./generation-readiness.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
 const TMP_DIR = path.join(os.tmpdir(), "majustudio-image-agent");
 const LOCK_PATH = path.join(os.tmpdir(), "majustudio-image-agent.lock");
 const POLL_MS = 4000;
+const READINESS_RETRY_MS = 30_000;
 
 function loadEnv(filePath) {
   if (!existsSync(filePath)) return;
@@ -289,18 +291,27 @@ async function processItem(item) {
 async function main() {
   lock();
   mkdirSync(TMP_DIR, { recursive: true });
-  const browser = probeBrowser();
+  let readiness = probeGenerationTarget();
+  let nextReadinessAt = Date.now() + READINESS_RETRY_MS;
   console.log("MAJUSTUDIO Image Agent V3");
   console.log(`Studio: ${BASE_URL}`);
   console.log(`Project: ${String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation")}`);
-  console.log(`Chrome: ${browser.detail}`);
-  await heartbeat("idle", JSON.stringify({ browser }));
+  console.log(`Generation target: ${readiness.detail}`);
+  await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness }));
 
   for (;;) {
     try {
-      const item = await nextItem();
-      if (item) await processItem(item);
-      else await heartbeat("idle", JSON.stringify({ browser: probeBrowser() }));
+      if (!readiness.ok) {
+        if (Date.now() >= nextReadinessAt) {
+          readiness = probeGenerationTarget();
+          nextReadinessAt = Date.now() + READINESS_RETRY_MS;
+        }
+        await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness }));
+      } else {
+        const item = await nextItem();
+        if (item) await processItem(item);
+        else await heartbeat("idle", JSON.stringify({ browser: probeBrowser(), readiness }));
+      }
     } catch (error) {
       console.error("agent:", error instanceof Error ? error.message : error);
       await heartbeat("error", error instanceof Error ? error.message : String(error)).catch(() => {});
