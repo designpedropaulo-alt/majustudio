@@ -1,7 +1,7 @@
 .canvasAgentControlMount {
   position: fixed;
   top: 13px;
-  right: 160px;
+  right: 286px;
   z-index: 120;
 }
 .agentControl { position: relative; z-index: 95; }
