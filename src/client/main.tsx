@@ -3,11 +3,12 @@ import ReactDOM from "react-dom/client";
 import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
+import { CanvasPage } from "./CanvasPage";
 import "./styles.css";
 import "./projects.css";
 
 type Theme = "light" | "dark";
-type Page = "home" | "projects" | "library" | "dna";
+type Page = "home" | "projects" | "library" | "dna" | "canvas";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
 
 const recentItems = [
@@ -21,23 +22,37 @@ function App() {
     localStorage.getItem("majustudio-theme") === "dark" ? "dark" : "light"
   );
   const [page, setPage] = useState<Page>("home");
+  const [activeProject, setActiveProject] = useState<Project | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("majustudio-theme", theme);
   }, [theme]);
 
+  const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
+
+  if (page === "canvas" && activeProject) {
+    return (
+      <CanvasPage
+        project={activeProject}
+        theme={theme}
+        onTheme={toggleTheme}
+        onExit={() => setPage("projects")}
+      />
+    );
+  }
+
   return (
     <div className="shell">
       <Header
         theme={theme}
         page={page}
-        onTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")}
+        onTheme={toggleTheme}
         onPage={setPage}
       />
 
       {page === "home" && <Home onProjects={() => setPage("projects")} onLibrary={() => setPage("library")} onDna={() => setPage("dna")} />}
-      {page === "projects" && <ProjectsPage />}
+      {page === "projects" && <ProjectsPage onOpen={(project) => { setActiveProject(project); setPage("canvas"); }} />}
       {page === "library" && <LibraryPage />}
       {page === "dna" && <DNAPage />}
 
@@ -162,7 +177,7 @@ function Home({ onProjects, onLibrary, onDna }: { onProjects: () => void; onLibr
   );
 }
 
-function ProjectsPage() {
+function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<ProjectModal>(null);
@@ -176,6 +191,7 @@ function ProjectsPage() {
     if (!response.ok) throw new Error("load_failed");
     const data = await response.json() as { projects: Project[] };
     setProjects(data.projects);
+    return data.projects;
   }
 
   useEffect(() => { loadProjects().catch(() => setError("Não foi possível carregar os projetos.")); }, []);
@@ -199,7 +215,13 @@ function ProjectsPage() {
         body: JSON.stringify({ name: normalized }),
       });
       if (!response.ok) throw new Error("save_failed");
-      await loadProjects(); setModal(null);
+      const payload = await response.json() as { project?: Project };
+      const nextProjects = await loadProjects();
+      setModal(null);
+      if (modal.mode === "create") {
+        const created = payload.project ?? nextProjects.find((project) => project.name === normalized);
+        if (created) onOpen(created);
+      }
     } catch { setError("Não foi possível salvar o projeto."); }
     finally { setBusy(false); }
   }
@@ -229,8 +251,8 @@ function ProjectsPage() {
       <section className="projectsGrid">
         {filtered.map((project, index) => (
           <article className="projectCardCompact" key={project.id}>
-            <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} />
-            <button className="projectInfo" type="button"><span className="projectBadge">Projeto</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
+            <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} onClick={() => onOpen(project)} />
+            <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">Projeto</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
             <div className="projectMenuWrap">
               <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}>
                 <span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span>
