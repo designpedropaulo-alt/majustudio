@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,19 +75,42 @@ function extension(contentType) {
   if (type === "image/jpeg") return ".jpg";
   if (type === "image/webp") return ".webp";
   if (type === "image/avif") return ".avif";
+  if (type === "video/mp4") return ".mp4";
+  if (type === "video/quicktime") return ".mov";
+  if (type === "video/x-m4v") return ".m4v";
   return ".png";
 }
+
 async function downloadAsset(assetId, basePath) {
   const response = await fetch(`${BASE_URL}/api/assets/${assetId}/content`);
   if (!response.ok) throw new Error(`download da referência ${assetId} falhou (${response.status})`);
-  const filePath = `${basePath}${extension(response.headers.get("content-type"))}`;
+  const contentType = String(response.headers.get("content-type") || "application/octet-stream").split(";", 1)[0].toLowerCase();
+  const filePath = `${basePath}${extension(contentType)}`;
   writeFileSync(filePath, Buffer.from(await response.arrayBuffer()));
-  return filePath;
+  return { filePath, contentType };
+}
+
+function extractVideoFrame(videoPath, outputPath) {
+  const probe = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  if (probe.error || probe.status !== 0) throw new Error("ffmpeg não encontrado no Mac; necessário para extrair o frame automático do vídeo.");
+  const result = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", "0.5", "-i", videoPath, "-frames:v", "1", "-q:v", "2", outputPath], { encoding: "utf8" });
+  if (result.error || result.status !== 0 || !existsSync(outputPath)) throw new Error(`Falha ao extrair frame do vídeo: ${result.stderr || result.error?.message || "ffmpeg"}`);
+  return outputPath;
 }
 
 function buildPrompt(request, labels) {
   const dna = request.dna;
   const rules = Array.isArray(dna?.rules) ? dna.rules : [];
+  if (request.purpose === "video_anchor") {
+    return [
+      request.prompt,
+      dna ? "MAJU IDENTITY AUTHORITIES are attached after the source frame." : "",
+      dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "",
+      rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "",
+      labels.length ? `ATTACHMENTS IN ORDER:\n${labels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "",
+      "Return only one photorealistic anchor image.",
+    ].filter(Boolean).join("\n\n");
+  }
   return [
     "Create one photorealistic image for MAJUSTUDIO.",
     "USER DIRECTION:", request.prompt || "Preserve the visual reference and replace the subject with MAJU.",
@@ -109,18 +133,36 @@ async function prepare(item) {
   const files = [];
   const labels = [];
   const seen = new Set();
-  const add = async (assetId, label) => {
-    if (!assetId || seen.has(assetId)) return;
-    seen.add(assetId);
-    files.push(await downloadAsset(assetId, path.join(dir, `${String(files.length + 1).padStart(2, "0")}-${assetId}`)));
+
+  const add = async (assetId, label, { sourceFrame = false } = {}) => {
+    if (!assetId || seen.has(`${assetId}:${sourceFrame}`)) return;
+    seen.add(`${assetId}:${sourceFrame}`);
+    const downloaded = await downloadAsset(assetId, path.join(dir, `${String(files.length + 1).padStart(2, "0")}-${assetId}`));
+    if (sourceFrame && downloaded.contentType.startsWith("video/")) {
+      const framePath = extractVideoFrame(downloaded.filePath, path.join(dir, "00-source-frame.jpg"));
+      files.push(framePath);
+      labels.push("SOURCE VIDEO FRAME — absolute authority for framing, pose, clothing, environment and visible scene");
+      return;
+    }
+    files.push(downloaded.filePath);
     labels.push(label);
   };
+
+  if (item.request?.purpose === "video_anchor") {
+    const source = (item.request?.references || []).find((reference) => reference?.role === "source" && reference?.assetId);
+    if (!source?.assetId) throw new Error("Vídeo fonte ausente para criação automática da âncora.");
+    await add(source.assetId, "SOURCE VIDEO FRAME", { sourceFrame: true });
+  }
+
   const dna = item.request?.dna;
   if (dna?.authorityAssetIds?.face) await add(dna.authorityAssetIds.face, "MAJU face identity authority");
   const body = dna?.authorityAssetIds?.fullBody || dna?.authorityAssetIds?.halfBody;
   if (body) await add(body, "MAJU body identity authority");
-  for (const reference of item.request?.references || []) {
-    if (reference?.assetId) await add(reference.assetId, `Reference — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`);
+
+  if (item.request?.purpose !== "video_anchor") {
+    for (const reference of item.request?.references || []) {
+      if (reference?.assetId) await add(reference.assetId, `Reference — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`);
+    }
   }
   return { dir, files, labels };
 }
@@ -129,23 +171,25 @@ function classify(error) {
   const message = error instanceof Error ? error.message : String(error);
   if (/timeout|tempo esgotado/i.test(message)) return { code: "timeout", message };
   if (/fetch failed|ECONN|ENOTFOUND|network|DNS/i.test(message)) return { code: "network", message };
+  if (/ffmpeg|extrair frame/i.test(message)) return { code: "frame_extract", message };
   if (/download/i.test(message)) return { code: "download", message };
   return { code: "agent_error", message };
 }
 
 async function processItem(item) {
-  console.log(`\n=== Item ${item.ordinal + 1} · run ${item.runId} ===`);
+  console.log(`\n=== Item ${item.ordinal + 1} · run ${item.runId} · ${item.request?.purpose || "output"} ===`);
   await claim(item.id);
   let live = { progress: 20, stage: "Agent assumiu" };
   const timer = setInterval(() => void heartbeat("working", JSON.stringify({ itemId: item.id, runId: item.runId, ...live })).catch(() => {}), 5000);
   timer.unref?.();
   try {
-    live = { progress: 30, stage: "Preparando referências" }; await progress(item.id, live.progress, live.stage);
+    live = { progress: 30, stage: item.request?.purpose === "video_anchor" ? "Extraindo frame do vídeo" : "Preparando referências" };
+    await progress(item.id, live.progress, live.stage);
     const prepared = await prepare(item);
     live = { progress: 40, stage: "Enviando para geração" }; await progress(item.id, live.progress, live.stage);
     const resultPath = await generateInChatGPT({
       text: buildPrompt(item.request, prepared.labels), files: prepared.files, destDir: prepared.dir,
-      onSubmitted: () => { live = { progress: 55, stage: "Gerando imagem" }; void progress(item.id, live.progress, live.stage).catch(() => {}); },
+      onSubmitted: () => { live = { progress: 55, stage: item.request?.purpose === "video_anchor" ? "Criando âncora MAJU" : "Gerando imagem" }; void progress(item.id, live.progress, live.stage).catch(() => {}); },
     });
     live = { progress: 80, stage: "Resultado recebido" }; await progress(item.id, live.progress, live.stage);
     live = { progress: 90, stage: "Salvando resultado" }; await progress(item.id, live.progress, live.stage);
