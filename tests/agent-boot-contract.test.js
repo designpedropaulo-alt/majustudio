@@ -44,29 +44,32 @@ describe("MAJU Boot official architecture", () => {
     expect(agent).toContain('fetch(`${BASE_URL}/api/assets/${assetId}/content`, { headers: accessHeaders() })');
   });
 
-  it("uses a fixed ChatGPT Project name instead of a manually copied conversation URL", () => {
+  it("uses a fixed ChatGPT Project name and a fresh Project-bound composer instead of a copied chat URL", () => {
     expect(envExample).toContain("CHATGPT_MAJU_PROJECT_NAME=MAJU Generation");
     expect(envExample).not.toContain("CHATGPT_MAJU_GENERATION_CHAT_URL");
     expect(browser).toContain('const ROOT_URL = "https://chatgpt.com/"');
-    expect(browser).toContain("resolveProjectUrl()");
-    expect(browser).toContain("writeProjectCache(href)");
+    expect(browser).toContain("selectProjectForFreshChat(projectName())");
     expect(browser).toContain("openFreshProjectChat()");
+    expect(browser).not.toContain("resolveProjectUrl()");
+    expect(browser).not.toContain("PROJECT_CACHE_PATH");
     expect(browser).not.toContain("CHATGPT_MAJU_GENERATION_CHAT_URL");
   });
 
-  it("discovers Projects in the current ChatGPT sidebar even when they are buttons instead of anchors", () => {
-    expect(browser).toContain("function projectEntryAction(name)");
-    expect(browser).toContain("a[href], button, [role=\"link\"], [role=\"button\"]");
-    expect(browser).toContain("candidate.click()");
-    expect(browser).toContain("function waitForProjectContext(name");
-    expect(browser).toContain("projectRoute || selected");
-    expect(browser).not.toContain("function projectHrefFromPage(name)");
+  it("selects MAJU Generation through the current composer Project picker instead of toggling the sidebar folder", () => {
+    expect(browser).toContain("function clickProjectPicker()");
+    expect(browser).toContain("function clickProjectOption(name)");
+    expect(browser).toContain("function projectComposerSelected(name)");
+    expect(browser).toContain("function selectProjectForFreshChat(name");
+    expect(browser).toContain("project_picker_not_found");
+    expect(browser).toContain("project_not_selected");
+    expect(browser).not.toContain("function projectEntryAction(name)");
+    expect(browser).not.toContain("function exposeProjectsIfNeeded()");
   });
 
-  it("does not claim jobs until the fixed ChatGPT Project is verified", () => {
+  it("does not claim jobs until the Project is selected in the composer", () => {
     expect(browser).toContain("export function probeGenerationTarget()");
-    expect(browser).toContain("projectPageLooksValid");
-    expect(browser).toContain("resolveProjectUrl()");
+    expect(browser).toContain("projectComposerSelected(projectName())");
+    expect(browser).toContain("selectProjectForFreshChat(projectName())");
     expect(readiness.trim()).toBe('export { probeGenerationTarget } from "./chatgpt-project.mjs";');
     expect(agent).toContain("probeGenerationTarget");
     expect(agent).toContain("if (!readiness.ok)");
