@@ -26,6 +26,13 @@ describe("MAJU Agent control UI", () => {
     expect(control).toContain("Reiniciar Agent");
   });
 
+  it("does not allow pause or restart to interrupt an active generation", () => {
+    expect(control).toContain('const generating = state === "generating"');
+    expect(control).toContain('disabled={busy || generating}');
+    expect(control).toContain('disabled={busy || !active || generating}');
+    expect(control).toContain("A geração atual termina antes que o Agent possa ser pausado ou reiniciado.");
+  });
+
   it("keeps the control above the Canvas without changing node layout", () => {
     expect(css).toContain('.canvasAgentControlMount');
     expect(css).toContain('position: fixed');
