@@ -93,7 +93,7 @@ export function AssetPicker({ assets, value, onChange, ariaLabel, placeholder = 
                   onClick={() => toggle(asset.id)}
                 >
                   <img src={asset.url} alt="" />
-                  <span className="assetPickerOptionText"><strong>{asset.name}</strong><span>{variantLabel(asset)}</span></span>
+                  <span className="assetPickerOptionText"><strong>{asset.name}</strong><span>{roleLabel(asset)}</span></span>
                   <span className="assetPickerCheck" aria-hidden="true">{active ? "✓" : ""}</span>
                 </button>
               );
@@ -108,11 +108,11 @@ export function AssetPicker({ assets, value, onChange, ariaLabel, placeholder = 
   );
 }
 
-function variantLabel(asset: LibraryAsset) {
-  if (asset.identityVariant === "face") return "Rosto / Close";
-  if (asset.identityVariant === "half_body") return "Meio corpo";
-  if (asset.identityVariant === "full_body") return "Corpo inteiro";
-  if (asset.identityVariant === "back") return "Costas";
-  if (asset.identityVariant === "identity_board") return "Identity Board";
+function roleLabel(asset: LibraryAsset) {
+  if (asset.identityRole === "face_close") return "Rosto / Close";
+  if (asset.identityRole === "expression_angle") return "Expressões e ângulos";
+  if (asset.identityRole === "full_body") return "Corpo inteiro";
+  if (asset.identityRole === "back") return "Costas";
+  if (asset.identityRole === "identity_board") return "Identity Board";
   return "Imagem";
 }

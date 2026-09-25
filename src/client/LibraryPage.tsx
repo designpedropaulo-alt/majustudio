@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import type { IdentityVariant, LibraryAsset, LibraryKind } from "../shared/library";
+import type { IdentityRole, LibraryAsset, LibraryKind } from "../shared/library";
 import { StudioSelect } from "./StudioSelect";
 import "./library.css";
 
 type Filter = "all" | LibraryKind;
-type IdentityFilter = "all" | IdentityVariant;
+type IdentityFilter = "all" | IdentityRole;
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "all", label: "Todos" },
@@ -15,8 +15,8 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 
 const IDENTITY_FILTERS: Array<{ value: IdentityFilter; label: string }> = [
   { value: "all", label: "Todos" },
-  { value: "face", label: "Rosto" },
-  { value: "half_body", label: "Meio corpo" },
+  { value: "face_close", label: "Rosto / Close" },
+  { value: "expression_angle", label: "Expressões e ângulos" },
   { value: "full_body", label: "Corpo inteiro" },
   { value: "back", label: "Costas" },
   { value: "identity_board", label: "Identity Board" },
@@ -28,9 +28,9 @@ const UPLOAD_KIND_OPTIONS: Array<{ value: LibraryKind; label: string }> = [
   { value: "identity", label: "Identidade" },
 ];
 
-const IDENTITY_VARIANT_OPTIONS: Array<{ value: IdentityVariant; label: string }> = [
-  { value: "face", label: "Rosto" },
-  { value: "half_body", label: "Meio corpo" },
+const IDENTITY_ROLE_OPTIONS: Array<{ value: IdentityRole; label: string }> = [
+  { value: "face_close", label: "Rosto / Close" },
+  { value: "expression_angle", label: "Expressões e ângulos" },
   { value: "full_body", label: "Corpo inteiro" },
   { value: "back", label: "Costas" },
   { value: "identity_board", label: "Identity Board / Montagem canônica" },
@@ -46,7 +46,7 @@ export function LibraryPage() {
   const [error, setError] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadKind, setUploadKind] = useState<LibraryKind>("identity");
-  const [uploadIdentityVariant, setUploadIdentityVariant] = useState<IdentityVariant>("face");
+  const [uploadIdentityRole, setUploadIdentityRole] = useState<IdentityRole>("face_close");
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
 
@@ -73,7 +73,7 @@ export function LibraryPage() {
     const normalized = query.trim().toLowerCase();
     return assets.filter((asset) => {
       const filterOk = filter === "all" || asset.kind === filter;
-      const identityOk = filter !== "identity" || identityFilter === "all" || asset.identityVariant === identityFilter;
+      const identityOk = filter !== "identity" || identityFilter === "all" || asset.identityRole === identityFilter;
       const queryOk = !normalized || asset.name.toLowerCase().includes(normalized);
       return filterOk && identityOk && queryOk;
     });
@@ -109,7 +109,7 @@ export function LibraryPage() {
       form.set("file", file);
       form.set("kind", uploadKind);
       form.set("name", file.name.replace(/\.[^.]+$/, ""));
-      if (uploadKind === "identity") form.set("identityVariant", uploadIdentityVariant);
+      if (uploadKind === "identity") form.set("identityRole", uploadIdentityRole);
 
       try {
         const response = await fetch("/api/library", { method: "POST", body: form });
@@ -260,11 +260,11 @@ export function LibraryPage() {
                 <div className="libraryField">
                   <span>Tipo de identidade</span>
                   <StudioSelect
-                    value={uploadIdentityVariant}
-                    options={IDENTITY_VARIANT_OPTIONS}
+                    value={uploadIdentityRole}
+                    options={IDENTITY_ROLE_OPTIONS}
                     ariaLabel="Tipo de identidade"
                     onChange={(value) => {
-                      setUploadIdentityVariant(value);
+                      setUploadIdentityRole(value);
                       resetUploadSelection();
                     }}
                   />
@@ -308,14 +308,14 @@ export function LibraryPage() {
 function assetLabel(asset: LibraryAsset) {
   if (asset.kind === "generated_image") return "Imagem gerada";
   if (asset.kind === "video") return "Vídeo";
-  return asset.identityVariant ? `Identidade · ${identityVariantLabel(asset.identityVariant)}` : "Identidade";
+  return asset.identityRole ? `Identidade · ${identityRoleLabel(asset.identityRole)}` : "Identidade";
 }
 
-function identityVariantLabel(variant: IdentityVariant) {
-  if (variant === "face") return "Rosto";
-  if (variant === "half_body") return "Meio corpo";
-  if (variant === "full_body") return "Corpo inteiro";
-  if (variant === "back") return "Costas";
+function identityRoleLabel(role: IdentityRole) {
+  if (role === "face_close") return "Rosto / Close";
+  if (role === "expression_angle") return "Expressões e ângulos";
+  if (role === "full_body") return "Corpo inteiro";
+  if (role === "back") return "Costas";
   return "Identity Board";
 }
 

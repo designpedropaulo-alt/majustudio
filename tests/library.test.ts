@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeIdentityVariant, normalizeLibraryKind, normalizeLibraryName } from "../src/shared/library";
+import { identityVariantForRole, normalizeIdentityRole, normalizeIdentityVariant, normalizeLibraryKind, normalizeLibraryName } from "../src/shared/library";
 
 describe("library contracts", () => {
   it("accepts only supported library kinds", () => {
@@ -9,13 +9,24 @@ describe("library contracts", () => {
     expect(normalizeLibraryKind("reference")).toBeNull();
   });
 
-  it("accepts only supported identity variants", () => {
+  it("keeps storage variants compatible", () => {
     expect(normalizeIdentityVariant("face")).toBe("face");
     expect(normalizeIdentityVariant("half_body")).toBe("half_body");
     expect(normalizeIdentityVariant("full_body")).toBe("full_body");
     expect(normalizeIdentityVariant("back")).toBe("back");
     expect(normalizeIdentityVariant("identity_board")).toBe("identity_board");
     expect(normalizeIdentityVariant("profile")).toBeNull();
+  });
+
+  it("uses canonical identity roles as the Library taxonomy", () => {
+    expect(normalizeIdentityRole("face_close")).toBe("face_close");
+    expect(normalizeIdentityRole("expression_angle")).toBe("expression_angle");
+    expect(normalizeIdentityRole("full_body")).toBe("full_body");
+    expect(normalizeIdentityRole("back")).toBe("back");
+    expect(normalizeIdentityRole("identity_board")).toBe("identity_board");
+    expect(normalizeIdentityRole("half_body")).toBeNull();
+    expect(identityVariantForRole("face_close")).toBe("face");
+    expect(identityVariantForRole("expression_angle")).toBe("face");
   });
 
   it("normalizes library names", () => {
