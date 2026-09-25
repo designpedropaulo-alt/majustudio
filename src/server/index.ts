@@ -1,6 +1,14 @@
 import { Hono } from "hono";
 import { normalizeProjectName } from "../shared/projects";
 import { normalizeIdentityVariant, normalizeLibraryKind, normalizeLibraryName } from "../shared/library";
+import {
+  DEFAULT_DNA_RULES,
+  DEFAULT_DNA_TRAITS,
+  normalizeDnaAuthorityIds,
+  normalizeDnaRules,
+  normalizeDnaTraits,
+  type DnaAuthorityIds,
+} from "../shared/dna";
 
 type Bindings = {
   DB: D1Database;
@@ -25,6 +33,23 @@ type LibraryRow = {
   created_at: string;
 };
 
+type DnaRow = {
+  id: "maju";
+  name: "MAJU";
+  face_asset_id: string | null;
+  half_body_asset_id: string | null;
+  full_body_asset_id: string | null;
+  back_asset_id: string | null;
+  traits_json: string;
+  rules_json: string;
+  updated_at: string;
+};
+
+type DnaHistoryRow = {
+  id: string;
+  created_at: string;
+};
+
 const app = new Hono<{ Bindings: Bindings }>();
 
 function toProject(row: ProjectRow) {
@@ -46,6 +71,44 @@ function toLibraryAsset(row: LibraryRow) {
     sizeBytes: row.size_bytes,
     createdAt: row.created_at,
     url: `/api/library/${row.id}/content`,
+  };
+}
+
+async function getDnaRow(db: D1Database) {
+  return db.prepare(
+    `SELECT id, name, face_asset_id, half_body_asset_id, full_body_asset_id, back_asset_id,
+            traits_json, rules_json, updated_at
+     FROM dna_profiles
+     WHERE id = 'maju'`
+  ).first<DnaRow>();
+}
+
+async function getAuthorityAsset(db: D1Database, id: string | null) {
+  if (!id) return null;
+  const row = await db.prepare(
+    `SELECT id, name, kind, identity_variant, mime_type, size_bytes, r2_key, created_at
+     FROM library_assets
+     WHERE id = ?1`
+  ).bind(id).first<LibraryRow>();
+  return row ? toLibraryAsset(row) : null;
+}
+
+async function toDnaProfile(db: D1Database, row: DnaRow) {
+  const parsedTraits = normalizeDnaTraits(JSON.parse(row.traits_json)) ?? DEFAULT_DNA_TRAITS;
+  const parsedRules = normalizeDnaRules(JSON.parse(row.rules_json)) ?? DEFAULT_DNA_RULES;
+
+  return {
+    id: row.id,
+    name: row.name,
+    traits: parsedTraits,
+    rules: parsedRules,
+    authorities: {
+      face: await getAuthorityAsset(db, row.face_asset_id),
+      half_body: await getAuthorityAsset(db, row.half_body_asset_id),
+      full_body: await getAuthorityAsset(db, row.full_body_asset_id),
+      back: await getAuthorityAsset(db, row.back_asset_id),
+    },
+    updatedAt: row.updated_at,
   };
 }
 
@@ -235,6 +298,92 @@ app.delete("/api/library/:id", async (c) => {
   await c.env.MEDIA.delete(row.r2_key);
   await c.env.DB.prepare("DELETE FROM library_assets WHERE id = ?1").bind(row.id).run();
   return c.json({ ok: true });
+});
+
+app.get("/api/dna/maju", async (c) => {
+  const row = await getDnaRow(c.env.DB);
+  if (!row) return c.json({ error: "dna_profile_not_found" }, 404);
+  return c.json({ profile: await toDnaProfile(c.env.DB, row) });
+});
+
+app.get("/api/dna/maju/history", async (c) => {
+  const result = await c.env.DB.prepare(
+    `SELECT id, created_at
+     FROM dna_profile_history
+     WHERE profile_id = 'maju'
+     ORDER BY created_at DESC
+     LIMIT 20`
+  ).all<DnaHistoryRow>();
+
+  return c.json({
+    history: (result.results ?? []).map((entry) => ({ id: entry.id, createdAt: entry.created_at })),
+  });
+});
+
+app.patch("/api/dna/maju", async (c) => {
+  const body: { traits?: unknown; rules?: unknown; authorityIds?: unknown } = await c.req.json().catch(() => ({}));
+  const current = await getDnaRow(c.env.DB);
+  if (!current) return c.json({ error: "dna_profile_not_found" }, 404);
+
+  const hasTraits = body.traits !== undefined;
+  const hasRules = body.rules !== undefined;
+  const hasAuthorities = body.authorityIds !== undefined;
+  if (!hasTraits && !hasRules && !hasAuthorities) return c.json({ error: "empty_dna_update" }, 400);
+
+  const traits = hasTraits ? normalizeDnaTraits(body.traits) : normalizeDnaTraits(JSON.parse(current.traits_json));
+  const rules = hasRules ? normalizeDnaRules(body.rules) : normalizeDnaRules(JSON.parse(current.rules_json));
+  const authorityIds: DnaAuthorityIds = hasAuthorities
+    ? normalizeDnaAuthorityIds(body.authorityIds) ?? { face: null, half_body: null, full_body: null, back: null }
+    : {
+        face: current.face_asset_id,
+        half_body: current.half_body_asset_id,
+        full_body: current.full_body_asset_id,
+        back: current.back_asset_id,
+      };
+
+  if (!traits) return c.json({ error: "invalid_dna_traits" }, 400);
+  if (!rules) return c.json({ error: "invalid_dna_rules" }, 400);
+  if (hasAuthorities && !normalizeDnaAuthorityIds(body.authorityIds)) return c.json({ error: "invalid_dna_authorities" }, 400);
+
+  for (const variant of ["face", "half_body", "full_body", "back"] as const) {
+    const assetId = authorityIds[variant];
+    if (!assetId) continue;
+    const asset = await c.env.DB.prepare(
+      `SELECT id FROM library_assets WHERE id = ?1 AND kind = 'identity' AND identity_variant = ?2`
+    ).bind(assetId, variant).first<{ id: string }>();
+    if (!asset) return c.json({ error: "invalid_dna_authority_asset", variant }, 400);
+  }
+
+  const now = new Date().toISOString();
+  const historyId = crypto.randomUUID();
+  await c.env.DB.prepare(
+    `INSERT INTO dna_profile_history (id, profile_id, snapshot_json, created_at)
+     VALUES (?1, 'maju', ?2, ?3)`
+  ).bind(historyId, JSON.stringify(current), now).run();
+
+  await c.env.DB.prepare(
+    `UPDATE dna_profiles
+     SET face_asset_id = ?1,
+         half_body_asset_id = ?2,
+         full_body_asset_id = ?3,
+         back_asset_id = ?4,
+         traits_json = ?5,
+         rules_json = ?6,
+         updated_at = ?7
+     WHERE id = 'maju'`
+  ).bind(
+    authorityIds.face,
+    authorityIds.half_body,
+    authorityIds.full_body,
+    authorityIds.back,
+    JSON.stringify(traits),
+    JSON.stringify(rules),
+    now,
+  ).run();
+
+  const updated = await getDnaRow(c.env.DB);
+  if (!updated) return c.json({ error: "dna_profile_not_found" }, 404);
+  return c.json({ profile: await toDnaProfile(c.env.DB, updated) });
 });
 
 export default app;
