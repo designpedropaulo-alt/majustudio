@@ -45,7 +45,8 @@ export function LibraryPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadKind, setUploadKind] = useState<LibraryKind>("identity");
   const [uploadIdentityVariant, setUploadIdentityVariant] = useState<IdentityVariant>("face");
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadFiles, setUploadFiles] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
 
   async function loadAssets() {
     setLoading(true);
@@ -76,24 +77,45 @@ export function LibraryPage() {
     });
   }, [assets, filter, identityFilter, query]);
 
+  function resetUploadSelection() {
+    setUploadFiles([]);
+    setUploadProgress({ current: 0, total: 0 });
+  }
+
   async function upload() {
-    if (!uploadFile) return;
+    if (!uploadFiles.length) return;
     setBusy(true);
     setError("");
-    try {
+    setUploadProgress({ current: 0, total: uploadFiles.length });
+
+    const failed: File[] = [];
+    for (let index = 0; index < uploadFiles.length; index += 1) {
+      const file = uploadFiles[index];
       const form = new FormData();
-      form.set("file", uploadFile);
+      form.set("file", file);
       form.set("kind", uploadKind);
-      form.set("name", uploadFile.name.replace(/\.[^.]+$/, ""));
+      form.set("name", file.name.replace(/\.[^.]+$/, ""));
       if (uploadKind === "identity") form.set("identityVariant", uploadIdentityVariant);
 
-      const response = await fetch("/api/library", { method: "POST", body: form });
-      if (!response.ok) throw new Error("upload_failed");
-      setUploadOpen(false);
-      setUploadFile(null);
+      try {
+        const response = await fetch("/api/library", { method: "POST", body: form });
+        if (!response.ok) failed.push(file);
+      } catch {
+        failed.push(file);
+      }
+      setUploadProgress({ current: index + 1, total: uploadFiles.length });
+    }
+
+    try {
       await loadAssets();
-    } catch {
-      setError("Não foi possível enviar o arquivo. Confira a categoria, o tipo e o tamanho máximo de 50 MB.");
+      if (failed.length) {
+        setUploadFiles(failed);
+        setUploadProgress({ current: 0, total: failed.length });
+        setError(`${failed.length} arquivo(s) não foram enviados: ${failed.map((file) => file.name).join(", ")}. Os demais foram adicionados normalmente.`);
+      } else {
+        setUploadOpen(false);
+        resetUploadSelection();
+      }
     } finally {
       setBusy(false);
     }
@@ -204,7 +226,7 @@ export function LibraryPage() {
         }}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="library-upload-title">
             <h2 id="library-upload-title">Adicionar à Biblioteca</h2>
-            <p>Escolha onde este arquivo pertence.</p>
+            <p>Escolha onde estes arquivos pertencem.</p>
 
             <div className="libraryField">
               <span>Categoria</span>
@@ -214,7 +236,7 @@ export function LibraryPage() {
                 ariaLabel="Categoria do arquivo"
                 onChange={(value) => {
                   setUploadKind(value);
-                  setUploadFile(null);
+                  resetUploadSelection();
                 }}
               />
             </div>
@@ -226,7 +248,10 @@ export function LibraryPage() {
                   value={uploadIdentityVariant}
                   options={IDENTITY_VARIANT_OPTIONS}
                   ariaLabel="Tipo de identidade"
-                  onChange={setUploadIdentityVariant}
+                  onChange={(value) => {
+                    setUploadIdentityVariant(value);
+                    resetUploadSelection();
+                  }}
                 />
               </div>
             )}
@@ -234,15 +259,24 @@ export function LibraryPage() {
             <label className="libraryFileInput">
               <input
                 type="file"
+                multiple
                 accept={uploadKind === "video" ? "video/*" : "image/*"}
-                onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)}
+                onChange={(event) => setUploadFiles(Array.from(event.target.files ?? []))}
               />
-              <span>{uploadFile ? uploadFile.name : "Selecionar arquivo"}</span>
+              <span>{uploadFiles.length ? `${uploadFiles.length} arquivo(s) selecionado(s)` : "Selecionar arquivos"}</span>
             </label>
+
+            {uploadFiles.length > 0 && (
+              <div className="libraryState">
+                <span>{uploadFiles.map((file) => file.name).join(" · ")}</span>
+              </div>
+            )}
 
             <div className="modalActions">
               <button className="secondaryButton" type="button" onClick={() => setUploadOpen(false)} disabled={busy}>Cancelar</button>
-              <button className="primaryButton" type="button" onClick={upload} disabled={!uploadFile || busy}>{busy ? "Enviando..." : "Adicionar"}</button>
+              <button className="primaryButton" type="button" onClick={upload} disabled={!uploadFiles.length || busy}>
+                {busy ? `Enviando ${uploadProgress.current}/${uploadProgress.total}...` : `Adicionar${uploadFiles.length > 1 ? ` ${uploadFiles.length} arquivos` : ""}`}
+              </button>
             </div>
           </div>
         </div>
