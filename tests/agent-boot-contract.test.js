@@ -44,32 +44,22 @@ describe("MAJU Boot official architecture", () => {
     expect(agent).toContain('fetch(`${BASE_URL}/api/assets/${assetId}/content`, { headers: accessHeaders() })');
   });
 
-  it("uses a fixed ChatGPT Project name and a fresh Project-bound composer instead of a copied chat URL", () => {
-    expect(envExample).toContain("CHATGPT_MAJU_PROJECT_NAME=MAJU Generation");
-    expect(envExample).not.toContain("CHATGPT_MAJU_GENERATION_CHAT_URL");
-    expect(browser).toContain('const ROOT_URL = "https://chatgpt.com/"');
-    expect(browser).toContain("selectProjectForFreshChat(projectName())");
+  it("pins the official ChatGPT Project by URL instead of discovering it through the UI", () => {
+    expect(envExample).toContain("CHATGPT_MAJU_PROJECT_URL=https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project");
+    expect(browser).toContain('const DEFAULT_PROJECT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project"');
+    expect(browser).toContain("function projectUrl()");
+    expect(browser).toContain("function projectKey()");
     expect(browser).toContain("openFreshProjectChat()");
-    expect(browser).not.toContain("resolveProjectUrl()");
-    expect(browser).not.toContain("PROJECT_CACHE_PATH");
-    expect(browser).not.toContain("CHATGPT_MAJU_GENERATION_CHAT_URL");
+    expect(browser).not.toContain("function clickProjectPicker()");
+    expect(browser).not.toContain("function clickProjectOption(name)");
+    expect(browser).not.toContain("function selectProjectForFreshChat(name");
+    expect(browser).not.toContain("project_picker_not_found");
   });
 
-  it("selects MAJU Generation through the current composer Project picker instead of toggling the sidebar folder", () => {
-    expect(browser).toContain("function clickProjectPicker()");
-    expect(browser).toContain("function clickProjectOption(name)");
-    expect(browser).toContain("function projectComposerSelected(name)");
-    expect(browser).toContain("function selectProjectForFreshChat(name");
-    expect(browser).toContain("project_picker_not_found");
-    expect(browser).toContain("project_not_selected");
-    expect(browser).not.toContain("function projectEntryAction(name)");
-    expect(browser).not.toContain("function exposeProjectsIfNeeded()");
-  });
-
-  it("does not claim jobs until the Project is selected in the composer", () => {
+  it("does not claim jobs until the fixed Project URL is active and its composer exists", () => {
     expect(browser).toContain("export function probeGenerationTarget()");
-    expect(browser).toContain("projectComposerSelected(projectName())");
-    expect(browser).toContain("selectProjectForFreshChat(projectName())");
+    expect(browser).toContain("ensureProjectContext()");
+    expect(browser).toContain("waitForComposer()");
     expect(readiness.trim()).toBe('export { probeGenerationTarget } from "./chatgpt-project.mjs";');
     expect(agent).toContain("probeGenerationTarget");
     expect(agent).toContain("if (!readiness.ok)");
@@ -78,24 +68,34 @@ describe("MAJU Boot official architecture", () => {
     expect(agentControl).toContain("readinessDetail");
   });
 
-  it("reuses one background tab in the existing Chrome session without opening or closing windows", () => {
-    expect(browser).toContain("let generationTabId = null");
-    expect(browser).toContain("function ensureGenerationTab(url = ROOT_URL)");
+  it("recovers and reuses one marked background tab across Agent restarts", () => {
+    expect(browser).toContain('const AGENT_TAB_MARKER = "__MAJUSTUDIO_GENERATION_TAB_V1__"');
+    expect(browser).toContain("function recoverGenerationTab()");
+    expect(browser).toContain("sessionStorage.getItem");
+    expect(browser).toContain("sessionStorage.setItem");
     expect(browser).toContain("make new tab at end of tabs of w");
-    expect(browser).toContain("set w to window 1");
+    expect(browser).toContain("set previousIndex to active tab index of w");
+    expect(browser).toContain("set active tab index of w to previousIndex");
     expect(browser).not.toContain("make new window");
     expect(browser).not.toContain("close window id");
-    expect(browser).not.toContain("set minimized of w to true");
   });
 
   it("never takes over the visible Chrome session", () => {
-    expect(browser).not.toContain("chrome.activate()");
     expect(browser).not.toContain("set frontmost to true");
+    expect(browser).not.toContain("activate application");
     expect(browser).not.toContain('keystroke "v"');
     expect(browser).not.toContain("key code 36");
     expect(browser).not.toContain("pbcopy");
     expect(browser).toContain("input.files = transfer.files");
     expect(browser).toContain("send.click()");
+  });
+
+  it("keeps the generated image return path back to the Studio pipeline", () => {
+    expect(browser).toContain("startDownload(state.newImage.src, filename)");
+    expect(browser).toContain("copyFileSync(downloadPath, dest)");
+    expect(browser).toContain("return dest");
+    expect(agent).toContain("const resultPath = await generateInChatGPT");
+    expect(agent).toContain("await complete(item.id, resultPath)");
   });
 
   it("keeps DNA above text above external references", () => {
