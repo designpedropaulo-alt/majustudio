@@ -93,18 +93,39 @@ html[data-theme="dark"] .canvasNode { box-shadow: 0 22px 60px rgba(0,0,0,.38); }
 .canvasNodeHeading strong { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .canvasNodeHeading span { margin-top: 2px; color: var(--muted); font-size: 8px; text-transform: uppercase; letter-spacing: .08em; }
 .canvasNodeIcon {
-  flex: 0 0 auto;
-  min-width: 28px;
+  position: relative;
+  flex: 0 0 26px;
+  width: 26px;
   height: 26px;
-  padding: 0 6px;
-  display: grid;
-  place-items: center;
+  display: block !important;
+  overflow: hidden;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-2);
-  color: var(--text) !important;
-  font-size: 8px !important;
-  font-weight: 700;
+  color: transparent !important;
+  font-size: 0 !important;
   letter-spacing: 0 !important;
+}
+.canvasNodeIcon::before,
+.canvasNodeIcon::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+}
+.canvasNodeIcon::before {
+  inset: 6px;
+  border: 1.5px solid var(--text);
+  border-radius: 3px;
+  opacity: .9;
+}
+.canvasNodeIcon::after {
+  left: 10px;
+  top: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: var(--text);
+  box-shadow: -6px -6px 0 -2px var(--text), 6px -6px 0 -2px var(--text), -6px 6px 0 -2px var(--text), 6px 6px 0 -2px var(--text);
 }
 .canvasDeleteNode { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 16px; }
 .canvasDeleteNode:hover { background: var(--surface-2); color: var(--text); }
