@@ -1,0 +1,207 @@
+.dnaPage { padding-top: 1px; }
+
+.dnaHead {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 58px 0 28px;
+}
+
+.dnaHead h1 {
+  margin: 8px 0 8px;
+  max-width: 960px;
+  font-size: clamp(40px, 5vw, 64px);
+  font-weight: 500;
+  line-height: .98;
+  letter-spacing: -.055em;
+}
+
+.dnaHead p {
+  max-width: 780px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.dnaStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.dnaStatusDot { width: 7px; height: 7px; border-radius: 50%; background: #68846d; }
+
+.dnaOverview {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 18px;
+}
+
+.dnaPanel,
+.dnaRulesBox {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  padding: 20px;
+}
+
+.dnaPanelHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.dnaPanelHead h2,
+.dnaRulesBox h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.dnaPanelHead p,
+.dnaRulesBox p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dnaAuthorityGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dnaAuthorityCard {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+
+.dnaAuthorityVisual {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.dnaAuthorityVisual img { width: 100%; height: 100%; display: block; object-fit: cover; }
+
+.dnaAuthorityEmpty {
+  width: 100%; height: 100%; display: grid; place-items: center;
+  color: var(--soft); font-size: 11px; text-align: center;
+}
+
+.dnaCanonicalBadge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: rgba(20,20,20,.58);
+  color: white;
+  font-size: 9px;
+  letter-spacing: .05em;
+  backdrop-filter: blur(8px);
+}
+
+.dnaAuthorityMeta { padding: 10px; }
+.dnaAuthorityMeta strong { display: block; font-size: 12px; }
+.dnaAuthorityMeta span { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+
+.dnaSummary { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.dnaMetric { padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); }
+.dnaMetric strong { display: block; font-size: 28px; letter-spacing: -.04em; }
+.dnaMetric span { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+
+.dnaSection { margin-top: 18px; }
+.dnaSectionHead { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 12px; }
+.dnaSectionHead h2 { margin: 0; font-size: 25px; letter-spacing: -.035em; }
+.dnaSectionHead p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+
+.dnaTraitsGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.dnaTraitCard { padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.dnaTraitHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dnaTraitHead h3 { margin: 0; font-size: 15px; }
+.dnaFixedBadge { padding: 5px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 9px; letter-spacing: .05em; }
+.dnaTraitRows { margin-top: 13px; }
+.dnaTraitRow { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 12px; }
+.dnaTraitRow:first-child { border-top: 0; }
+.dnaTraitRow span:first-child { color: var(--muted); flex: 0 0 auto; }
+.dnaTraitRow span:last-child { max-width: 64%; text-align: right; overflow-wrap: anywhere; }
+
+.dnaRulesBox { margin-top: 18px; }
+.dnaRules { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.dnaRule { padding: 12px 13px; border-radius: 14px; background: var(--surface-2); color: var(--muted); font-size: 12px; line-height: 1.55; }
+.dnaRule strong { color: var(--text); }
+
+.dnaBottomActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.dnaState { min-height: 420px; display: grid; place-items: center; color: var(--muted); }
+
+.dnaModal { overflow: visible; }
+.dnaModalWide { width: min(920px, calc(100vw - 28px)); max-height: 82vh; overflow: auto; }
+.dnaAuthorityForm { display: grid; gap: 14px; margin-top: 18px; }
+.dnaField { display: grid; gap: 7px; color: var(--muted); font-size: 12px; }
+.dnaField .studioSelect { width: 100%; }
+
+.dnaEditGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.dnaEditSection { margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; }
+.dnaEditSection legend { padding: 0 6px; font-size: 13px; font-weight: 700; }
+.dnaTextField { display: grid; gap: 6px; margin-top: 10px; color: var(--muted); font-size: 11px; }
+.dnaTextField input,
+.dnaTextField textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  outline: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.dnaTextField input { height: 40px; padding: 0 11px; }
+.dnaTextField textarea { min-height: 76px; resize: vertical; padding: 10px 11px; line-height: 1.45; }
+.dnaTextField input:focus,
+.dnaTextField textarea:focus { border-color: var(--text); }
+
+.dnaRulesEdit { margin-top: 16px; }
+.dnaRulesEdit h3 { margin: 0 0 6px; font-size: 14px; }
+
+.dnaHistoryList { display: grid; gap: 8px; margin-top: 18px; }
+.dnaHistoryItem { display: flex; justify-content: space-between; gap: 16px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-2); font-size: 12px; }
+.dnaHistoryItem span { color: var(--muted); }
+.dnaHistoryEmpty { padding: 22px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; font-size: 12px; }
+
+@media (max-width: 1100px) {
+  .dnaOverview { grid-template-columns: 1fr; }
+  .dnaTraitsGrid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 820px) {
+  .dnaHead { align-items: flex-start; flex-direction: column; }
+  .dnaAuthorityGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dnaEditGrid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 680px) {
+  .dnaHead { padding-top: 38px; }
+  .dnaHead h1 { font-size: 42px; }
+  .dnaTraitsGrid, .dnaRules { grid-template-columns: 1fr; }
+  .dnaSummary { grid-template-columns: repeat(2, 1fr); }
+  .dnaPanel, .dnaRulesBox { padding: 14px; border-radius: 18px; }
+  .dnaBottomActions { flex-direction: column-reverse; }
+  .dnaBottomActions button { width: 100%; }
+  .dnaHistoryItem { flex-direction: column; gap: 4px; }
+}
