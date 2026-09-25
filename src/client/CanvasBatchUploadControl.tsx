@@ -2,8 +2,8 @@ import { useRef, useState } from "react";
 import type { CanvasNode, CanvasReferenceItem } from "../shared/canvas";
 import "./canvas-generation.css";
 
-type Props = { node: CanvasNode; onChange: (patch: Partial<CanvasNode>) => void; onNotify: (message: string) => void };
-type LibraryAsset = { id: string; url: string };
+type Props = { projectId: string; node: CanvasNode; onChange: (patch: Partial<CanvasNode>) => void; onNotify: (message: string) => void };
+type CanvasAsset = { id: string; url: string };
 
 const ROLE_OPTIONS: { value: CanvasReferenceItem["role"]; label: string }[] = [
   { value: "reference", label: "Principal" },
@@ -15,7 +15,7 @@ const ROLE_OPTIONS: { value: CanvasReferenceItem["role"]; label: string }[] = [
   { value: "other", label: "Outra" },
 ];
 
-export function CanvasBatchUploadControl({ node, onChange, onNotify }: Props) {
+export function CanvasBatchUploadControl({ projectId, node, onChange, onNotify }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -29,13 +29,12 @@ export function CanvasBatchUploadControl({ node, onChange, onNotify }: Props) {
   const uploadOne = (file: File) => new Promise<CanvasReferenceItem>((resolve, reject) => {
     const form = new FormData();
     form.append("file", file);
-    form.append("kind", "generated_image");
-    form.append("name", file.name);
+    form.append("projectId", projectId);
     const request = new XMLHttpRequest();
-    request.open("POST", "/api/library");
+    request.open("POST", "/api/canvas-assets");
     request.responseType = "json";
     request.addEventListener("load", () => {
-      const body = request.response as { asset?: LibraryAsset } | null;
+      const body = request.response as { asset?: CanvasAsset } | null;
       if (request.status < 200 || request.status >= 300 || !body?.asset) return reject(new Error("upload_failed"));
       resolve({ id: crypto.randomUUID(), name: file.name, assetId: body.asset.id, assetUrl: body.asset.url, role: "reference", instruction: "" });
     });
@@ -46,7 +45,8 @@ export function CanvasBatchUploadControl({ node, onChange, onNotify }: Props) {
   const uploadFiles = async (files: File[]) => {
     const images = files.filter((file) => file.type.startsWith("image/"));
     if (!images.length) return onNotify("Escolha imagens para o lote.");
-    setUploading(true); setProgress(0);
+    setUploading(true);
+    setProgress(0);
     const added: CanvasReferenceItem[] = [];
     try {
       for (let index = 0; index < images.length; index += 1) {
@@ -58,12 +58,16 @@ export function CanvasBatchUploadControl({ node, onChange, onNotify }: Props) {
     } catch {
       if (added.length) onChange({ referenceItems: [...items, ...added] });
       onNotify("Uma das imagens não pôde ser enviada.");
-    } finally { setUploading(false); }
+    } finally {
+      setUploading(false);
+    }
   };
 
   return <>
     <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(event) => {
-      const files = Array.from(event.target.files ?? []); event.target.value = ""; void uploadFiles(files);
+      const files = Array.from(event.target.files ?? []);
+      event.target.value = "";
+      void uploadFiles(files);
     }} />
     <button className="canvasActionButton" type="button" disabled={uploading} onClick={() => inputRef.current?.click()}>
       {uploading ? `${progress}%` : items.length ? "Adicionar mais imagens" : "Adicionar imagens"}
