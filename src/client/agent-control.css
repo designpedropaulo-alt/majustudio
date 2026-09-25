@@ -1,0 +1,77 @@
+.canvasAgentControlMount {
+  position: fixed;
+  top: 13px;
+  right: 160px;
+  z-index: 120;
+}
+.agentControl { position: relative; z-index: 95; }
+.agentPill {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.agentDot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #777b84;
+  box-shadow: 0 0 0 3px color-mix(in srgb,#777b84 15%,transparent);
+}
+.agentPill.state-ready .agentDot,.agentDot.state-ready { background:#64c996; box-shadow:0 0 0 3px rgba(100,201,150,.13); }
+.agentPill.state-paused .agentDot,.agentDot.state-paused { background:#d8aa58; box-shadow:0 0 0 3px rgba(216,170,88,.12); }
+.agentPill.state-starting .agentDot,.agentDot.state-starting,
+.agentPill.state-generating .agentDot,.agentDot.state-generating { background:#789cff; box-shadow:0 0 0 3px rgba(120,156,255,.12); animation:agentPulse 1.3s ease-in-out infinite; }
+.agentPill.state-error .agentDot,.agentDot.state-error { background:#df6f6f; box-shadow:0 0 0 3px rgba(223,111,111,.12); }
+@keyframes agentPulse { 50% { transform: scale(.82); opacity:.65; } }
+
+.agentPanel {
+  position: absolute;
+  top: 42px;
+  right: 0;
+  width: 320px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(0,0,0,.22);
+}
+html[data-theme="dark"] .agentPanel { box-shadow: 0 28px 80px rgba(0,0,0,.5); }
+.agentPanelHead { display:flex; align-items:center; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.agentPanelHead > div { min-width:0; display:grid; gap:2px; }
+.agentPanelHead strong { font-size:12px; }
+.agentPanelHead span { color:var(--muted); font-size:9px; }
+.agentStatusCard { margin-top:12px; padding:12px; border:1px solid var(--line); border-radius:13px; background:var(--surface-2); }
+.agentStatusTitle { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.agentStatusTitle strong { font-size:11px; }
+.agentStatusTitle span { max-width:160px; padding:5px 7px; border-radius:999px; background:var(--surface); color:var(--muted); font-size:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.agentStatusCard dl { display:grid; grid-template-columns:1fr auto; gap:8px 12px; margin:12px 0 0; }
+.agentStatusCard dt,.agentStatusCard dd { margin:0; font-size:9px; }
+.agentStatusCard dt { color:var(--muted); }
+.agentStatusCard dd { color:var(--text); font-weight:600; }
+.agentProgress { height:4px; margin-top:10px; overflow:hidden; border-radius:999px; background:var(--line); }
+.agentProgress i { display:block; width:45%; height:100%; border-radius:inherit; background:#789cff; animation:agentProgress 1.15s ease-in-out infinite alternate; }
+@keyframes agentProgress { to { width:82%; } }
+.agentError { margin-top:10px; padding:8px 10px; border:1px solid color-mix(in srgb,#df6f6f 34%,var(--line)); border-radius:10px; color:#c45f5f; font-size:9px; line-height:1.4; }
+.agentActions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+.agentPrimaryButton,.agentSecondaryButton { min-height:36px; border-radius:10px; font-size:9px; font-weight:650; }
+.agentPrimaryButton { grid-column:1/-1; border:1px solid var(--text); background:var(--text); color:var(--bg); }
+.agentSecondaryButton { grid-column:1/-1; border:1px solid var(--line); background:var(--surface); color:var(--text); }
+.agentPrimaryButton:disabled,.agentSecondaryButton:disabled { opacity:.45; cursor:not-allowed; }
+.agentPanel > p { margin:10px 2px 0; color:var(--muted); font-size:8px; line-height:1.45; }
+
+@media (max-width: 760px) {
+  .canvasAgentControlMount { top: 13px; right: 112px; }
+  .agentPill { max-width:112px; padding:0 9px; }
+  .agentPill span:last-child { overflow:hidden; text-overflow:ellipsis; }
+  .agentPanel { position:fixed; top:68px; right:10px; left:10px; width:auto; }
+}
