@@ -1,6 +1,6 @@
 import app from "./index";
-import { stage6Routes } from "./stage6";
+import { generationRoutes } from "./generation-routes";
 
-app.route("/api", stage6Routes);
+app.route("/api", generationRoutes);
 
 export default app;
