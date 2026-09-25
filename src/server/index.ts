@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { normalizeProjectName } from "../shared/projects";
-import { normalizeLibraryKind, normalizeLibraryName } from "../shared/library";
+import { normalizeIdentityVariant, normalizeLibraryKind, normalizeLibraryName } from "../shared/library";
 
 type Bindings = {
   DB: D1Database;
@@ -18,6 +18,7 @@ type LibraryRow = {
   id: string;
   name: string;
   kind: "generated_image" | "video" | "identity";
+  identity_variant: "face" | "half_body" | "full_body" | "back" | null;
   mime_type: string;
   size_bytes: number;
   r2_key: string;
@@ -40,6 +41,7 @@ function toLibraryAsset(row: LibraryRow) {
     id: row.id,
     name: row.name,
     kind: row.kind,
+    identityVariant: row.identity_variant,
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
     createdAt: row.created_at,
@@ -137,15 +139,20 @@ app.delete("/api/projects/:id", async (c) => {
 
 app.get("/api/library", async (c) => {
   const kind = normalizeLibraryKind(c.req.query("kind"));
+  const identityVariant = normalizeIdentityVariant(c.req.query("identityVariant"));
   const query = c.req.query("q")?.trim();
 
-  let sql = `SELECT id, name, kind, mime_type, size_bytes, r2_key, created_at FROM library_assets`;
+  let sql = `SELECT id, name, kind, identity_variant, mime_type, size_bytes, r2_key, created_at FROM library_assets`;
   const values: string[] = [];
   const clauses: string[] = [];
 
   if (kind) {
     clauses.push(`kind = ?${values.length + 1}`);
     values.push(kind);
+  }
+  if (identityVariant) {
+    clauses.push(`identity_variant = ?${values.length + 1}`);
+    values.push(identityVariant);
   }
   if (query) {
     clauses.push(`LOWER(name) LIKE ?${values.length + 1}`);
@@ -162,9 +169,12 @@ app.post("/api/library", async (c) => {
   const form = await c.req.formData();
   const file = form.get("file");
   const kind = normalizeLibraryKind(form.get("kind"));
+  const identityVariant = normalizeIdentityVariant(form.get("identityVariant"));
   const requestedName = normalizeLibraryName(form.get("name"));
 
   if (!(file instanceof File) || !kind) return c.json({ error: "invalid_library_upload" }, 400);
+  if (kind === "identity" && !identityVariant) return c.json({ error: "identity_variant_required" }, 400);
+  if (kind !== "identity" && identityVariant) return c.json({ error: "identity_variant_not_allowed" }, 400);
   if (file.size <= 0 || file.size > 50 * 1024 * 1024) return c.json({ error: "invalid_file_size" }, 400);
 
   const isVideo = file.type.startsWith("video/");
@@ -176,7 +186,8 @@ app.post("/api/library", async (c) => {
   const now = new Date().toISOString();
   const name = requestedName ?? normalizeLibraryName(file.name) ?? "Arquivo";
   const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : undefined;
-  const key = `library/${kind}/${id}${extension ? `.${extension}` : ""}`;
+  const variantPath = identityVariant ? `/${identityVariant}` : "";
+  const key = `library/${kind}${variantPath}/${id}${extension ? `.${extension}` : ""}`;
 
   await c.env.MEDIA.put(key, file.stream(), {
     httpMetadata: { contentType: file.type || "application/octet-stream" },
@@ -184,10 +195,10 @@ app.post("/api/library", async (c) => {
 
   try {
     await c.env.DB.prepare(
-      `INSERT INTO library_assets (id, name, kind, mime_type, size_bytes, r2_key, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
+      `INSERT INTO library_assets (id, name, kind, identity_variant, mime_type, size_bytes, r2_key, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`
     )
-      .bind(id, name, kind, file.type || "application/octet-stream", file.size, key, now)
+      .bind(id, name, kind, identityVariant, file.type || "application/octet-stream", file.size, key, now)
       .run();
   } catch (error) {
     await c.env.MEDIA.delete(key);
@@ -195,13 +206,13 @@ app.post("/api/library", async (c) => {
   }
 
   return c.json({
-    asset: { id, name, kind, mimeType: file.type, sizeBytes: file.size, createdAt: now, url: `/api/library/${id}/content` },
+    asset: { id, name, kind, identityVariant, mimeType: file.type, sizeBytes: file.size, createdAt: now, url: `/api/library/${id}/content` },
   }, 201);
 });
 
 app.get("/api/library/:id/content", async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT id, name, kind, mime_type, size_bytes, r2_key, created_at FROM library_assets WHERE id = ?1`
+    `SELECT id, name, kind, identity_variant, mime_type, size_bytes, r2_key, created_at FROM library_assets WHERE id = ?1`
   ).bind(c.req.param("id")).first<LibraryRow>();
 
   if (!row) return c.json({ error: "asset_not_found" }, 404);
@@ -217,7 +228,7 @@ app.get("/api/library/:id/content", async (c) => {
 
 app.delete("/api/library/:id", async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT id, name, kind, mime_type, size_bytes, r2_key, created_at FROM library_assets WHERE id = ?1`
+    `SELECT id, name, kind, identity_variant, mime_type, size_bytes, r2_key, created_at FROM library_assets WHERE id = ?1`
   ).bind(c.req.param("id")).first<LibraryRow>();
 
   if (!row) return c.json({ error: "asset_not_found" }, 404);
