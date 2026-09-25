@@ -40,6 +40,16 @@ function latestSeen(status: AgentControlStatus | null) {
   return seconds < 5 ? "agora" : seconds < 60 ? `${seconds}s atrás` : `${Math.floor(seconds / 60)}min atrás`;
 }
 
+function agentDetail(status: AgentControlStatus | null) {
+  if (!status?.agent.detail) return "";
+  try {
+    const parsed = JSON.parse(status.agent.detail) as { readiness?: { detail?: string } };
+    return parsed.readiness?.detail || status.agent.detail;
+  } catch {
+    return status.agent.detail;
+  }
+}
+
 export function AgentControl() {
   const [status, setStatus] = useState<AgentControlStatus | null>(null);
   const [open, setOpen] = useState(false);
@@ -99,6 +109,7 @@ export function AgentControl() {
   const generating = state === "generating";
   const toggleAction = active ? "pause" : "activate";
   const toggleLabel = busy ? "Enviando…" : generating ? "Geração em andamento" : active ? "Pausar Agent" : "Ativar Agent";
+  const readinessDetail = state === "error" ? agentDetail(status) : "";
 
   return (
     <div className="agentControl" ref={rootRef}>
@@ -119,13 +130,13 @@ export function AgentControl() {
             {state === "starting" || generating ? <div className="agentProgress"><i /></div> : null}
             <dl>
               <dt>Boot</dt><dd>{status?.boot.online ? "Online" : "Offline"}</dd>
-              <dt>Image Agent</dt><dd>{status?.agent.online ? (generating ? "Gerando" : "Online") : active ? "Iniciando" : "Pausado"}</dd>
+              <dt>Image Agent</dt><dd>{status?.agent.online ? (generating ? "Gerando" : state === "error" ? "Bloqueado" : "Online") : active ? "Iniciando" : "Pausado"}</dd>
               <dt>Chrome</dt><dd>Segundo plano</dd>
               <dt>Última resposta</dt><dd>{latestSeen(status)}</dd>
             </dl>
           </div>
 
-          {error && <div className="agentError">{error}</div>}
+          {(error || readinessDetail) && <div className="agentError">{error || readinessDetail}</div>}
 
           <div className="agentActions">
             <button className="agentPrimaryButton" type="button" disabled={busy || generating} onClick={() => void command(toggleAction)}>{toggleLabel}</button>
