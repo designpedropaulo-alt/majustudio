@@ -167,19 +167,35 @@ function navigate(url) {
   return waitReady();
 }
 
-function projectHrefFromPage(name) {
+function projectEntryAction(name) {
   return generationChromeEval(`
     (() => {
       const target = ${JSON.stringify(normalize(name))};
       const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
-      const anchors = [...document.querySelectorAll('a[href]')];
-      const candidates = anchors.filter(anchor => {
-        const label = normalize((anchor.innerText || '') + ' ' + (anchor.getAttribute('aria-label') || '') + ' ' + (anchor.getAttribute('title') || ''));
-        const href = anchor.href || '';
-        return label === target && href.startsWith('https://chatgpt.com/');
-      });
-      const preferred = candidates.find(anchor => /project|\/g\//i.test(anchor.href || '')) || candidates[0];
-      return preferred?.href || '';
+      const visible = el => {
+        const rect = el.getBoundingClientRect?.();
+        const style = getComputedStyle(el);
+        return !!rect && rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+      };
+      const labelOf = el => normalize(
+        (el.innerText || el.textContent || '') + ' ' +
+        (el.getAttribute?.('aria-label') || '') + ' ' +
+        (el.getAttribute?.('title') || '')
+      );
+      const nodes = [...document.querySelectorAll('a[href], button, [role="link"], [role="button"]')]
+        .filter(visible)
+        .filter(el => {
+          const label = labelOf(el);
+          return label === target || label.startsWith(target + ' ') || label.endsWith(' ' + target);
+        })
+        .sort((a, b) => labelOf(a).length - labelOf(b).length);
+      const candidate = nodes[0];
+      if (!candidate) return '';
+      const anchor = candidate.matches?.('a[href]') ? candidate : candidate.closest?.('a[href]') || candidate.querySelector?.('a[href]');
+      const href = anchor?.href || '';
+      if (href.startsWith('https://chatgpt.com/') && href !== 'https://chatgpt.com/') return 'href:' + href;
+      candidate.click();
+      return 'clicked';
     })()
   `);
 }
@@ -214,13 +230,35 @@ function projectPageLooksValid(name) {
         const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
         const body = normalize(document.body?.innerText || '');
         const composer = Boolean(document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea'));
-        return String(composer && body.includes(wanted));
+        const pathname = String(location.pathname || '');
+        const projectRoute = /\\/g\\/g-p-|\\/project/i.test(pathname);
+        const candidates = [...document.querySelectorAll('a[href], button, [role="link"], [role="button"]')];
+        const selected = candidates.some(el => {
+          const label = normalize((el.innerText || el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || ''));
+          if (!(label === wanted || label.startsWith(wanted + ' ') || label.endsWith(' ' + wanted))) return false;
+          const state = String(el.getAttribute('aria-current') || el.getAttribute('data-state') || el.getAttribute('data-active') || '').toLowerCase();
+          const parentState = String(el.parentElement?.getAttribute?.('aria-current') || el.parentElement?.getAttribute?.('data-state') || el.parentElement?.getAttribute?.('data-active') || '').toLowerCase();
+          return /page|active|true|selected/.test(state + ' ' + parentState);
+        });
+        return String(composer && body.includes(wanted) && (projectRoute || selected));
       })()
     `);
     return raw === "true";
   } catch {
     return false;
   }
+}
+
+function waitForProjectContext(name, timeoutMs = 15_000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const href = generationChromeEval("location.href");
+      if (projectPageLooksValid(name)) return href;
+    } catch {}
+    sleepSync(400);
+  }
+  return "";
 }
 
 function resolveProjectUrl() {
@@ -235,15 +273,22 @@ function resolveProjectUrl() {
 
   navigate(ROOT_URL);
   exposeProjectsIfNeeded();
-  let href = projectHrefFromPage(name);
-  if (!href) {
+  let action = projectEntryAction(name);
+  if (!action) {
     sleepSync(1200);
     exposeProjectsIfNeeded();
-    href = projectHrefFromPage(name);
+    action = projectEntryAction(name);
   }
-  if (!href) throw new Error(`project_not_found:${name}`);
+  if (!action) throw new Error(`project_not_found:${name}`);
 
-  navigate(href);
+  if (action.startsWith("href:")) {
+    navigate(action.slice(5));
+  } else if (action === "clicked") {
+    const clickedUrl = waitForProjectContext(name);
+    if (!clickedUrl) throw new Error(`project_not_found:${name}`);
+  }
+
+  const href = generationChromeEval("location.href");
   if (!projectPageLooksValid(name)) throw new Error(`project_not_found:${name}`);
   writeProjectCache(href);
   return href;
