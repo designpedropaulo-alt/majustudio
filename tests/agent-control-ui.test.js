@@ -33,9 +33,10 @@ describe("MAJU Agent control UI", () => {
     expect(control).toContain("A geração atual termina antes que o Agent possa ser pausado ou reiniciado.");
   });
 
-  it("keeps the control above the Canvas without changing node layout", () => {
+  it("keeps the control clear of the Canvas save-state text", () => {
     expect(css).toContain('.canvasAgentControlMount');
     expect(css).toContain('position: fixed');
+    expect(css).toContain('right: 286px');
     expect(css).toContain('.agentPanel');
   });
 });
