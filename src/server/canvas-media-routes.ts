@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { extractIsoDurationSeconds, looksLikeIsoBaseMedia } from "./iso-media";
+import { drainStorageCleanupQueue, queueStorageCleanup } from "./storage-cleanup";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket };
 type InputRow = {
@@ -45,6 +46,7 @@ function toAsset(row: InputRow) {
 }
 
 canvasMediaRoutes.post("/canvas-assets", async (c) => {
+  await drainStorageCleanupQueue(c.env);
   const form = await c.req.formData();
   const file = form.get("file");
   const projectId = typeof form.get("projectId") === "string" ? String(form.get("projectId")).trim() : "";
@@ -95,8 +97,13 @@ canvasMediaRoutes.get("/canvas-assets/:id", async (c) => {
 canvasMediaRoutes.delete("/canvas-assets/:id", async (c) => {
   const row = await c.env.DB.prepare("SELECT * FROM canvas_input_assets WHERE id=?1").bind(c.req.param("id")).first<InputRow>();
   if (!row) return c.json({ error: "canvas_asset_not_found" }, 404);
-  await c.env.MEDIA.delete(row.r2_key);
-  await c.env.DB.prepare("DELETE FROM canvas_input_assets WHERE id=?1").bind(row.id).run();
+
+  const now = new Date().toISOString();
+  await c.env.DB.batch([
+    queueStorageCleanup(c.env.DB, row.r2_key, now),
+    c.env.DB.prepare("DELETE FROM canvas_input_assets WHERE id=?1").bind(row.id),
+  ]);
+  await drainStorageCleanupQueue(c.env);
   return c.json({ ok: true });
 });
 

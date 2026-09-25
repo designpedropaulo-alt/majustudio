@@ -537,6 +537,30 @@ export function probeBrowser() {
   }
 }
 
+export function probeGenerationTarget() {
+  const hadGenerationWindow = chromeWindowExists(generationWindowId);
+  try {
+    const chrome = runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
+    if (!chrome) return { ok: false, project: false, projectName: projectName(), detail: "Google Chrome não está aberto" };
+
+    ensureGenerationWindow(ROOT_URL);
+    waitReady();
+    const url = resolveProjectUrl();
+    navigate(url);
+    if (!projectPageLooksValid(projectName()) || !composerExists()) {
+      return { ok: false, project: false, projectName: projectName(), detail: `Projeto ChatGPT inválido ou sem composer: ${projectName()}` };
+    }
+    return { ok: true, project: true, projectName: projectName(), detail: `Project ${projectName()} validado` };
+  } catch (error) {
+    return { ok: false, project: false, projectName: projectName(), detail: error instanceof Error ? error.message : String(error) };
+  } finally {
+    if (!hadGenerationWindow && chromeWindowExists(generationWindowId)) {
+      try { runAppleScript(`tell application "Google Chrome" to close window id ${Number(generationWindowId)}`); } catch {}
+      generationWindowId = null;
+    }
+  }
+}
+
 export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted }) {
   mkdirSync(destDir, { recursive: true });
   openFreshProjectChat();

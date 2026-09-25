@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const boot = readFileSync("scripts/agent/boot.mjs", "utf8");
 const agent = readFileSync("scripts/agent/image-agent.mjs", "utf8");
+const accessClient = readFileSync("scripts/agent/access-client.mjs", "utf8");
 const browser = readFileSync("scripts/agent/chatgpt-project.mjs", "utf8");
 const readiness = readFileSync("scripts/agent/generation-readiness.mjs", "utf8");
 const routes = readFileSync("src/server/agent-control-routes.ts", "utf8");
@@ -31,6 +32,18 @@ describe("MAJU Boot official architecture", () => {
     expect(migration).toContain("generation_boot_heartbeats");
   });
 
+  it("passes Boot and Image Agent through Cloudflare Access before the Worker token check", () => {
+    expect(envExample).toContain("CF_ACCESS_CLIENT_ID=");
+    expect(envExample).toContain("CF_ACCESS_CLIENT_SECRET=");
+    expect(accessClient).toContain('"CF-Access-Client-Id"');
+    expect(accessClient).toContain('"CF-Access-Client-Secret"');
+    expect(boot).toContain('import { accessHeaders } from "./access-client.mjs"');
+    expect(agent).toContain('import { accessHeaders } from "./access-client.mjs"');
+    expect(boot).toContain('Authorization: `Bearer ${TOKEN}`');
+    expect(agent).toContain('Authorization: `Bearer ${TOKEN}`');
+    expect(agent).toContain('fetch(`${BASE_URL}/api/assets/${assetId}/content`, { headers: accessHeaders() })');
+  });
+
   it("uses a fixed ChatGPT Project name instead of a manually copied conversation URL", () => {
     expect(envExample).toContain("CHATGPT_MAJU_PROJECT_NAME=MAJU Generation");
     expect(envExample).not.toContain("CHATGPT_MAJU_GENERATION_CHAT_URL");
@@ -42,10 +55,10 @@ describe("MAJU Boot official architecture", () => {
   });
 
   it("does not claim jobs until the fixed ChatGPT Project is verified", () => {
-    expect(readiness).toContain("export function probeGenerationTarget()");
-    expect(readiness).toContain("Projeto ChatGPT não encontrado");
-    expect(readiness).toContain("projectPageValid");
-    expect(readiness).toContain("writeProjectCache(url)");
+    expect(browser).toContain("export function probeGenerationTarget()");
+    expect(browser).toContain("projectPageLooksValid");
+    expect(browser).toContain("resolveProjectUrl()");
+    expect(readiness.trim()).toBe('export { probeGenerationTarget } from "./chatgpt-project.mjs";');
     expect(agent).toContain("probeGenerationTarget");
     expect(agent).toContain("if (!readiness.ok)");
     expect(agent.indexOf("if (!readiness.ok)")).toBeLessThan(agent.indexOf("const item = await nextItem()"));
@@ -62,7 +75,6 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).toContain("set minimized of w to true");
     expect(browser).toContain("input.files = transfer.files");
     expect(browser).toContain("send.click()");
-    expect(readiness).toContain("set minimized of w to true");
   });
 
   it("keeps DNA above text above external references", () => {

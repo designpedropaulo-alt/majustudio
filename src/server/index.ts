@@ -13,6 +13,7 @@ import {
   type DnaAuthorityGroup,
   type DnaAuthorityIds,
 } from "../shared/dna";
+import { drainStorageCleanupQueue, queueStorageCleanup } from "./storage-cleanup";
 
 type Bindings = {
   DB: D1Database;
@@ -56,6 +57,8 @@ type DnaHistoryRow = {
   id: string;
   created_at: string;
 };
+
+type R2KeyRow = { r2_key: string };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -219,12 +222,20 @@ app.patch("/api/projects/:id", async (c) => {
 });
 
 app.delete("/api/projects/:id", async (c) => {
-  const result = await c.env.DB.prepare("DELETE FROM projects WHERE id = ?1")
-    .bind(c.req.param("id"))
-    .run();
+  const projectId = c.req.param("id");
+  const project = await c.env.DB.prepare("SELECT id FROM projects WHERE id = ?1").bind(projectId).first<{ id: string }>();
+  if (!project) return c.json({ error: "project_not_found" }, 404);
 
-  if (!result.meta.changes) return c.json({ error: "project_not_found" }, 404);
-  return c.json({ ok: true });
+  const assets = await c.env.DB.prepare(
+    "SELECT r2_key FROM canvas_input_assets WHERE project_id = ?1"
+  ).bind(projectId).all<R2KeyRow>();
+  const now = new Date().toISOString();
+  const statements = (assets.results ?? []).map((asset) => queueStorageCleanup(c.env.DB, asset.r2_key, now));
+  statements.push(c.env.DB.prepare("DELETE FROM projects WHERE id = ?1").bind(projectId));
+
+  await c.env.DB.batch(statements);
+  await drainStorageCleanupQueue(c.env);
+  return c.json({ ok: true, queuedAssetCleanup: assets.results?.length ?? 0 });
 });
 
 app.get("/api/library", async (c) => {
@@ -256,6 +267,7 @@ app.get("/api/library", async (c) => {
 });
 
 app.post("/api/library", async (c) => {
+  await drainStorageCleanupQueue(c.env);
   const form = await c.req.formData();
   const file = form.get("file");
   const kind = normalizeLibraryKind(form.get("kind"));
@@ -323,8 +335,12 @@ app.delete("/api/library/:id", async (c) => {
   ).bind(c.req.param("id")).first<LibraryRow>();
 
   if (!row) return c.json({ error: "asset_not_found" }, 404);
-  await c.env.MEDIA.delete(row.r2_key);
-  await c.env.DB.prepare("DELETE FROM library_assets WHERE id = ?1").bind(row.id).run();
+  const now = new Date().toISOString();
+  await c.env.DB.batch([
+    queueStorageCleanup(c.env.DB, row.r2_key, now),
+    c.env.DB.prepare("DELETE FROM library_assets WHERE id = ?1").bind(row.id),
+  ]);
+  await drainStorageCleanupQueue(c.env);
   return c.json({ ok: true });
 });
 
