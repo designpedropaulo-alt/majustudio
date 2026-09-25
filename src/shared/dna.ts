@@ -12,8 +12,8 @@ export type DnaTraits = {
   fixed: { tattoos: string; jewelry: string; phone: string; beautyFilter: string };
 };
 
-export type DnaAuthorityIds = Record<DnaAuthorityVariant, string | null>;
-export type DnaAuthorities = Record<DnaAuthorityVariant, LibraryAsset | null>;
+export type DnaAuthorityIds = Record<DnaAuthorityVariant, string | null> & { identity_board?: never };
+export type DnaAuthorities = Record<DnaAuthorityVariant, LibraryAsset | null> & { identity_board?: never };
 
 export type DnaProfile = {
   id: "maju";
