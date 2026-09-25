@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const boot = readFileSync("scripts/agent/boot.mjs", "utf8");
 const agent = readFileSync("scripts/agent/image-agent.mjs", "utf8");
+const accessClient = readFileSync("scripts/agent/access-client.mjs", "utf8");
 const browser = readFileSync("scripts/agent/chatgpt-project.mjs", "utf8");
 const readiness = readFileSync("scripts/agent/generation-readiness.mjs", "utf8");
 const routes = readFileSync("src/server/agent-control-routes.ts", "utf8");
@@ -29,6 +30,18 @@ describe("MAJU Boot official architecture", () => {
     expect(routes).toContain('/agent-control/ack');
     expect(migration).toContain("generation_agent_control");
     expect(migration).toContain("generation_boot_heartbeats");
+  });
+
+  it("passes Boot and Image Agent through Cloudflare Access before the Worker token check", () => {
+    expect(envExample).toContain("CF_ACCESS_CLIENT_ID=");
+    expect(envExample).toContain("CF_ACCESS_CLIENT_SECRET=");
+    expect(accessClient).toContain('"CF-Access-Client-Id"');
+    expect(accessClient).toContain('"CF-Access-Client-Secret"');
+    expect(boot).toContain('import { accessHeaders } from "./access-client.mjs"');
+    expect(agent).toContain('import { accessHeaders } from "./access-client.mjs"');
+    expect(boot).toContain('Authorization: `Bearer ${TOKEN}`');
+    expect(agent).toContain('Authorization: `Bearer ${TOKEN}`');
+    expect(agent).toContain('fetch(`${BASE_URL}/api/assets/${assetId}/content`, { headers: accessHeaders() })');
   });
 
   it("uses a fixed ChatGPT Project name instead of a manually copied conversation URL", () => {
