@@ -12,6 +12,7 @@ import type {
 export type GenerationKind = "image_single" | "image_batch" | "video_replicate" | "video_animate";
 export type GenerationEngine = "chatgpt" | "poyo_kling" | "poyo_seed";
 export type GenerationStatus = CanvasRunStatus;
+export type GenerationItemPurpose = "output" | "video_anchor";
 
 export type GenerationReference = {
   sourceNodeId: string;
@@ -47,6 +48,8 @@ export type GenerationItemRequest = {
   runSourceNodeId: string;
   itemId: string;
   ordinal: number;
+  purpose: GenerationItemPurpose;
+  dependsOnOrdinal: number | null;
   kind: GenerationKind;
   engine: GenerationEngine;
   prompt: string;
@@ -57,6 +60,9 @@ export type GenerationItemRequest = {
     engine: CanvasVideoEngine;
     durationSeconds: number;
     estimatedCredits: number | null;
+    anchorMode: "automatic" | "manual";
+    sourceVideoAssetId: string | null;
+    anchorAssetId: string | null;
   };
   createdAt: string;
 };
@@ -195,6 +201,23 @@ function kindForNode(sourceNode: CanvasNode, batchCount: number): GenerationKind
   throw new Error("source_node_not_generatable");
 }
 
+function videoReferenceAssets(references: GenerationReference[]) {
+  const sourceVideo = references.find((reference) => reference.role === "source" && reference.assetId);
+  const manualAnchor = references.find((reference) => reference.role === "anchor" && reference.assetId);
+  return { sourceVideo, manualAnchor };
+}
+
+function buildAutomaticVideoAnchorPrompt(userPrompt: string) {
+  return [
+    "Create one photorealistic MAJU anchor frame for motion transfer.",
+    "Use the extracted source-video frame as the authority for framing, crop, camera distance, perspective, pose geometry, body orientation, clothing, environment, lighting and visible scene objects.",
+    "Replace only the woman with the same adult woman MAJU. Preserve MAJU canonical facial identity, freckles, skin tone, hair identity and natural body proportions.",
+    "Do not redesign the scene, beautify, lengthen legs, shorten torso, raise waist, enlarge hips/glutes/bust/thighs, add muscle, tattoos, jewelry or a beauty-filter/3D look.",
+    userPrompt ? `Additional user direction: ${userPrompt}` : "",
+    "Return only the final photorealistic anchor image.",
+  ].filter(Boolean).join("\n\n");
+}
+
 export function buildGenerationRequests(input: {
   projectId: string;
   sourceNode: CanvasNode;
@@ -220,6 +243,90 @@ export function buildGenerationRequests(input: {
   };
   const dnaSnapshot = sourceNode.identity === "maju" ? dna : null;
 
+  if (sourceNode.kind === "video_replicate") {
+    const { sourceVideo, manualAnchor } = videoReferenceAssets(globalReferences);
+    if (!sourceVideo?.assetId) throw new Error("video_source_required");
+    const durationSeconds = Math.max(1, Math.round(sourceNode.videoDurationSeconds ?? 5));
+    const estimatedCredits = typeof sourceNode.estimatedCredits === "number" ? sourceNode.estimatedCredits : null;
+
+    if (manualAnchor?.assetId) {
+      const item: GenerationItemRequest = {
+        version: 2,
+        projectId,
+        runSourceNodeId: sourceNode.id,
+        itemId: `${sourceNode.id}-video`,
+        ordinal: 0,
+        purpose: "output",
+        dependsOnOrdinal: null,
+        kind,
+        engine,
+        prompt: globalPrompt,
+        controls,
+        references: globalReferences,
+        dna: dnaSnapshot,
+        video: {
+          engine: sourceNode.videoEngine ?? "kling",
+          durationSeconds,
+          estimatedCredits,
+          anchorMode: "manual",
+          sourceVideoAssetId: sourceVideo.assetId,
+          anchorAssetId: manualAnchor.assetId,
+        },
+        createdAt,
+      };
+      return {
+        run: { version: 2 as const, projectId, sourceNodeId: sourceNode.id, kind, engine, itemCount: 1, createdAt },
+        items: [item],
+      };
+    }
+
+    const anchor: GenerationItemRequest = {
+      version: 2,
+      projectId,
+      runSourceNodeId: sourceNode.id,
+      itemId: `${sourceNode.id}-anchor`,
+      ordinal: 0,
+      purpose: "video_anchor",
+      dependsOnOrdinal: null,
+      kind: "image_single",
+      engine: "chatgpt",
+      prompt: buildAutomaticVideoAnchorPrompt(globalPrompt),
+      controls: { composition: "preserve", clothes: "preserve", scene: "preserve", identity: "maju" },
+      references: [sourceVideo],
+      dna: dnaSnapshot,
+      video: null,
+      createdAt,
+    };
+    const video: GenerationItemRequest = {
+      version: 2,
+      projectId,
+      runSourceNodeId: sourceNode.id,
+      itemId: `${sourceNode.id}-video`,
+      ordinal: 1,
+      purpose: "output",
+      dependsOnOrdinal: 0,
+      kind,
+      engine,
+      prompt: globalPrompt,
+      controls,
+      references: [sourceVideo],
+      dna: dnaSnapshot,
+      video: {
+        engine: sourceNode.videoEngine ?? "kling",
+        durationSeconds,
+        estimatedCredits,
+        anchorMode: "automatic",
+        sourceVideoAssetId: sourceVideo.assetId,
+        anchorAssetId: null,
+      },
+      createdAt,
+    };
+    return {
+      run: { version: 2 as const, projectId, sourceNodeId: sourceNode.id, kind, engine, itemCount: 2, createdAt },
+      items: [anchor, video],
+    };
+  }
+
   const itemInputs = batchItems.length > 0 ? batchItems : [null];
   const items: GenerationItemRequest[] = itemInputs.map((batchItem, ordinal) => {
     const references = [...globalReferences];
@@ -236,12 +343,20 @@ export function buildGenerationRequests(input: {
       if (batchItem.instruction.trim()) promptParts.push(batchItem.instruction.trim());
     }
 
+    const videoReference = sourceNode.kind === "video_animate"
+      ? references.find((reference) => (reference.role === "anchor" || reference.role === "source") && reference.assetId)
+      : null;
+
+    if (sourceNode.kind === "video_animate" && !videoReference?.assetId) throw new Error("video_anchor_required");
+
     return {
       version: 2,
       projectId,
       runSourceNodeId: sourceNode.id,
       itemId: batchItem?.id ?? `${sourceNode.id}-single`,
       ordinal,
+      purpose: "output",
+      dependsOnOrdinal: null,
       kind,
       engine,
       prompt: promptParts.filter(Boolean).join("\n\n").trim(),
@@ -252,6 +367,9 @@ export function buildGenerationRequests(input: {
         engine: sourceNode.videoEngine ?? "kling",
         durationSeconds: Math.max(1, Math.round(sourceNode.videoDurationSeconds ?? 5)),
         estimatedCredits: typeof sourceNode.estimatedCredits === "number" ? sourceNode.estimatedCredits : null,
+        anchorMode: "manual",
+        sourceVideoAssetId: null,
+        anchorAssetId: videoReference?.assetId ?? null,
       },
       createdAt,
     };
