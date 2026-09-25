@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { IdentityRole, LibraryAsset, LibraryKind } from "../shared/library";
+import { PreparedMediaPage } from "./PreparedMediaPage";
 import { StudioSelect } from "./StudioSelect";
 import "./library.css";
 
@@ -8,6 +9,7 @@ type IdentityFilter = "all" | IdentityRole;
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "all", label: "Todos" },
+  { value: "prepared", label: "Prontas" },
   { value: "generated_image", label: "Imagens geradas" },
   { value: "video", label: "Vídeos" },
   { value: "identity", label: "Identidade" },
@@ -22,7 +24,7 @@ const IDENTITY_FILTERS: Array<{ value: IdentityFilter; label: string }> = [
   { value: "identity_board", label: "Identity Board" },
 ];
 
-const UPLOAD_KIND_OPTIONS: Array<{ value: LibraryKind; label: string }> = [
+const UPLOAD_KIND_OPTIONS: Array<{ value: Exclude<LibraryKind, "prepared">; label: string }> = [
   { value: "generated_image", label: "Imagem gerada" },
   { value: "video", label: "Vídeo" },
   { value: "identity", label: "Identidade" },
@@ -45,7 +47,8 @@ export function LibraryPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [uploadKind, setUploadKind] = useState<LibraryKind>("identity");
+  const [preparing, setPreparing] = useState(false);
+  const [uploadKind, setUploadKind] = useState<Exclude<LibraryKind, "prepared">>("identity");
   const [uploadIdentityRole, setUploadIdentityRole] = useState<IdentityRole>("face_close");
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
@@ -145,15 +148,26 @@ export function LibraryPage() {
     setAssets((current) => current.filter((item) => item.id !== asset.id));
   }
 
+  if (preparing) {
+    return <PreparedMediaPage onBack={() => {
+      setPreparing(false);
+      setFilter("prepared");
+      void loadAssets();
+    }} />;
+  }
+
   return (
     <main className="libraryPage">
       <section className="libraryHead">
         <div>
           <div className="eyebrow">BIBLIOTECA</div>
           <h1>Tudo que você criou, em um só lugar.</h1>
-          <p>Imagens geradas, vídeos e arquivos oficiais de identidade da MAJU.</p>
+          <p>Imagens geradas, arquivos prontos, vídeos e identidade oficial da MAJU.</p>
         </div>
-        <button className="primaryButton" type="button" onClick={() => setUploadOpen(true)}>＋ Upload</button>
+        <div className="libraryHeadActions">
+          <button className="secondaryButton" type="button" onClick={() => setPreparing(true)}>Preparar mídia</button>
+          <button className="primaryButton" type="button" onClick={() => setUploadOpen(true)}>＋ Upload</button>
+        </div>
       </section>
 
       <div className="libraryToolbar">
@@ -203,7 +217,7 @@ export function LibraryPage() {
       ) : filtered.length === 0 ? (
         <div className="libraryState">
           <strong>Nada por aqui ainda.</strong>
-          <span>{query ? `Nenhum arquivo encontrado para “${query}”.` : "Seus arquivos aparecerão aqui."}</span>
+          <span>{query ? `Nenhum arquivo encontrado para “${query}”.` : filter === "prepared" ? "As imagens preparadas aparecerão aqui." : "Seus arquivos aparecerão aqui."}</span>
         </div>
       ) : (
         <section className="libraryGrid">
@@ -306,6 +320,7 @@ export function LibraryPage() {
 }
 
 function assetLabel(asset: LibraryAsset) {
+  if (asset.kind === "prepared") return "Pronta";
   if (asset.kind === "generated_image") return "Imagem gerada";
   if (asset.kind === "video") return "Vídeo";
   return asset.identityRole ? `Identidade · ${identityRoleLabel(asset.identityRole)}` : "Identidade";
