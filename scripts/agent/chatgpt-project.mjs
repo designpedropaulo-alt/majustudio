@@ -6,7 +6,8 @@ import { spawnSync } from "node:child_process";
 
 const DOWNLOADS_DIR = path.join(os.homedir(), "Downloads");
 const MIN_IMAGE_BYTES = 40 * 1024;
-const ROOT_URL = "https://chatgpt.com/";
+const DEFAULT_PROJECT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project";
+const AGENT_TAB_MARKER = "__MAJUSTUDIO_GENERATION_TAB_V1__";
 const sharedFiles = new Map();
 let shareServer = null;
 let shareServerPort = 0;
@@ -27,8 +28,29 @@ function projectName() {
   return String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation").trim() || "MAJU Generation";
 }
 
-function normalize(value) {
-  return String(value || "").replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR");
+function projectUrl() {
+  const raw = String(process.env.CHATGPT_MAJU_PROJECT_URL || DEFAULT_PROJECT_URL).trim() || DEFAULT_PROJECT_URL;
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("CHATGPT_MAJU_PROJECT_URL inválida");
+  }
+  if (parsed.protocol !== "https:" || parsed.hostname !== "chatgpt.com") {
+    throw new Error("CHATGPT_MAJU_PROJECT_URL deve apontar para https://chatgpt.com");
+  }
+  if (!/\/g\/g-p-[a-z0-9]+\/project\/?$/i.test(parsed.pathname)) {
+    throw new Error("CHATGPT_MAJU_PROJECT_URL deve ser o link direto do Project");
+  }
+  parsed.search = "";
+  parsed.hash = "";
+  return parsed.toString().replace(/\/$/, "");
+}
+
+function projectKey() {
+  const match = projectUrl().match(/\/g\/(g-p-[a-z0-9]+)\/project$/i);
+  if (!match) throw new Error("não foi possível extrair o ID do Project");
+  return match[1];
 }
 
 function mimeForFile(filePath) {
@@ -89,6 +111,10 @@ async function shareFile(filePath) {
   };
 }
 
+function chromeRunning() {
+  return runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
+}
+
 function chromeGenerationTabExists() {
   if (!generationWindowId || !generationTabId) return false;
   try {
@@ -108,42 +134,39 @@ function chromeGenerationTabExists() {
   }
 }
 
-function ensureGenerationTab(url = ROOT_URL) {
-  if (!chromeGenerationTabExists()) {
+function recoverGenerationTab() {
+  if (chromeGenerationTabExists()) return true;
+  generationWindowId = null;
+  generationTabId = null;
+  if (!chromeRunning()) return false;
+
+  try {
     const raw = runAppleScript(`
       tell application "Google Chrome"
-        if not (exists window 1) then error "Google Chrome precisa estar aberto e autenticado"
-        set w to window 1
-        set t to make new tab at end of tabs of w with properties {URL:${JSON.stringify(url)}}
-        return (id of w as text) & ":" & (id of t as text)
+        repeat with w in windows
+          repeat with t in tabs of w
+            try
+              set marker to execute javascript ${JSON.stringify(`sessionStorage.getItem(${JSON.stringify(AGENT_TAB_MARKER)}) || ''`)} in t
+              if marker is "1" then return (id of w as text) & ":" & (id of t as text)
+            end try
+          end repeat
+        end repeat
+        return ""
       end tell
     `);
+    if (!raw) return false;
     const [windowId, tabId] = raw.split(":").map(Number);
+    if (!Number.isFinite(windowId) || !Number.isFinite(tabId)) return false;
     generationWindowId = windowId;
     generationTabId = tabId;
-    if (!Number.isFinite(generationWindowId) || !Number.isFinite(generationTabId)) {
-      generationWindowId = null;
-      generationTabId = null;
-      throw new Error("não foi possível criar a aba de geração em segundo plano");
-    }
-    return;
+    return true;
+  } catch {
+    return false;
   }
-  runAppleScript(`
-    tell application "Google Chrome"
-      tell window id ${Number(generationWindowId)}
-        repeat with t in tabs
-          if (id of t) is ${Number(generationTabId)} then
-            set URL of t to ${JSON.stringify(url)}
-            return
-          end if
-        end repeat
-      end tell
-    end tell
-  `);
 }
 
 function generationChromeEval(js) {
-  if (!chromeGenerationTabExists()) throw new Error("aba de geração em segundo plano não encontrada");
+  if (!recoverGenerationTab()) throw new Error("aba MAJU do Agent não encontrada");
   return runAppleScript(`
     tell application "Google Chrome"
       tell window id ${Number(generationWindowId)}
@@ -153,7 +176,7 @@ function generationChromeEval(js) {
           end if
         end repeat
       end tell
-      error "aba de geração em segundo plano não encontrada"
+      error "aba MAJU do Agent não encontrada"
     end tell
   `);
 }
@@ -166,15 +189,62 @@ function waitReady(timeoutMs = 60_000) {
       const ready = generationChromeEval("document.readyState");
       if (href.includes("chatgpt.com") && ready === "complete") return href;
     } catch {}
-    sleepSync(800);
+    sleepSync(700);
   }
-  throw new Error("ChatGPT não carregou na sessão em segundo plano");
+  throw new Error("ChatGPT não carregou na aba MAJU do Agent");
+}
+
+function markGenerationTab() {
+  generationChromeEval(`sessionStorage.setItem(${JSON.stringify(AGENT_TAB_MARKER)}, '1'); 'ok'`);
+}
+
+function createGenerationTab(url) {
+  if (!chromeRunning()) throw new Error("Google Chrome precisa estar aberto e autenticado");
+  const raw = runAppleScript(`
+    tell application "Google Chrome"
+      if not (exists window 1) then error "Google Chrome precisa estar aberto e autenticado"
+      set w to window 1
+      set previousIndex to active tab index of w
+      set t to make new tab at end of tabs of w with properties {URL:${JSON.stringify(url)}}
+      set createdId to id of t
+      try
+        set active tab index of w to previousIndex
+      end try
+      return (id of w as text) & ":" & (createdId as text)
+    end tell
+  `);
+  const [windowId, tabId] = raw.split(":").map(Number);
+  if (!Number.isFinite(windowId) || !Number.isFinite(tabId)) {
+    throw new Error("não foi possível criar a aba MAJU do Agent");
+  }
+  generationWindowId = windowId;
+  generationTabId = tabId;
+  waitReady();
+  markGenerationTab();
+}
+
+function ensureGenerationTab(url = projectUrl()) {
+  if (!recoverGenerationTab()) {
+    createGenerationTab(url);
+    return;
+  }
+  const current = generationChromeEval("location.href");
+  if (!current.includes(projectKey())) {
+    generationChromeEval(`location.href = ${JSON.stringify(url)}; 'ok'`);
+    waitReady();
+  }
+  markGenerationTab();
 }
 
 function navigate(url) {
+  ensureGenerationTab(url);
+  const current = generationChromeEval("location.href");
+  if (current === url || current === `${url}/`) return current;
   generationChromeEval(`location.href = ${JSON.stringify(url)}; 'ok'`);
-  sleepSync(700);
-  return waitReady();
+  sleepSync(500);
+  const href = waitReady();
+  markGenerationTab();
+  return href;
 }
 
 function composerExists() {
@@ -185,152 +255,30 @@ function composerExists() {
   }
 }
 
-function clickProjectPicker() {
-  return generationChromeEval(`
-    (() => {
-      const visible = el => {
-        const rect = el.getBoundingClientRect?.();
-        const style = getComputedStyle(el);
-        return !!rect && rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-      };
-      const composer = document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea');
-      if (!composer) return 'composer-missing';
-      const form = composer.closest('form') || composer.parentElement?.parentElement || document.body;
-      const controls = [...form.querySelectorAll('button, [role="button"]')].filter(visible);
-      const picker = controls.find(el => {
-        const label = String((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || '')).replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
-        return /(?:escolher|selecionar|choose|select).*(?:projeto|project)/i.test(label) || /(?:projeto|project).*(?:escolher|selecionar|choose|select)/i.test(label);
-      });
-      if (!picker) return 'picker-missing';
-      picker.click();
-      return 'picker-clicked';
-    })()
-  `);
-}
-
-function clickProjectOption(name) {
-  return generationChromeEval(`
-    (() => {
-      const target = ${JSON.stringify(normalize(name))};
-      const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
-      const visible = el => {
-        const rect = el.getBoundingClientRect?.();
-        const style = getComputedStyle(el);
-        return !!rect && rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-      };
-      const labelOf = el => normalize((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || '') + ' ' + (el.getAttribute?.('title') || ''));
-      const surfaces = [...document.querySelectorAll('[role="dialog"], [role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]')].filter(visible);
-      const roots = surfaces.length ? surfaces.reverse() : [document.body];
-      for (const root of roots) {
-        const nodes = [...root.querySelectorAll('button, [role="option"], [role="menuitem"], [role="button"], a[href]')]
-          .filter(visible)
-          .filter(el => !el.closest('nav, aside'))
-          .filter(el => {
-            const label = labelOf(el);
-            return label === target || label.startsWith(target + ' ') || label.endsWith(' ' + target);
-          })
-          .sort((a, b) => labelOf(a).length - labelOf(b).length);
-        if (nodes[0]) {
-          nodes[0].click();
-          return 'project-clicked';
-        }
-      }
-      return 'project-missing';
-    })()
-  `);
-}
-
-function projectComposerSelected(name) {
-  try {
-    return generationChromeEval(`
-      (() => {
-        const target = ${JSON.stringify(normalize(name))};
-        const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
-        const visible = el => {
-          const rect = el.getBoundingClientRect?.();
-          const style = getComputedStyle(el);
-          return !!rect && rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-        };
-        const composer = document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea');
-        if (!composer) return 'false';
-        const c = composer.getBoundingClientRect();
-        const nodes = [...document.querySelectorAll('button, [role="button"], [role="option"], [data-testid], span, div')]
-          .filter(visible)
-          .filter(el => !el.closest('nav, aside'))
-          .filter(el => {
-            const label = normalize((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || '') + ' ' + (el.getAttribute?.('title') || ''));
-            if (!(label === target || label.startsWith(target + ' ') || label.endsWith(' ' + target))) return false;
-            const r = el.getBoundingClientRect();
-            return Math.abs(r.top - c.top) < 320 && Math.abs(r.left - c.left) < 900;
-          });
-        return String(nodes.length > 0);
-      })()
-    `) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function selectProjectForFreshChat(name, timeoutMs = 20_000) {
-  navigate(ROOT_URL);
-  const composerStarted = Date.now();
-  while (Date.now() - composerStarted < 15_000 && !composerExists()) sleepSync(350);
-  if (!composerExists()) throw new Error("composer do ChatGPT não apareceu na Home");
-  if (projectComposerSelected(name)) return;
-
-  let picker = clickProjectPicker();
-  if (picker !== "picker-clicked") {
-    sleepSync(900);
-    picker = clickProjectPicker();
-  }
-  if (picker !== "picker-clicked") throw new Error(`project_picker_not_found:${name}`);
-
-  sleepSync(500);
-  let selected = clickProjectOption(name);
-  if (selected !== "project-clicked") {
-    sleepSync(900);
-    selected = clickProjectOption(name);
-  }
-  if (selected !== "project-clicked") throw new Error(`project_not_found:${name}`);
-
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    if (projectComposerSelected(name)) return;
-    sleepSync(350);
-  }
-  throw new Error(`project_not_selected:${name}`);
-}
-
-function openFreshProjectChat() {
-  ensureGenerationTab(ROOT_URL);
-  waitReady();
-  selectProjectForFreshChat(projectName());
-  const started = Date.now();
-  while (Date.now() - started < 30_000) {
-    if (composerExists() && projectComposerSelected(projectName())) return generationChromeEval("location.href");
-    sleepSync(500);
-  }
-  throw new Error(`project_composer_not_found:${projectName()}`);
-}
-
-function focusComposer() {
-  return generationChromeEval(`
-    (() => {
-      const el = document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea');
-      if (!el) return 'no-composer';
-      el.focus();
-      return 'ok';
-    })()
-  `);
-}
-
 function waitForComposer(timeoutMs = 30_000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
-    try { if (focusComposer() === "ok") return; } catch {}
-    sleepSync(500);
+    try {
+      if (composerExists()) return;
+    } catch {}
+    sleepSync(400);
   }
-  throw new Error("composer do ChatGPT não apareceu");
+  throw new Error("composer do ChatGPT não apareceu dentro do Project MAJU");
+}
+
+function ensureProjectContext() {
+  const href = generationChromeEval("location.href");
+  if (!href.includes(projectKey())) {
+    throw new Error(`project_url_not_active:${projectName()}`);
+  }
+  return href;
+}
+
+function openFreshProjectChat() {
+  ensureGenerationTab(projectUrl());
+  navigate(projectUrl());
+  waitForComposer();
+  return ensureProjectContext();
 }
 
 function attachmentCount() {
@@ -356,8 +304,8 @@ function ensureFileInput() {
     const state = generationChromeEval(`
       (() => {
         if (document.querySelector('input[type="file"]')) return 'ready';
-        const buttons = [...document.querySelectorAll('button')];
-        const trigger = buttons.find(button => /attach|upload|arquivo|adicionar|anex/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
+        const controls = [...document.querySelectorAll('button, [role="button"]')];
+        const trigger = controls.find(button => /attach|upload|arquivo|adicionar|anex/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
         if (trigger) { trigger.click(); return 'clicked'; }
         return 'missing';
       })()
@@ -575,31 +523,28 @@ function startDownload(src, filename) {
 
 export function probeBrowser() {
   try {
-    const chrome = runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
+    const chrome = chromeRunning();
     return {
       ok: chrome,
       chrome,
       background: true,
       projectName: projectName(),
-      detail: chrome ? `Chrome disponível · Project ${projectName()}` : "Google Chrome não está aberto",
+      projectUrl: projectUrl(),
+      detail: chrome ? `Chrome disponível · Project fixo ${projectName()}` : "Google Chrome não está aberto",
     };
   } catch (error) {
-    return { ok: false, chrome: false, background: true, projectName: projectName(), detail: error instanceof Error ? error.message : String(error) };
+    return { ok: false, chrome: false, background: true, projectName: projectName(), projectUrl: null, detail: error instanceof Error ? error.message : String(error) };
   }
 }
 
 export function probeGenerationTarget() {
   try {
-    const chrome = runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
-    if (!chrome) return { ok: false, project: false, projectName: projectName(), detail: "Google Chrome não está aberto" };
-
-    ensureGenerationTab(ROOT_URL);
-    waitReady();
-    selectProjectForFreshChat(projectName());
-    if (!composerExists() || !projectComposerSelected(projectName())) {
-      return { ok: false, project: false, projectName: projectName(), detail: `Project não ficou selecionado no composer: ${projectName()}` };
-    }
-    return { ok: true, project: true, projectName: projectName(), detail: `Project ${projectName()} selecionado no composer` };
+    if (!chromeRunning()) return { ok: false, project: false, projectName: projectName(), detail: "Google Chrome não está aberto" };
+    ensureGenerationTab(projectUrl());
+    navigate(projectUrl());
+    waitForComposer();
+    ensureProjectContext();
+    return { ok: true, project: true, projectName: projectName(), detail: `Project fixo ${projectName()} pronto na aba MAJU do Agent` };
   } catch (error) {
     return { ok: false, project: false, projectName: projectName(), detail: error instanceof Error ? error.message : String(error) };
   }
@@ -608,7 +553,6 @@ export function probeGenerationTarget() {
 export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted }) {
   mkdirSync(destDir, { recursive: true });
   openFreshProjectChat();
-  waitForComposer();
   const baseline = snapshot();
 
   for (const file of files) {
