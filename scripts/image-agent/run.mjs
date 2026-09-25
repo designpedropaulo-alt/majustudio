@@ -2,8 +2,27 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { generateInChatGPT, probeBrowser } from "./browser.mjs";
+
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
+
+function loadEnvFile(filePath) {
+  if (!existsSync(filePath)) return;
+  const text = readFileSync(filePath, "utf8");
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (!match || process.env[match[1]] != null) continue;
+    let value = match[2].trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    process.env[match[1]] = value;
+  }
+}
+
+loadEnvFile(path.join(REPO_DIR, ".env"));
+loadEnvFile(path.join(REPO_DIR, ".dev.vars"));
 
 const BASE_URL = String(process.env.MAJUSTUDIO_BASE_URL || "https://majustudio.designpedropaulo.workers.dev").replace(/\/$/, "");
 const TOKEN = String(process.env.MAJUSTUDIO_AGENT_TOKEN || "").trim();
@@ -115,11 +134,21 @@ async function complete(id, filePath) {
   }, "complete");
 }
 
-async function downloadAsset(assetId, targetPath) {
+function extensionForContentType(contentType) {
+  const type = String(contentType || "").split(";", 1)[0].trim().toLowerCase();
+  if (type === "image/jpeg") return ".jpg";
+  if (type === "image/webp") return ".webp";
+  if (type === "image/gif") return ".gif";
+  if (type === "image/avif") return ".avif";
+  return ".png";
+}
+
+async function downloadAsset(assetId, targetBasePath) {
   const response = await fetch(`${BASE_URL}/api/library/${assetId}/content`);
   if (!response.ok) throw new Error(`download da referência ${assetId} falhou (${response.status})`);
-  writeFileSync(targetPath, Buffer.from(await response.arrayBuffer()));
-  return targetPath;
+  const filePath = `${targetBasePath}${extensionForContentType(response.headers.get("content-type"))}`;
+  writeFileSync(filePath, Buffer.from(await response.arrayBuffer()));
+  return filePath;
 }
 
 function promptFromRequest(request, attachmentLabels) {
@@ -159,8 +188,8 @@ async function prepareReferences(job) {
   const add = async (assetId, label) => {
     if (!assetId || seen.has(assetId)) return;
     seen.add(assetId);
-    const filePath = path.join(dir, `${String(files.length + 1).padStart(2, "0")}-${assetId}.bin`);
-    await downloadAsset(assetId, filePath);
+    const basePath = path.join(dir, `${String(files.length + 1).padStart(2, "0")}-${assetId}`);
+    const filePath = await downloadAsset(assetId, basePath);
     files.push(filePath);
     labels.push(label);
   };
