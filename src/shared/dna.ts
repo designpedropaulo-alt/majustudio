@@ -1,7 +1,7 @@
-import type { IdentityVariant, LibraryAsset } from "./library";
+import type { LibraryAsset } from "./library";
 
 export type DnaSectionKey = "face" | "skin" | "hair" | "body" | "proportions" | "fixed";
-export type DnaAuthorityVariant = Exclude<IdentityVariant, "identity_board">;
+export type DnaAuthorityGroup = "face_close" | "expression_angle" | "full_body" | "back";
 
 export type DnaTraits = {
   face: { shape: string; eyes: string; brows: string; nose: string; lips: string };
@@ -12,8 +12,8 @@ export type DnaTraits = {
   fixed: { tattoos: string; jewelry: string; phone: string; beautyFilter: string };
 };
 
-export type DnaAuthorityIds = Record<DnaAuthorityVariant, string | null> & { identity_board?: never };
-export type DnaAuthorities = Record<DnaAuthorityVariant, LibraryAsset | null> & { identity_board?: never };
+export type DnaAuthorityIds = Record<DnaAuthorityGroup, string[]>;
+export type DnaAuthorities = Record<DnaAuthorityGroup, LibraryAsset[]>;
 
 export type DnaProfile = {
   id: "maju";
@@ -21,12 +21,22 @@ export type DnaProfile = {
   traits: DnaTraits;
   rules: string[];
   authorities: DnaAuthorities;
+  identityBoard: LibraryAsset | null;
   updatedAt: string;
 };
 
 export type DnaHistoryEntry = {
   id: string;
   createdAt: string;
+};
+
+export const DNA_AUTHORITY_GROUPS: DnaAuthorityGroup[] = ["face_close", "expression_angle", "full_body", "back"];
+
+export const EMPTY_DNA_AUTHORITY_IDS: DnaAuthorityIds = {
+  face_close: [],
+  expression_angle: [],
+  full_body: [],
+  back: [],
 };
 
 export const DEFAULT_DNA_TRAITS: DnaTraits = {
@@ -118,12 +128,28 @@ export function normalizeDnaRules(value: unknown): string[] | null {
 export function normalizeDnaAuthorityIds(value: unknown): DnaAuthorityIds | null {
   if (!value || typeof value !== "object") return null;
   const source = value as Record<string, unknown>;
-  const result = {} as DnaAuthorityIds;
-  for (const key of ["face", "half_body", "full_body", "back"] as DnaAuthorityVariant[]) {
+  const result = structuredClone(EMPTY_DNA_AUTHORITY_IDS);
+
+  for (const key of DNA_AUTHORITY_GROUPS) {
     const raw = source[key];
-    if (raw === null) result[key] = null;
-    else if (typeof raw === "string" && raw.trim() && raw.length <= 100) result[key] = raw.trim();
-    else return null;
+    if (!Array.isArray(raw) || raw.length > 24) return null;
+    const normalized: string[] = [];
+    for (const id of raw) {
+      if (typeof id !== "string") return null;
+      const value = id.trim();
+      if (!value || value.length > 100) return null;
+      if (!normalized.includes(value)) normalized.push(value);
+    }
+    result[key] = normalized;
   }
+
   return result;
+}
+
+export function normalizeIdentityBoardId(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized && normalized.length <= 100 ? normalized : undefined;
 }
