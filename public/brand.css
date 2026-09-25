@@ -1,0 +1,31 @@
+.header .brandButton {
+  width: 150px;
+  height: 34px;
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background-color: transparent !important;
+  background-image: url('/majustudio-logo.svg') !important;
+  background-repeat: no-repeat !important;
+  background-position: left center !important;
+  background-size: contain !important;
+  color: transparent;
+  text-indent: -9999px;
+  white-space: nowrap;
+  filter: none;
+  transition: filter 220ms ease, opacity 160ms ease;
+}
+
+.header .brandButton:hover { opacity: .78; }
+
+html[data-theme="dark"] .header .brandButton {
+  filter: invert(1) brightness(1.12);
+}
+
+@media (max-width: 680px) {
+  .header .brandButton {
+    width: 128px;
+    height: 30px;
+  }
+}
