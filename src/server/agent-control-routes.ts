@@ -21,8 +21,6 @@ type HeartbeatRow = {
   last_seen_at: string;
 };
 
-type AgentCommand = ControlRow["command"];
-
 export const agentControlRoutes = new Hono<{ Bindings: Bindings }>();
 
 function requireAgent(c: { req: { header(name: string): string | undefined }; env: Bindings }) {
@@ -58,7 +56,7 @@ async function buildStatus(db: D1Database) {
   ]);
 
   const desiredState = control?.desired_state ?? "paused";
-  const bootOnline = isOnline(boot?.last_seen_at ?? null, 20_000);
+  const bootOnline = boot?.state !== "offline" && isOnline(boot?.last_seen_at ?? null, 20_000);
   const agentOnline = isOnline(agent?.last_seen_at ?? null, 20_000);
 
   let state: "offline" | "paused" | "starting" | "ready" | "generating" | "error" = "offline";
@@ -95,7 +93,7 @@ agentControlRoutes.get("/agent-control/status", async (c) => {
 });
 
 agentControlRoutes.post("/agent-control/command", async (c) => {
-  const body = await c.req.json<{ action?: unknown }>().catch(() => ({}));
+  const body: { action?: unknown } = await c.req.json<{ action?: unknown }>().catch(() => ({} as { action?: unknown }));
   const action = body.action;
   if (action !== "activate" && action !== "pause" && action !== "restart") {
     return c.json({ error: "invalid_agent_command" }, 400);
@@ -127,7 +125,7 @@ agentControlRoutes.get("/agent-control/next", async (c) => {
 
 agentControlRoutes.post("/agent-control/ack", async (c) => {
   if (!requireAgent(c)) return c.json({ error: "unauthorized" }, 401);
-  const body = await c.req.json<{ commandSeq?: unknown }>().catch(() => ({}));
+  const body: { commandSeq?: unknown } = await c.req.json<{ commandSeq?: unknown }>().catch(() => ({} as { commandSeq?: unknown }));
   const commandSeq = Number(body.commandSeq);
   if (!Number.isInteger(commandSeq) || commandSeq < 0) return c.json({ error: "invalid_command_seq" }, 400);
 
@@ -141,7 +139,9 @@ agentControlRoutes.post("/agent-control/ack", async (c) => {
 
 agentControlRoutes.post("/agent-control/boot-heartbeat", async (c) => {
   if (!requireAgent(c)) return c.json({ error: "unauthorized" }, 401);
-  const body = await c.req.json<{ state?: unknown; detail?: unknown }>().catch(() => ({}));
+  const body: { state?: unknown; detail?: unknown } = await c.req
+    .json<{ state?: unknown; detail?: unknown }>()
+    .catch(() => ({} as { state?: unknown; detail?: unknown }));
   const state = typeof body.state === "string" && body.state.trim() ? body.state.trim().slice(0, 80) : "idle";
   const detail = body.detail == null ? null : String(body.detail).slice(0, 2000);
   const now = new Date().toISOString();
