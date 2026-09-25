@@ -1,11 +1,13 @@
 export type LibraryKind = "generated_image" | "video" | "identity";
 export type IdentityVariant = "face" | "half_body" | "full_body" | "back" | "identity_board";
+export type IdentityRole = "face_close" | "expression_angle" | "full_body" | "back" | "identity_board";
 
 export type LibraryAsset = {
   id: string;
   name: string;
   kind: LibraryKind;
   identityVariant: IdentityVariant | null;
+  identityRole: IdentityRole | null;
   mimeType: string;
   sizeBytes: number;
   createdAt: string;
@@ -18,6 +20,15 @@ export function normalizeLibraryKind(value: unknown): LibraryKind | null {
 
 export function normalizeIdentityVariant(value: unknown): IdentityVariant | null {
   return value === "face" || value === "half_body" || value === "full_body" || value === "back" || value === "identity_board" ? value : null;
+}
+
+export function normalizeIdentityRole(value: unknown): IdentityRole | null {
+  return value === "face_close" || value === "expression_angle" || value === "full_body" || value === "back" || value === "identity_board" ? value : null;
+}
+
+export function identityVariantForRole(role: IdentityRole): IdentityVariant {
+  if (role === "face_close" || role === "expression_angle") return "face";
+  return role;
 }
 
 export function normalizeLibraryName(value: unknown): string | null {
