@@ -1,26 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { canConnectCanvasNodes, defaultCanvasEdgeRole } from "../src/shared/canvas";
+import { canConnectCanvasNodes, defaultCanvasEdgeRole, parseCanvasBoard, type CanvasBoard, type CanvasNode } from "../src/shared/canvas";
 
-describe("Canvas contract", () => {
-  it("allows the approved image workflow connections", () => {
+function node(id: string, kind: CanvasNode["kind"]): CanvasNode {
+  return { id, kind, x: 0, y: 0, title: kind, text: "", composition: "free", clothes: "free", scene: "free", identity: "maju" };
+}
+
+describe("Canvas V2 contract", () => {
+  it("allows approved image and batch connections", () => {
     expect(canConnectCanvasNodes("text", "image")).toBe(true);
     expect(canConnectCanvasNodes("upload", "image")).toBe(true);
     expect(canConnectCanvasNodes("dna", "image")).toBe(true);
-    expect(canConnectCanvasNodes("image", "image")).toBe(true);
-    expect(canConnectCanvasNodes("image", "video")).toBe(true);
-    expect(canConnectCanvasNodes("result_image", "video")).toBe(true);
+    expect(canConnectCanvasNodes("reference_batch", "image")).toBe(true);
+    expect(canConnectCanvasNodes("result_batch", "image")).toBe(true);
   });
 
-  it("blocks meaningless connections", () => {
-    expect(canConnectCanvasNodes("text", "dna")).toBe(false);
-    expect(canConnectCanvasNodes("video", "dna")).toBe(false);
-    expect(canConnectCanvasNodes("note", "image")).toBe(false);
+  it("separates replicate and animate video flows", () => {
+    expect(canConnectCanvasNodes("upload", "video_replicate")).toBe(true);
+    expect(canConnectCanvasNodes("result_video", "video_replicate")).toBe(true);
+    expect(canConnectCanvasNodes("image", "video_animate")).toBe(true);
+    expect(canConnectCanvasNodes("result_image", "video_animate")).toBe(true);
+    expect(canConnectCanvasNodes("reference_batch", "video_animate")).toBe(false);
   });
 
   it("assigns semantic default roles", () => {
     expect(defaultCanvasEdgeRole("text", "image")).toBe("prompt");
     expect(defaultCanvasEdgeRole("dna", "image")).toBe("identity");
-    expect(defaultCanvasEdgeRole("result_image", "video")).toBe("anchor");
-    expect(defaultCanvasEdgeRole("upload", "video")).toBe("source");
+    expect(defaultCanvasEdgeRole("reference_batch", "image")).toBe("batch");
+    expect(defaultCanvasEdgeRole("result_image", "video_animate")).toBe("anchor");
+    expect(defaultCanvasEdgeRole("upload", "video_replicate")).toBe("source");
+  });
+
+  it("upgrades Canvas V1 generic video nodes to V2 replicate nodes", () => {
+    const old = { version: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ ...node("v", "video_replicate"), kind: "video" }], edges: [] };
+    const parsed = parseCanvasBoard(old);
+    expect(parsed?.version).toBe(2);
+    expect(parsed?.nodes[0].kind).toBe("video_replicate");
+  });
+
+  it("recognizes V2 boards", () => {
+    const board: CanvasBoard = { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [] };
+    expect(parseCanvasBoard(board)).toEqual(board);
   });
 });

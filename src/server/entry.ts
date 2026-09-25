@@ -1,6 +1,8 @@
 import app from "./index";
-import { stage6Routes } from "./stage6";
+import { canvasMediaRoutes } from "./canvas-media-routes";
+import { generationRoutes } from "./generation-routes";
 
-app.route("/api", stage6Routes);
+app.route("/api", canvasMediaRoutes);
+app.route("/api", generationRoutes);
 
 export default app;

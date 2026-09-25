@@ -1,4 +1,15 @@
-export type CanvasNodeKind = "text" | "image" | "video" | "upload" | "dna" | "result_image" | "result_video" | "note";
+export type CanvasNodeKind =
+  | "text"
+  | "image"
+  | "reference_batch"
+  | "upload"
+  | "dna"
+  | "video_replicate"
+  | "video_animate"
+  | "result_image"
+  | "result_batch"
+  | "result_video"
+  | "note";
 
 export type CanvasEdgeRole =
   | "prompt"
@@ -12,11 +23,31 @@ export type CanvasEdgeRole =
   | "source"
   | "anchor"
   | "frame"
+  | "batch"
+  | "other"
   | "result";
 
 export type CanvasImageMode = "free" | "preserve" | "replace";
 export type CanvasIdentityMode = "maju" | "free";
-export type CanvasGenerationStatus = "pending" | "claimed" | "running" | "completed" | "failed";
+export type CanvasRunStatus = "pending" | "claimed" | "running" | "completed" | "partial" | "failed";
+export type CanvasVideoEngine = "kling" | "seed";
+
+export type CanvasReferenceItem = {
+  id: string;
+  name: string;
+  assetId: string;
+  assetUrl: string;
+  role: Extract<CanvasEdgeRole, "reference" | "composition" | "clothes" | "scene" | "face" | "body" | "other">;
+  instruction: string;
+};
+
+export type CanvasResultItem = {
+  id: string;
+  assetId: string;
+  assetUrl: string;
+  name?: string;
+  status?: CanvasRunStatus;
+};
 
 export type CanvasNode = {
   id: string;
@@ -31,8 +62,14 @@ export type CanvasNode = {
   identity: CanvasIdentityMode;
   assetId?: string;
   assetUrl?: string;
-  generationId?: string;
-  generationStatus?: CanvasGenerationStatus;
+  referenceItems?: CanvasReferenceItem[];
+  resultItems?: CanvasResultItem[];
+  videoEngine?: CanvasVideoEngine;
+  videoDurationSeconds?: number;
+  estimatedCredits?: number | null;
+  actualCredits?: number | null;
+  runId?: string;
+  runStatus?: CanvasRunStatus;
   progress?: number;
   stage?: string;
 };
@@ -47,27 +84,30 @@ export type CanvasEdge = {
 export type CanvasViewport = { x: number; y: number; zoom: number };
 
 export type CanvasBoard = {
-  version: 1;
+  version: 2;
   viewport: CanvasViewport;
   nodes: CanvasNode[];
   edges: CanvasEdge[];
 };
 
 export const EMPTY_CANVAS_BOARD: CanvasBoard = {
-  version: 1,
+  version: 2,
   viewport: { x: 0, y: 0, zoom: 0.8 },
   nodes: [],
   edges: [],
 };
 
 const TARGETS: Record<CanvasNodeKind, readonly CanvasNodeKind[]> = {
-  text: ["image", "video"],
-  upload: ["image", "video"],
-  dna: ["image", "video"],
-  image: ["image", "video", "result_image"],
-  result_image: ["image", "video"],
-  video: ["image", "result_video"],
-  result_video: ["video"],
+  text: ["image", "video_replicate", "video_animate"],
+  upload: ["image", "video_replicate", "video_animate"],
+  reference_batch: ["image"],
+  dna: ["image", "video_replicate", "video_animate"],
+  image: ["image", "video_replicate", "video_animate"],
+  video_replicate: ["result_video"],
+  video_animate: ["result_video"],
+  result_image: ["image", "video_replicate", "video_animate"],
+  result_batch: ["image"],
+  result_video: ["video_replicate"],
   note: [],
 };
 
@@ -79,20 +119,95 @@ export function defaultCanvasEdgeRole(source: CanvasNodeKind, target: CanvasNode
   if (target === "image") {
     if (source === "text") return "prompt";
     if (source === "dna") return "identity";
-    if (source === "video") return "frame";
+    if (source === "reference_batch" || source === "result_batch") return "batch";
     return "reference";
   }
-  if (target === "video") {
+
+  if (target === "video_replicate") {
     if (source === "text") return "prompt";
     if (source === "dna") return "identity";
     if (source === "image" || source === "result_image") return "anchor";
     return "source";
   }
+
+  if (target === "video_animate") {
+    if (source === "text") return "prompt";
+    if (source === "dna") return "identity";
+    if (source === "image" || source === "result_image") return "anchor";
+    return "source";
+  }
+
   return "result";
 }
 
 export function canvasRolesForTarget(target: CanvasNodeKind): CanvasEdgeRole[] {
-  if (target === "image") return ["reference", "composition", "clothes", "scene", "face", "body", "prompt", "identity", "frame"];
-  if (target === "video") return ["source", "anchor", "reference", "prompt", "identity"];
+  if (target === "image") {
+    return ["reference", "composition", "clothes", "scene", "face", "body", "other", "prompt", "identity", "batch", "frame"];
+  }
+  if (target === "video_replicate") return ["source", "anchor", "reference", "prompt", "identity"];
+  if (target === "video_animate") return ["source", "anchor", "reference", "prompt", "identity"];
   return ["result"];
+}
+
+function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
+  const id = typeof raw.id === "string" ? raw.id : "";
+  const legacyKind = typeof raw.kind === "string" ? raw.kind : "";
+  const kind = legacyKind === "video" ? "video_replicate" : legacyKind;
+  if (!id || !Object.prototype.hasOwnProperty.call(TARGETS, kind)) return null;
+
+  const generationId = typeof raw.generationId === "string" ? raw.generationId : undefined;
+  const generationStatus = typeof raw.generationStatus === "string" ? raw.generationStatus as CanvasRunStatus : undefined;
+
+  return {
+    id,
+    kind: kind as CanvasNodeKind,
+    x: typeof raw.x === "number" ? raw.x : 0,
+    y: typeof raw.y === "number" ? raw.y : 0,
+    title: typeof raw.title === "string" ? raw.title : kind,
+    text: typeof raw.text === "string" ? raw.text : "",
+    composition: raw.composition === "preserve" ? "preserve" : "free",
+    clothes: raw.clothes === "preserve" || raw.clothes === "replace" ? raw.clothes : "free",
+    scene: raw.scene === "preserve" || raw.scene === "replace" ? raw.scene : "free",
+    identity: raw.identity === "free" ? "free" : "maju",
+    assetId: typeof raw.assetId === "string" ? raw.assetId : undefined,
+    assetUrl: typeof raw.assetUrl === "string" ? raw.assetUrl : undefined,
+    referenceItems: Array.isArray(raw.referenceItems) ? raw.referenceItems as CanvasReferenceItem[] : undefined,
+    resultItems: Array.isArray(raw.resultItems) ? raw.resultItems as CanvasResultItem[] : undefined,
+    videoEngine: raw.videoEngine === "seed" ? "seed" : "kling",
+    videoDurationSeconds: typeof raw.videoDurationSeconds === "number" ? raw.videoDurationSeconds : 5,
+    estimatedCredits: typeof raw.estimatedCredits === "number" ? raw.estimatedCredits : null,
+    actualCredits: typeof raw.actualCredits === "number" ? raw.actualCredits : null,
+    runId: typeof raw.runId === "string" ? raw.runId : generationId,
+    runStatus: typeof raw.runStatus === "string" ? raw.runStatus as CanvasRunStatus : generationStatus,
+    progress: typeof raw.progress === "number" ? raw.progress : undefined,
+    stage: typeof raw.stage === "string" ? raw.stage : undefined,
+  };
+}
+
+export function parseCanvasBoard(value: unknown): CanvasBoard | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges) || !raw.viewport || typeof raw.viewport !== "object") return null;
+  if (raw.version !== 1 && raw.version !== 2) return null;
+
+  const nodes = raw.nodes.map((item) => item && typeof item === "object" ? normalizeNode(item as Record<string, unknown>) : null);
+  if (nodes.some((node) => !node)) return null;
+
+  const edges = raw.edges.filter((item): item is CanvasEdge => {
+    if (!item || typeof item !== "object") return false;
+    const edge = item as Record<string, unknown>;
+    return typeof edge.id === "string" && typeof edge.source === "string" && typeof edge.target === "string" && typeof edge.role === "string";
+  });
+
+  const viewport = raw.viewport as Record<string, unknown>;
+  return {
+    version: 2,
+    viewport: {
+      x: typeof viewport.x === "number" ? viewport.x : 0,
+      y: typeof viewport.y === "number" ? viewport.y : 0,
+      zoom: typeof viewport.zoom === "number" ? viewport.zoom : 0.8,
+    },
+    nodes: nodes as CanvasNode[],
+    edges,
+  };
 }
