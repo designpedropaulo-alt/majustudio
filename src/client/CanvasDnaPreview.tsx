@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DnaProfile } from "../shared/dna";
+import "./canvas-media.css";
 
 export function CanvasDnaPreview() {
   const [profile, setProfile] = useState<DnaProfile | null>(null);
