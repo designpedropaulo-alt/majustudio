@@ -8,9 +8,11 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "agent:check": "node --check scripts/image-agent/browser.mjs && node --check scripts/image-agent/run.mjs",
+    "agent:check": "node --check scripts/agent/boot.mjs && node --check scripts/agent/image-agent.mjs && node --check scripts/agent/chatgpt-project.mjs && node --check scripts/agent/macos-service.mjs",
     "audit": "node scripts/audit.mjs && npm run agent:check && npm run test && npm run typecheck && npm run build",
-    "agent:image": "node scripts/image-agent/run.mjs",
+    "agent:boot": "node scripts/agent/boot.mjs",
+    "agent:install": "node scripts/agent/macos-service.mjs install",
+    "agent:uninstall": "node scripts/agent/macos-service.mjs uninstall",
     "deploy": "wrangler deploy"
   },
   "dependencies": {

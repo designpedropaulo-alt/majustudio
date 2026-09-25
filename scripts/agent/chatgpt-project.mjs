@@ -1,11 +1,14 @@
 import http from "node:http";
-import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const DOWNLOADS_DIR = path.join(os.homedir(), "Downloads");
+const STATE_DIR = path.join(os.homedir(), ".majustudio");
+const PROJECT_CACHE_PATH = path.join(STATE_DIR, "chatgpt-project.json");
 const MIN_IMAGE_BYTES = 40 * 1024;
+const ROOT_URL = "https://chatgpt.com/";
 const sharedFiles = new Map();
 let shareServer = null;
 let shareServerPort = 0;
@@ -21,15 +24,25 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-function generationRootUrl() {
-  const raw = String(process.env.CHATGPT_MAJU_GENERATION_CHAT_URL || "").trim();
-  if (!raw) throw new Error("CHATGPT_MAJU_GENERATION_CHAT_URL ausente");
-  const url = new URL(raw);
-  if (url.hostname !== "chatgpt.com") throw new Error("CHATGPT_MAJU_GENERATION_CHAT_URL precisa apontar para chatgpt.com");
-  url.pathname = url.pathname.replace(/\/c\/[^/]+\/?$/, "");
-  url.search = "";
-  url.hash = "";
-  return url.toString().replace(/\/$/, "");
+function projectName() {
+  return String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation").trim() || "MAJU Generation";
+}
+
+function normalize(value) {
+  return String(value || "").replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR");
+}
+
+function readProjectCache() {
+  try {
+    const parsed = JSON.parse(readFileSync(PROJECT_CACHE_PATH, "utf8"));
+    if (parsed?.name === projectName() && typeof parsed?.url === "string" && parsed.url.startsWith("https://chatgpt.com/")) return parsed.url;
+  } catch {}
+  return null;
+}
+
+function writeProjectCache(url) {
+  mkdirSync(STATE_DIR, { recursive: true });
+  writeFileSync(PROJECT_CACHE_PATH, JSON.stringify({ name: projectName(), url, updatedAt: new Date().toISOString() }, null, 2));
 }
 
 function mimeForFile(filePath) {
@@ -99,7 +112,7 @@ function chromeWindowExists(id) {
   }
 }
 
-function ensureGenerationWindow(url) {
+function ensureGenerationWindow(url = ROOT_URL) {
   if (!chromeWindowExists(generationWindowId)) {
     const raw = runAppleScript(`
       tell application "Google Chrome"
@@ -146,6 +159,107 @@ function waitReady(timeoutMs = 60_000) {
     sleepSync(800);
   }
   throw new Error("ChatGPT não carregou na sessão em segundo plano");
+}
+
+function navigate(url) {
+  generationChromeEval(`location.href = ${JSON.stringify(url)}; 'ok'`);
+  sleepSync(700);
+  return waitReady();
+}
+
+function projectHrefFromPage(name) {
+  return generationChromeEval(`
+    (() => {
+      const target = ${JSON.stringify(normalize(name))};
+      const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
+      const anchors = [...document.querySelectorAll('a[href]')];
+      const candidates = anchors.filter(anchor => {
+        const label = normalize((anchor.innerText || '') + ' ' + (anchor.getAttribute('aria-label') || '') + ' ' + (anchor.getAttribute('title') || ''));
+        const href = anchor.href || '';
+        return label === target && href.startsWith('https://chatgpt.com/');
+      });
+      const preferred = candidates.find(anchor => /project|\/g\//i.test(anchor.href || '')) || candidates[0];
+      return preferred?.href || '';
+    })()
+  `);
+}
+
+function exposeProjectsIfNeeded() {
+  try {
+    generationChromeEval(`
+      (() => {
+        const controls = [...document.querySelectorAll('button, [role="button"]')];
+        const trigger = controls.find(el => /projects|projetos/i.test((el.getAttribute('aria-label') || '') + ' ' + (el.innerText || '')));
+        if (trigger) trigger.click();
+        return 'ok';
+      })()
+    `);
+  } catch {}
+  sleepSync(500);
+}
+
+function composerExists() {
+  try {
+    return generationChromeEval(`Boolean(document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea'))`) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function projectPageLooksValid(name) {
+  try {
+    const raw = generationChromeEval(`
+      (() => {
+        const wanted = ${JSON.stringify(normalize(name))};
+        const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
+        const body = normalize(document.body?.innerText || '');
+        const composer = Boolean(document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea'));
+        return String(composer && body.includes(wanted));
+      })()
+    `);
+    return raw === "true";
+  } catch {
+    return false;
+  }
+}
+
+function resolveProjectUrl() {
+  const name = projectName();
+  const cached = readProjectCache();
+  if (cached) {
+    try {
+      navigate(cached);
+      if (projectPageLooksValid(name)) return cached;
+    } catch {}
+  }
+
+  navigate(ROOT_URL);
+  exposeProjectsIfNeeded();
+  let href = projectHrefFromPage(name);
+  if (!href) {
+    sleepSync(1200);
+    exposeProjectsIfNeeded();
+    href = projectHrefFromPage(name);
+  }
+  if (!href) throw new Error(`project_not_found:${name}`);
+
+  navigate(href);
+  if (!projectPageLooksValid(name)) throw new Error(`project_not_found:${name}`);
+  writeProjectCache(href);
+  return href;
+}
+
+function openFreshProjectChat() {
+  ensureGenerationWindow(ROOT_URL);
+  waitReady();
+  const url = resolveProjectUrl();
+  navigate(url);
+  const started = Date.now();
+  while (Date.now() - started < 30_000) {
+    if (composerExists()) return url;
+    sleepSync(500);
+  }
+  throw new Error(`project_composer_not_found:${projectName()}`);
 }
 
 function focusComposer() {
@@ -234,13 +348,17 @@ async function attachFile(filePath) {
         return 'started';
       })()
     `);
+
     const started = Date.now();
+    let completed = false;
     while (Date.now() - started < 20_000) {
       sleepSync(400);
       const status = generationChromeEval(`String(window[${JSON.stringify(statusKey)}] || '')`);
-      if (status === "ok") break;
+      if (status === "ok") { completed = true; break; }
       if (status.startsWith("error:")) throw new Error(`falha ao anexar ${path.basename(filePath)}: ${status.slice(6)}`);
     }
+    if (!completed) throw new Error(`timeout ao anexar ${path.basename(filePath)}`);
+
     const waitAttachment = Date.now();
     while (Date.now() - waitAttachment < 15_000) {
       if (attachmentCount() > before) return;
@@ -407,18 +525,21 @@ function startDownload(src, filename) {
 export function probeBrowser() {
   try {
     const chrome = runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
-    return { ok: chrome, chrome, background: true, detail: chrome ? "Chrome disponível · geração em segundo plano" : "Google Chrome não está aberto" };
+    return {
+      ok: chrome,
+      chrome,
+      background: true,
+      projectName: projectName(),
+      detail: chrome ? `Chrome disponível · Project ${projectName()}` : "Google Chrome não está aberto",
+    };
   } catch (error) {
-    return { ok: false, chrome: false, background: true, detail: error instanceof Error ? error.message : String(error) };
+    return { ok: false, chrome: false, background: true, projectName: projectName(), detail: error instanceof Error ? error.message : String(error) };
   }
 }
 
 export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted }) {
   mkdirSync(destDir, { recursive: true });
-  const url = generationRootUrl();
-  ensureGenerationWindow(url);
-  const href = waitReady();
-  if (!href.includes("chatgpt.com")) throw new Error(`URL inesperada do ChatGPT: ${href}`);
+  openFreshProjectChat();
   waitForComposer();
   const baseline = snapshot();
 

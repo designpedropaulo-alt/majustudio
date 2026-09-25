@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { generateInChatGPT, probeBrowser } from "./browser.mjs";
+import { generateInChatGPT, probeBrowser } from "./chatgpt-project.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
@@ -23,6 +23,7 @@ function loadEnv(filePath) {
     process.env[match[1]] = value;
   }
 }
+
 loadEnv(path.join(REPO_DIR, ".env"));
 loadEnv(path.join(REPO_DIR, ".dev.vars"));
 
@@ -30,9 +31,11 @@ const BASE_URL = String(process.env.MAJUSTUDIO_BASE_URL || "https://majustudio.d
 const TOKEN = String(process.env.MAJUSTUDIO_AGENT_TOKEN || "").trim();
 const AGENT_ID = `mac-${os.hostname()}`;
 if (!TOKEN) throw new Error("MAJUSTUDIO_AGENT_TOKEN ausente");
-if (!process.env.CHATGPT_MAJU_GENERATION_CHAT_URL) throw new Error("CHATGPT_MAJU_GENERATION_CHAT_URL ausente");
 
-function auth(extra = {}) { return { Authorization: `Bearer ${TOKEN}`, ...extra }; }
+function auth(extra = {}) {
+  return { Authorization: `Bearer ${TOKEN}`, ...extra };
+}
+
 async function api(pathname, init = {}, label = "request") {
   const response = await fetch(`${BASE_URL}${pathname}`, init);
   const data = await response.json().catch(() => ({}));
@@ -41,29 +44,72 @@ async function api(pathname, init = {}, label = "request") {
 }
 
 function lock() {
-  const create = () => { const fd = openSync(LOCK_PATH, "wx"); try { writeFileSync(fd, String(process.pid)); } finally { closeSync(fd); } };
-  try { create(); } catch (error) {
+  const create = () => {
+    const fd = openSync(LOCK_PATH, "wx");
+    try { writeFileSync(fd, String(process.pid)); } finally { closeSync(fd); }
+  };
+  try {
+    create();
+  } catch (error) {
     if (error?.code !== "EEXIST") throw error;
-    let pid = 0; try { pid = Number(readFileSync(LOCK_PATH, "utf8")); } catch {}
-    try { if (pid > 0) process.kill(pid, 0); throw new Error(`Outro Image Agent já está rodando (PID ${pid}).`); } catch (probe) {
+    let pid = 0;
+    try { pid = Number(readFileSync(LOCK_PATH, "utf8")); } catch {}
+    try {
+      if (pid > 0) process.kill(pid, 0);
+      throw new Error(`Outro Image Agent já está rodando (PID ${pid}).`);
+    } catch (probe) {
       if (probe instanceof Error && probe.message.startsWith("Outro Image Agent")) throw probe;
     }
     try { unlinkSync(LOCK_PATH); } catch {}
     create();
   }
-  const cleanup = () => { try { if (existsSync(LOCK_PATH) && readFileSync(LOCK_PATH, "utf8").trim() === String(process.pid)) unlinkSync(LOCK_PATH); } catch {} };
+
+  const cleanup = () => {
+    try {
+      if (existsSync(LOCK_PATH) && readFileSync(LOCK_PATH, "utf8").trim() === String(process.pid)) unlinkSync(LOCK_PATH);
+    } catch {}
+  };
   process.on("exit", cleanup);
   process.on("SIGINT", () => { cleanup(); process.exit(0); });
   process.on("SIGTERM", () => { cleanup(); process.exit(0); });
 }
 
 async function heartbeat(state = "idle", detail = null) {
-  await api("/api/generation-agent/heartbeat", { method: "POST", headers: auth({ "Content-Type": "application/json" }), body: JSON.stringify({ state, detail }) }, "heartbeat");
+  await api("/api/generation-agent/heartbeat", {
+    method: "POST",
+    headers: auth({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ state, detail }),
+  }, "heartbeat");
 }
-async function nextItem() { return (await api("/api/generation-agent/next-item", { headers: auth() }, "next item")).item || null; }
-async function claim(id) { return api(`/api/generation-items/${id}/claim`, { method: "POST", headers: auth({ "Content-Type": "application/json" }), body: JSON.stringify({ agentId: AGENT_ID }) }, "claim"); }
-async function progress(id, value, stage) { return api(`/api/generation-items/${id}/progress`, { method: "POST", headers: auth({ "Content-Type": "application/json" }), body: JSON.stringify({ progress: value, stage }) }, "progress"); }
-async function fail(id, code, message) { return api(`/api/generation-items/${id}/fail`, { method: "POST", headers: auth({ "Content-Type": "application/json" }), body: JSON.stringify({ code, message }) }, "fail"); }
+
+async function nextItem() {
+  return (await api("/api/generation-agent/next-item", { headers: auth() }, "next item")).item || null;
+}
+
+async function claim(id) {
+  return api(`/api/generation-items/${id}/claim`, {
+    method: "POST",
+    headers: auth({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ agentId: AGENT_ID }),
+  }, "claim");
+}
+
+async function progress(id, value, stage) {
+  return api(`/api/generation-items/${id}/progress`, {
+    method: "POST",
+    headers: auth({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ progress: value, stage }),
+  }, "progress");
+}
+
+async function fail(id, code, message) {
+  return api(`/api/generation-items/${id}/fail`, {
+    method: "POST",
+    headers: auth({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ code, message }),
+  }, "fail");
+}
+
 async function complete(id, filePath) {
   const form = new FormData();
   form.append("file", new Blob([readFileSync(filePath)], { type: "image/png" }), path.basename(filePath));
@@ -94,26 +140,36 @@ function extractVideoFrame(videoPath, outputPath) {
   const probe = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" });
   if (probe.error || probe.status !== 0) throw new Error("ffmpeg não encontrado no Mac; necessário para extrair o frame automático do vídeo.");
   const result = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", "0.5", "-i", videoPath, "-frames:v", "1", "-q:v", "2", outputPath], { encoding: "utf8" });
-  if (result.error || result.status !== 0 || !existsSync(outputPath)) throw new Error(`Falha ao extrair frame do vídeo: ${result.stderr || result.error?.message || "ffmpeg"}`);
+  if (result.error || result.status !== 0 || !existsSync(outputPath)) {
+    throw new Error(`Falha ao extrair frame do vídeo: ${result.stderr || result.error?.message || "ffmpeg"}`);
+  }
   return outputPath;
 }
 
 function buildPrompt(request, labels) {
   const dna = request.dna;
   const rules = Array.isArray(dna?.rules) ? dna.rules : [];
+
   if (request.purpose === "video_anchor") {
     return [
+      "PRIORITY ORDER: MAJU DNA identity > user text direction > external visual references.",
       request.prompt,
-      dna ? "MAJU IDENTITY AUTHORITIES are attached after the source frame." : "",
+      dna ? "MAJU IDENTITY AUTHORITIES are attached after the source frame and are absolute authority for who MAJU is." : "",
       dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "",
       rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "",
       labels.length ? `ATTACHMENTS IN ORDER:\n${labels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "",
       "Return only one photorealistic anchor image.",
     ].filter(Boolean).join("\n\n");
   }
+
   return [
     "Create one photorealistic image for MAJUSTUDIO.",
-    "USER DIRECTION:", request.prompt || "Preserve the visual reference and replace the subject with MAJU.",
+    "PRIORITY ORDER — MUST FOLLOW:",
+    "1. MAJU DNA is the highest authority for identity, face, body, skin, hair identity and canonical proportions.",
+    "2. USER TEXT is the authority for requested changes, exceptions and explicit instructions.",
+    "3. EXTERNAL REFERENCES are visual authorities for composition, pose, clothing, scene, framing, lighting and style unless they conflict with DNA or user text.",
+    "USER DIRECTION:",
+    request.prompt || "Preserve the requested visual reference attributes while keeping MAJU identity.",
     "CONTROLS:",
     `Composition: ${request.controls?.composition || "free"}`,
     `Clothes: ${request.controls?.clothes || "free"}`,
@@ -123,7 +179,7 @@ function buildPrompt(request, labels) {
     dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "",
     rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "",
     labels.length ? `ATTACHMENTS IN ORDER:\n${labels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "ATTACHMENTS: none",
-    "The user references are visual authorities according to their assigned roles. Per-item instructions override only the requested element. Return only the generated image.",
+    "Per-item instructions override only the explicitly requested visual element. Return only the generated image.",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -141,7 +197,7 @@ async function prepare(item) {
     if (sourceFrame && downloaded.contentType.startsWith("video/")) {
       const framePath = extractVideoFrame(downloaded.filePath, path.join(dir, "00-source-frame.jpg"));
       files.push(framePath);
-      labels.push("SOURCE VIDEO FRAME — absolute authority for framing, pose, clothing, environment and visible scene");
+      labels.push("SOURCE VIDEO FRAME — visual authority for framing, pose, clothing, environment and visible scene");
       return;
     }
     files.push(downloaded.filePath);
@@ -155,20 +211,22 @@ async function prepare(item) {
   }
 
   const dna = item.request?.dna;
-  if (dna?.authorityAssetIds?.face) await add(dna.authorityAssetIds.face, "MAJU face identity authority");
+  if (dna?.authorityAssetIds?.face) await add(dna.authorityAssetIds.face, "MAJU FACE — highest identity authority");
   const body = dna?.authorityAssetIds?.fullBody || dna?.authorityAssetIds?.halfBody;
-  if (body) await add(body, "MAJU body identity authority");
+  if (body) await add(body, "MAJU BODY — highest body/proportion authority");
 
   if (item.request?.purpose !== "video_anchor") {
     for (const reference of item.request?.references || []) {
-      if (reference?.assetId) await add(reference.assetId, `Reference — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`);
+      if (reference?.assetId) await add(reference.assetId, `External reference — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`);
     }
   }
+
   return { dir, files, labels };
 }
 
 function classify(error) {
   const message = error instanceof Error ? error.message : String(error);
+  if (/project_not_found/i.test(message)) return { code: "chatgpt_project_not_found", message };
   if (/timeout|tempo esgotado/i.test(message)) return { code: "timeout", message };
   if (/fetch failed|ECONN|ENOTFOUND|network|DNS/i.test(message)) return { code: "network", message };
   if (/ffmpeg|extrair frame/i.test(message)) return { code: "frame_extract", message };
@@ -180,19 +238,33 @@ async function processItem(item) {
   console.log(`\n=== Item ${item.ordinal + 1} · run ${item.runId} · ${item.request?.purpose || "output"} ===`);
   await claim(item.id);
   let live = { progress: 20, stage: "Agent assumiu" };
-  const timer = setInterval(() => void heartbeat("working", JSON.stringify({ itemId: item.id, runId: item.runId, ...live })).catch(() => {}), 5000);
+  const timer = setInterval(() => {
+    void heartbeat("working", JSON.stringify({ itemId: item.id, runId: item.runId, ...live })).catch(() => {});
+  }, 5000);
   timer.unref?.();
+
   try {
     live = { progress: 30, stage: item.request?.purpose === "video_anchor" ? "Extraindo frame do vídeo" : "Preparando referências" };
     await progress(item.id, live.progress, live.stage);
     const prepared = await prepare(item);
-    live = { progress: 40, stage: "Enviando para geração" }; await progress(item.id, live.progress, live.stage);
+
+    live = { progress: 40, stage: "Enviando para geração" };
+    await progress(item.id, live.progress, live.stage);
+
     const resultPath = await generateInChatGPT({
-      text: buildPrompt(item.request, prepared.labels), files: prepared.files, destDir: prepared.dir,
-      onSubmitted: () => { live = { progress: 55, stage: item.request?.purpose === "video_anchor" ? "Criando âncora MAJU" : "Gerando imagem" }; void progress(item.id, live.progress, live.stage).catch(() => {}); },
+      text: buildPrompt(item.request, prepared.labels),
+      files: prepared.files,
+      destDir: prepared.dir,
+      onSubmitted: () => {
+        live = { progress: 55, stage: item.request?.purpose === "video_anchor" ? "Criando âncora MAJU" : "Gerando imagem" };
+        void progress(item.id, live.progress, live.stage).catch(() => {});
+      },
     });
-    live = { progress: 80, stage: "Resultado recebido" }; await progress(item.id, live.progress, live.stage);
-    live = { progress: 90, stage: "Salvando resultado" }; await progress(item.id, live.progress, live.stage);
+
+    live = { progress: 80, stage: "Resultado recebido" };
+    await progress(item.id, live.progress, live.stage);
+    live = { progress: 90, stage: "Salvando resultado" };
+    await progress(item.id, live.progress, live.stage);
     await complete(item.id, resultPath);
     console.log("100% · Concluído");
   } catch (error) {
@@ -209,10 +281,12 @@ async function main() {
   lock();
   mkdirSync(TMP_DIR, { recursive: true });
   const browser = probeBrowser();
-  console.log("MAJUSTUDIO Image Agent V2");
+  console.log("MAJUSTUDIO Image Agent V3");
   console.log(`Studio: ${BASE_URL}`);
+  console.log(`Project: ${String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation")}`);
   console.log(`Chrome: ${browser.detail}`);
   await heartbeat("idle", JSON.stringify({ browser }));
+
   for (;;) {
     try {
       const item = await nextItem();
@@ -220,6 +294,7 @@ async function main() {
       else await heartbeat("idle", JSON.stringify({ browser: probeBrowser() }));
     } catch (error) {
       console.error("agent:", error instanceof Error ? error.message : error);
+      await heartbeat("error", error instanceof Error ? error.message : String(error)).catch(() => {});
     }
     await sleep(POLL_MS);
   }
