@@ -75,13 +75,22 @@ describe("MAJU Boot official architecture", () => {
     expect(agentControl).toContain("readinessDetail");
   });
 
+  it("reuses one background tab in the existing Chrome session without opening or closing windows", () => {
+    expect(browser).toContain("let generationTabId = null");
+    expect(browser).toContain("function ensureGenerationTab(url = ROOT_URL)");
+    expect(browser).toContain("make new tab at end of tabs of w");
+    expect(browser).toContain("set w to window 1");
+    expect(browser).not.toContain("make new window");
+    expect(browser).not.toContain("close window id");
+    expect(browser).not.toContain("set minimized of w to true");
+  });
+
   it("never takes over the visible Chrome session", () => {
     expect(browser).not.toContain("chrome.activate()");
     expect(browser).not.toContain("set frontmost to true");
     expect(browser).not.toContain('keystroke "v"');
     expect(browser).not.toContain("key code 36");
     expect(browser).not.toContain("pbcopy");
-    expect(browser).toContain("set minimized of w to true");
     expect(browser).toContain("input.files = transfer.files");
     expect(browser).toContain("send.click()");
   });
