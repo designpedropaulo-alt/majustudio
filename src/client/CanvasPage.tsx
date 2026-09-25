@@ -30,7 +30,7 @@ const WORLD_H = 5000;
 const NODE_W = 286;
 const NODE_HEIGHT: Record<CanvasNodeKind, number> = {
   text: 198, image: 520, reference_batch: 520, upload: 280, dna: 300,
-  video_replicate: 430, video_animate: 410, result_image: 330, result_batch: 420, result_video: 330, note: 200,
+  video_replicate: 455, video_animate: 430, result_image: 330, result_batch: 420, result_video: 330, note: 200,
 };
 const NODE_LABEL: Record<CanvasNodeKind, string> = {
   text: "Texto", image: "Imagem", reference_batch: "Lote de Referências", upload: "Upload", dna: "DNA MAJU",
@@ -146,7 +146,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const source = current.find((node) => node.id === run.sourceNodeId);
       const updated = current.map((node) => node.id === run.sourceNodeId ? { ...node, runId: run.id, runStatus: run.status, progress: run.progress, stage: run.errorMessage || run.stage, actualCredits: run.actualCredits } : node);
       if (!source || !["completed", "partial", "failed"].includes(run.status) || updated.some((node) => node.id === resultNodeId)) return updated;
-      const successful = run.items.filter((item) => item.status === "completed" && item.resultAssetId);
+      const successful = run.items.filter((item) => item.status === "completed" && item.resultAssetId && item.request.purpose === "output");
       if (!successful.length) return updated;
       if (run.kind === "image_batch") {
         const result = makeNode("result_batch", source.x + NODE_W + 140, source.y);
@@ -159,7 +159,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const kind: CanvasNodeKind = run.kind.startsWith("video_") ? "result_video" : "result_image";
       const result = makeNode(kind, source.x + NODE_W + 140, source.y);
       result.id = resultNodeId; result.assetId = first.resultAssetId!; result.assetUrl = `/api/assets/${first.resultAssetId}/content`;
-      result.runId = run.id; result.runStatus = run.status; result.progress = run.progress; result.stage = run.stage;
+      result.runId = run.id; result.runStatus = run.status; result.progress = run.progress; result.stage = run.stage; result.actualCredits = run.actualCredits;
       return [...updated, result];
     });
     if (["completed", "partial"].includes(run.status)) {
@@ -190,15 +190,16 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     for (const node of nodes) if (node.runId && node.runStatus && !["completed", "partial", "failed"].includes(node.runStatus)) pollRun(node.runId);
   }, [nodes, pollRun, serverLoaded]);
 
-  const sourceAssetFor = useCallback((nodeId: string) => {
-    const edge = edges.find((item) => item.target === nodeId && ["source", "anchor", "reference"].includes(item.role));
+  const assetForRoles = useCallback((nodeId: string, roles: CanvasEdgeRole[]) => {
+    const edge = edges.find((item) => item.target === nodeId && roles.includes(item.role));
     return edge ? nodeMap.get(edge.source)?.assetId : undefined;
   }, [edges, nodeMap]);
+  const hasRole = useCallback((nodeId: string, role: CanvasEdgeRole) => edges.some((edge) => edge.target === nodeId && edge.role === role), [edges]);
 
   const requestQuote = useCallback(async (node: CanvasNode) => {
     if (node.kind !== "video_replicate" && node.kind !== "video_animate") return;
     const engine = node.videoEngine ?? "kling";
-    const sourceAssetId = sourceAssetFor(node.id);
+    const sourceAssetId = node.kind === "video_replicate" ? assetForRoles(node.id, ["source"]) : assetForRoles(node.id, ["anchor", "source"]);
     const durationSeconds = node.kind === "video_animate" ? node.videoDurationSeconds ?? 5 : 0;
     const key = `${node.kind}:${engine}:${durationSeconds}:${sourceAssetId ?? "none"}`;
     if (requestedQuotes.current.get(node.id) === key) return;
@@ -214,7 +215,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       if (!response.ok || !payload.quote) throw new Error(payload.error || "video_quote_failed");
       updateNode(node.id, { estimatedCredits: payload.quote.estimatedCredits, videoDurationSeconds: payload.quote.durationSeconds });
     } catch { updateNode(node.id, { estimatedCredits: null }); }
-  }, [sourceAssetFor, updateNode]);
+  }, [assetForRoles, updateNode]);
 
   useEffect(() => { for (const node of nodes) void requestQuote(node); }, [nodes, requestQuote]);
 
@@ -223,14 +224,15 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const board: CanvasBoard = { version: 2, viewport, nodes, edges };
       setSaveLabel("Salvando…"); await persistBoard(board); setSaveLabel("Salvo automaticamente");
       const response = await fetch("/api/generation-runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: project.id, sourceNodeId: nodeId }) });
-      const payload = await response.json().catch(() => ({})) as { run?: GenerationRun; error?: string; message?: string };
+      const payload = await response.json().catch(() => ({})) as { run?: GenerationRun; error?: string; message?: string; credits?: number; requiredCredits?: number };
       if (!response.ok || !payload.run) {
         if (payload.error === "generation_already_active") throw new Error("Já existe uma geração em andamento neste bloco.");
-        if (payload.error === "video_provider_preflight_required") throw new Error("Vídeo: cotação pronta; a geração paga será liberada após o preflight PoYo desta nova base.");
-        throw new Error(payload.message || "Não foi possível iniciar a geração.");
+        if (payload.error === "poyo_insufficient_credits") throw new Error(`Saldo PoYo insuficiente: ${payload.credits ?? 0} créditos; esta geração precisa de ${payload.requiredCredits ?? 0}.`);
+        if (payload.error === "POYO_API_KEY_not_configured") throw new Error("A chave da PoYo ainda não está configurada no Studio.");
+        throw new Error(payload.message || payload.error || "Não foi possível iniciar a geração.");
       }
       applyRun(payload.run); pollRun(payload.run.id);
-      notify(payload.run.kind === "image_batch" ? `Lote enviado: ${payload.run.itemCount} imagens` : "Geração enviada");
+      notify(payload.run.kind === "image_batch" ? `Lote enviado: ${payload.run.itemCount} imagens` : payload.run.kind === "video_replicate" && payload.run.itemCount === 2 ? "Criando âncora MAJU antes do vídeo" : "Geração enviada");
     } catch (error) { notify(error instanceof Error ? error.message : "Falha ao iniciar geração"); }
   }, [applyRun, edges, nodes, notify, persistBoard, pollRun, project.id, viewport]);
 
@@ -313,6 +315,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
         {nodes.map((node) => {
           const compatible = connecting && connecting.sourceId !== node.id && canConnectCanvasNodes(nodeMap.get(connecting.sourceId)?.kind ?? "note", node.kind);
           const batchCount = node.kind === "image" ? batchCountFor(node.id) : 0;
+          const manualAnchor = node.kind === "video_replicate" && hasRole(node.id, "anchor");
           return <article key={node.id} className={`canvasNode canvasNode-${node.kind} ${selectedNodeId === node.id ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setEdgeMenu(null); }}>
             <button className="canvasPort canvasPortIn" type="button" aria-label="Entrada" onPointerUp={(event) => { event.stopPropagation(); connectTo(node.id); }} />
             <button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
@@ -324,10 +327,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
               {node.kind === "reference_batch" && <CanvasBatchUploadControl projectId={project.id} node={node} onChange={(patch) => updateNode(node.id, patch)} onNotify={notify} />}
               {node.kind === "dna" && <><div className="canvasMediaPlaceholder dna">IDENTIDADE OFICIAL</div><div className="canvasSectionLabel">AUTORIDADES</div><div className="canvasPills"><span>Rosto</span><span>Corpo</span><span>Costas</span></div><div className="canvasStatus"><i /> DNA canônico ativo</div></>}
               {node.kind === "image" && <><div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Explique o que deve mudar ou ser preservado..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Composição</span><StudioSelect value={node.composition} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }]} onChange={(value) => updateNode(node.id, { composition: value as CanvasNode["composition"] })} /></div><div className="canvasSetting"><span>Roupa</span><StudioSelect value={node.clothes} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { clothes: value as CanvasNode["clothes"] })} /></div><div className="canvasSetting"><span>Cenário</span><StudioSelect value={node.scene} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { scene: value as CanvasNode["scene"] })} /></div><div className="canvasSetting"><span>Identidade</span><StudioSelect value={node.identity} options={[{ value: "maju", label: "MAJU" }, { value: "free", label: "Livre" }]} onChange={(value) => updateNode(node.id, { identity: value as CanvasNode["identity"] })} /></div><div className="canvasStatus"><i /> {batchCount ? `Modo em massa · ${batchCount} referências → ${batchCount} resultados` : "Modo único · referências classificáveis pelas ligações"}</div><button className="canvasActionButton primary" type="button" disabled={isActive(node) || (batchCount === 0 && !node.text && !edges.some((edge) => edge.target === node.id))} onClick={() => void startGeneration(node.id)}>{isActive(node) ? `${node.progress ?? 0}%` : batchCount ? `Gerar ${batchCount} imagens` : "Gerar imagem"}</button>{node.progress !== undefined && <div className="canvasStatus"><i /> {node.progress}% · {node.stage}</div>}</>}
-              {(node.kind === "video_replicate" || node.kind === "video_animate") && <><div className={`canvasMediaPlaceholder ${node.kind === "video_replicate" ? "video" : ""}`}>{node.kind === "video_replicate" ? "VÍDEO DE MOVIMENTO" : "IMAGEM PARA ANIMAR"}</div><div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder={node.kind === "video_replicate" ? "Como a MAJU deve seguir o vídeo..." : "Como esta imagem deve ganhar movimento..."} value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Engine</span><StudioSelect value={node.videoEngine ?? "kling"} options={[{ value: "kling", label: "Kling" }, { value: "seed", label: "Seed" }]} onChange={(value) => updateNode(node.id, { videoEngine: value as CanvasNode["videoEngine"], estimatedCredits: null })} /></div>{node.kind === "video_animate" ? <div className="canvasSetting"><span>Duração</span><StudioSelect value={String(node.videoDurationSeconds ?? 5)} options={(node.videoEngine === "kling" ? [5, 10] : [4, 5, 6, 8, 10, 12, 15]).map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateNode(node.id, { videoDurationSeconds: Number(value), estimatedCredits: null })} /></div> : <div className="canvasSetting"><span>Duração</span><span>{node.videoDurationSeconds ? `${node.videoDurationSeconds.toFixed(1)}s · vídeo fonte` : "Conecte o vídeo fonte"}</span></div>}<div className="canvasVideoCost"><strong>{node.estimatedCredits == null ? "Conecte uma fonte válida para cotar" : `${node.estimatedCredits} créditos estimados`}</strong><span>PoYo · 720p · custo confirmado antes do envio pago</span></div><button className="canvasActionButton primary" type="button" disabled={isActive(node) || node.estimatedCredits == null} onClick={() => void startGeneration(node.id)}>{node.kind === "video_replicate" ? "Replicar vídeo" : "Animar imagem"}</button></>}
+              {(node.kind === "video_replicate" || node.kind === "video_animate") && <><div className={`canvasMediaPlaceholder ${node.kind === "video_replicate" ? "video" : ""}`}>{node.kind === "video_replicate" ? "VÍDEO DE MOVIMENTO" : "IMAGEM PARA ANIMAR"}</div><div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder={node.kind === "video_replicate" ? "Como a MAJU deve seguir o vídeo..." : "Como esta imagem deve ganhar movimento..."} value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Engine</span><StudioSelect value={node.videoEngine ?? "kling"} options={[{ value: "kling", label: "Kling" }, { value: "seed", label: "Seed" }]} onChange={(value) => updateNode(node.id, { videoEngine: value as CanvasNode["videoEngine"], estimatedCredits: null, actualCredits: null })} /></div>{node.kind === "video_animate" ? <div className="canvasSetting"><span>Duração</span><StudioSelect value={String(node.videoDurationSeconds ?? 5)} options={(node.videoEngine === "kling" ? [5, 10] : [4, 5, 6, 8, 10, 12, 15]).map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateNode(node.id, { videoDurationSeconds: Number(value), estimatedCredits: null, actualCredits: null })} /></div> : <><div className="canvasSetting"><span>Duração</span><span>{node.videoDurationSeconds ? `${node.videoDurationSeconds.toFixed(1)}s · vídeo fonte` : "Conecte o vídeo fonte"}</span></div><div className="canvasSetting"><span>Âncora</span><span>{manualAnchor ? "Manual · imagem conectada" : "Automática · ChatGPT"}</span></div></>}<div className="canvasVideoCost"><strong>{node.actualCredits != null ? `${node.actualCredits} créditos usados` : node.estimatedCredits == null ? "Conecte uma fonte válida para cotar" : `${node.estimatedCredits} créditos estimados`}</strong><span>PoYo · 720p · {node.actualCredits != null ? "custo real retornado pelo provider" : "saldo validado antes do envio pago"}</span></div><button className="canvasActionButton primary" type="button" disabled={isActive(node) || node.estimatedCredits == null} onClick={() => void startGeneration(node.id)}>{isActive(node) ? `${node.progress ?? 0}%` : node.kind === "video_replicate" ? "Replicar vídeo" : "Animar imagem"}</button>{node.progress !== undefined && <div className="canvasStatus"><i /> {node.progress}% · {node.stage}</div>}</>}
               {node.kind === "result_image" && <><div className="canvasMediaPlaceholder result" style={node.assetUrl ? { backgroundImage: `url(${node.assetUrl})`, backgroundSize: "cover", backgroundPosition: "center", color: "transparent" } : undefined}>RESULTADO</div><div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => addNode("image")}>Usar como referência</button><button className="canvasActionButton" type="button" onClick={() => addNode("video_animate")}>Animar</button></div></>}
               {node.kind === "result_batch" && <><div className="canvasResultGrid">{(node.resultItems ?? []).map((item) => <img key={item.id} src={item.assetUrl} alt={item.name ?? "Resultado"} />)}</div><div className="canvasStatus"><i /> {(node.resultItems ?? []).length} resultados agrupados</div></>}
-              {node.kind === "result_video" && <div className="canvasMediaPlaceholder video">RESULTADO DE VÍDEO</div>}
+              {node.kind === "result_video" && <><div className="canvasMediaPlaceholder video">RESULTADO DE VÍDEO</div>{node.actualCredits != null && <div className="canvasStatus"><i /> {node.actualCredits} créditos usados</div>}</>}
             </div>
           </article>;
         })}
