@@ -33,6 +33,7 @@ describe("generation orchestration contract", () => {
     expect(built.run.kind).toBe("image_single");
     expect(built.run.engine).toBe("chatgpt");
     expect(built.items).toHaveLength(1);
+    expect(built.items[0].purpose).toBe("output");
     expect(built.items[0].references.map((r) => r.role)).toEqual(["composition", "clothes"]);
     expect(built.items[0].prompt).toContain("Troque a roupa");
     expect(built.items[0].prompt).toContain("Preserve o cenário");
@@ -67,24 +68,65 @@ describe("generation orchestration contract", () => {
     expect(built.items.every((item) => item.engine === "chatgpt")).toBe(true);
   });
 
-  it("keeps video replicate and animate as different PoYo requests", () => {
+  it("creates an automatic ChatGPT anchor before motion transfer when no anchor is connected", () => {
     const upload = { ...node("u", "upload"), assetId: "video-1" };
-    const replicate = node("vr", "video_replicate");
+    const replicate = node("vr", "video_replicate", "Preservar o look do vídeo");
     replicate.videoEngine = "kling";
+    replicate.videoDurationSeconds = 8;
+    replicate.estimatedCredits = 64;
+    const board: CanvasBoard = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [upload, replicate],
+      edges: [{ id: "e1", source: upload.id, target: replicate.id, role: "source" }],
+    };
+    const built = buildGenerationRequests({ projectId: "p", sourceNode: replicate, board, dna });
+    expect(built.run.engine).toBe("poyo_kling");
+    expect(built.items).toHaveLength(2);
+    expect(built.items[0].purpose).toBe("video_anchor");
+    expect(built.items[0].engine).toBe("chatgpt");
+    expect(built.items[1].purpose).toBe("output");
+    expect(built.items[1].dependsOnOrdinal).toBe(0);
+    expect(built.items[1].video?.anchorMode).toBe("automatic");
+    expect(built.items[1].video?.sourceVideoAssetId).toBe("video-1");
+  });
+
+  it("uses a manually connected image as the motion anchor without creating a ChatGPT anchor item", () => {
+    const upload = { ...node("u", "upload"), assetId: "video-1" };
+    const anchor = { ...node("ri", "result_image"), assetId: "image-1" };
+    const replicate = node("vr", "video_replicate");
+    replicate.videoEngine = "seed";
+    const board: CanvasBoard = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [upload, anchor, replicate],
+      edges: [
+        { id: "e1", source: upload.id, target: replicate.id, role: "source" },
+        { id: "e2", source: anchor.id, target: replicate.id, role: "anchor" },
+      ],
+    };
+    const built = buildGenerationRequests({ projectId: "p", sourceNode: replicate, board, dna });
+    expect(built.run.engine).toBe("poyo_seed");
+    expect(built.items).toHaveLength(1);
+    expect(built.items[0].video?.anchorMode).toBe("manual");
+    expect(built.items[0].video?.anchorAssetId).toBe("image-1");
+  });
+
+  it("keeps image animation as a direct PoYo request", () => {
     const image = { ...node("ri", "result_image"), assetId: "image-1" };
     const animate = node("va", "video_animate");
     animate.videoEngine = "seed";
     const board: CanvasBoard = {
       version: 2,
       viewport: { x: 0, y: 0, zoom: 1 },
-      nodes: [upload, replicate, image, animate],
-      edges: [
-        { id: "e1", source: upload.id, target: replicate.id, role: "source" },
-        { id: "e2", source: image.id, target: animate.id, role: "anchor" },
-      ],
+      nodes: [image, animate],
+      edges: [{ id: "e1", source: image.id, target: animate.id, role: "anchor" }],
     };
-    expect(buildGenerationRequests({ projectId: "p", sourceNode: replicate, board, dna }).run.engine).toBe("poyo_kling");
-    expect(buildGenerationRequests({ projectId: "p", sourceNode: animate, board, dna }).run.engine).toBe("poyo_seed");
+    const built = buildGenerationRequests({ projectId: "p", sourceNode: animate, board, dna });
+    expect(built.run.engine).toBe("poyo_seed");
+    expect(built.items).toHaveLength(1);
+    expect(built.items[0].purpose).toBe("output");
+    expect(built.items[0].video?.anchorAssetId).toBe("image-1");
   });
 
   it("normalizes progress into 0-100", () => {
