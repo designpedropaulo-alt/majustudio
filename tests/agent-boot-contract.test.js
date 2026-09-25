@@ -42,10 +42,10 @@ describe("MAJU Boot official architecture", () => {
   });
 
   it("does not claim jobs until the fixed ChatGPT Project is verified", () => {
-    expect(readiness).toContain("export function probeGenerationTarget()");
-    expect(readiness).toContain("Projeto ChatGPT não encontrado");
-    expect(readiness).toContain("projectPageValid");
-    expect(readiness).toContain("writeProjectCache(url)");
+    expect(browser).toContain("export function probeGenerationTarget()");
+    expect(browser).toContain("projectPageLooksValid");
+    expect(browser).toContain("resolveProjectUrl()");
+    expect(readiness.trim()).toBe('export { probeGenerationTarget } from "./chatgpt-project.mjs";');
     expect(agent).toContain("probeGenerationTarget");
     expect(agent).toContain("if (!readiness.ok)");
     expect(agent.indexOf("if (!readiness.ok)")).toBeLessThan(agent.indexOf("const item = await nextItem()"));
@@ -62,7 +62,6 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).toContain("set minimized of w to true");
     expect(browser).toContain("input.files = transfer.files");
     expect(browser).toContain("send.click()");
-    expect(readiness).toContain("set minimized of w to true");
   });
 
   it("keeps DNA above text above external references", () => {
