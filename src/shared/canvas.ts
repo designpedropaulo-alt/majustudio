@@ -28,6 +28,11 @@ export type CanvasNode = {
   clothes: CanvasImageMode;
   scene: CanvasImageMode;
   identity: CanvasIdentityMode;
+  assetId?: string;
+  assetUrl?: string;
+  generationId?: string;
+  progress?: number;
+  stage?: string;
 };
 
 export type CanvasEdge = {
@@ -57,7 +62,7 @@ const TARGETS: Record<CanvasNodeKind, readonly CanvasNodeKind[]> = {
   text: ["image", "video"],
   upload: ["image", "video"],
   dna: ["image", "video"],
-  image: ["image", "video"],
+  image: ["image", "video", "result_image"],
   result_image: ["image", "video"],
   video: ["image", "result_video"],
   result_video: ["video"],
