@@ -62,6 +62,7 @@ export type CanvasNode = {
   identity: CanvasIdentityMode;
   assetId?: string;
   assetUrl?: string;
+  assetMediaKind?: "image" | "video";
   referenceItems?: CanvasReferenceItem[];
   resultItems?: CanvasResultItem[];
   videoEngine?: CanvasVideoEngine;
@@ -171,6 +172,7 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     identity: raw.identity === "free" ? "free" : "maju",
     assetId: typeof raw.assetId === "string" ? raw.assetId : undefined,
     assetUrl: typeof raw.assetUrl === "string" ? raw.assetUrl : undefined,
+    assetMediaKind: raw.assetMediaKind === "video" ? "video" : raw.assetMediaKind === "image" ? "image" : undefined,
     referenceItems: Array.isArray(raw.referenceItems) ? raw.referenceItems as CanvasReferenceItem[] : undefined,
     resultItems: Array.isArray(raw.resultItems) ? raw.resultItems as CanvasResultItem[] : undefined,
     videoEngine: raw.videoEngine === "seed" ? "seed" : "kling",
