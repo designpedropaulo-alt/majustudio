@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import ReactDOM from "react-dom/client";
 import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
+import { DNAPage } from "./DNAPage";
 import "./styles.css";
+import "./projects.css";
 
 type Theme = "light" | "dark";
-type Page = "home" | "projects" | "library";
+type Page = "home" | "projects" | "library" | "dna";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
 
 const recentItems = [
@@ -34,9 +36,17 @@ function App() {
         onPage={setPage}
       />
 
-      {page === "home" && <Home onProjects={() => setPage("projects")} onLibrary={() => setPage("library")} />}
+      {page === "home" && <Home onProjects={() => setPage("projects")} onLibrary={() => setPage("library")} onDna={() => setPage("dna")} />}
       {page === "projects" && <ProjectsPage />}
       {page === "library" && <LibraryPage />}
+      {page === "dna" && <DNAPage />}
+
+      <nav className="mobileNav" aria-label="Navegação móvel">
+        <button className={page === "home" ? "active" : ""} type="button" onClick={() => setPage("home")}>Home</button>
+        <button className={page === "projects" ? "active" : ""} type="button" onClick={() => setPage("projects")}>Projetos</button>
+        <button className={page === "library" ? "active" : ""} type="button" onClick={() => setPage("library")}>Biblioteca</button>
+        <button className={page === "dna" ? "active" : ""} type="button" onClick={() => setPage("dna")}>DNA</button>
+      </nav>
 
       <footer className="footerNote">MAJUSTUDIO</footer>
     </div>
@@ -56,15 +66,13 @@ function Header({
 }) {
   return (
     <header className="header">
-      <button className="brand brandButton" type="button" onClick={() => onPage("home")}>
-        MAJUSTUDIO
-      </button>
+      <button className="brand brandButton" type="button" onClick={() => onPage("home")}>MAJUSTUDIO</button>
 
       <nav className="nav" aria-label="Navegação principal">
         <button className={page === "home" ? "active" : ""} type="button" onClick={() => onPage("home")}>Home</button>
         <button className={page === "projects" ? "active" : ""} type="button" onClick={() => onPage("projects")}>Projetos</button>
         <button className={page === "library" ? "active" : ""} type="button" onClick={() => onPage("library")}>Biblioteca</button>
-        <button type="button" disabled>DNA Maju</button>
+        <button className={page === "dna" ? "active" : ""} type="button" onClick={() => onPage("dna")}>DNA Maju</button>
       </nav>
 
       <div className="headerRight">
@@ -87,16 +95,13 @@ function Header({
   );
 }
 
-function Home({ onProjects, onLibrary }: { onProjects: () => void; onLibrary: () => void }) {
+function Home({ onProjects, onLibrary, onDna }: { onProjects: () => void; onLibrary: () => void; onDna: () => void }) {
   return (
     <main>
       <section className="hero">
         <div className="kicker"><span className="dot" /> CREATIVE AI STUDIO</div>
         <h1>Crie com menos ruído. Controle mais.</h1>
-        <p>
-          Um espaço visual para transformar referências em imagens, projetos
-          e identidade — com a MAJU no centro do processo.
-        </p>
+        <p>Um espaço visual para transformar referências em imagens, projetos e identidade — com a MAJU no centro do processo.</p>
 
         <div className="composer">
           <textarea aria-label="Descrição da criação" placeholder="O que vamos criar hoje?" disabled />
@@ -114,52 +119,31 @@ function Home({ onProjects, onLibrary }: { onProjects: () => void; onLibrary: ()
 
       <section className="section">
         <div className="sectionHead">
-          <div>
-            <div className="eyebrow">CONTINUE CRIANDO</div>
-            <h2>Seu trabalho recente</h2>
-          </div>
+          <div><div className="eyebrow">CONTINUE CRIANDO</div><h2>Seu trabalho recente</h2></div>
           <button className="textLink" type="button" onClick={onProjects}>Ver todos →</button>
         </div>
 
         <div className="gridMain">
           <article className="card big">
-            <div>
-              <div className="cardTitle">Editorial Verão</div>
-              <div className="cardSub">Último projeto aberto · atualizado hoje</div>
-            </div>
+            <div><div className="cardTitle">Editorial Verão</div><div className="cardSub">Último projeto aberto · atualizado hoje</div></div>
             <div className="projectPreview" aria-label="Imagem final mais recente do projeto" />
           </article>
 
-          <article className="card">
-            <div>
-              <div className="cardTitle">Biblioteca</div>
-              <div className="cardSub">Imagens geradas, vídeos e identidade.</div>
-            </div>
-            <div>
-              <div className="stat">142</div>
-              <div className="miniMeta"><span>assets</span><span>↗</span></div>
-            </div>
-          </article>
+          <button className="card homeActionCard" type="button" onClick={onLibrary}>
+            <div><div className="cardTitle">Biblioteca</div><div className="cardSub">Imagens geradas, vídeos e identidade.</div></div>
+            <div><div className="stat">142</div><div className="miniMeta"><span>assets</span><span>Abrir</span></div></div>
+          </button>
 
-          <article className="card">
-            <div>
-              <div className="cardTitle">DNA Maju</div>
-              <div className="cardSub">Identidade visual, rosto, corpo e autoridades.</div>
-            </div>
-            <div>
-              <div className="stat">01</div>
-              <div className="miniMeta"><span>identidade principal</span><span>↗</span></div>
-            </div>
-          </article>
+          <button className="card homeActionCard" type="button" onClick={onDna}>
+            <div><div className="cardTitle">DNA Maju</div><div className="cardSub">Identidade visual, rosto, corpo e autoridades.</div></div>
+            <div><div className="stat">01</div><div className="miniMeta"><span>identidade principal</span><span>Abrir</span></div></div>
+          </button>
         </div>
       </section>
 
       <section className="section">
         <div className="sectionHead">
-          <div>
-            <div className="eyebrow">RECENTES</div>
-            <h2>Últimas criações</h2>
-          </div>
+          <div><div className="eyebrow">RECENTES</div><h2>Últimas criações</h2></div>
           <button className="textLink" type="button" onClick={onLibrary}>Abrir biblioteca →</button>
         </div>
 
@@ -194,93 +178,50 @@ function ProjectsPage() {
     setProjects(data.projects);
   }
 
-  useEffect(() => {
-    loadProjects().catch(() => setError("Não foi possível carregar os projetos."));
-  }, []);
+  useEffect(() => { loadProjects().catch(() => setError("Não foi possível carregar os projetos.")); }, []);
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return normalized
-      ? projects.filter((project) => project.name.toLowerCase().includes(normalized))
-      : projects;
+    return normalized ? projects.filter((project) => project.name.toLowerCase().includes(normalized)) : projects;
   }, [projects, query]);
 
-  function openCreate() {
-    setName("");
-    setError("");
-    setModal({ mode: "create" });
-  }
-
-  function openRename(project: Project) {
-    setName(project.name);
-    setOpenMenu(null);
-    setError("");
-    setModal({ mode: "rename", project });
-  }
+  function openCreate() { setName(""); setError(""); setModal({ mode: "create" }); }
+  function openRename(project: Project) { setName(project.name); setOpenMenu(null); setError(""); setModal({ mode: "rename", project }); }
 
   async function submit() {
     const normalized = name.trim();
     if (!normalized || !modal) return;
-
-    setBusy(true);
-    setError("");
-
+    setBusy(true); setError("");
     try {
-      const response = await fetch(
-        modal.mode === "create" ? "/api/projects" : `/api/projects/${modal.project.id}`,
-        {
-          method: modal.mode === "create" ? "POST" : "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name: normalized }),
-        }
-      );
-
+      const response = await fetch(modal.mode === "create" ? "/api/projects" : `/api/projects/${modal.project.id}`, {
+        method: modal.mode === "create" ? "POST" : "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: normalized }),
+      });
       if (!response.ok) throw new Error("save_failed");
-      await loadProjects();
-      setModal(null);
-    } catch {
-      setError("Não foi possível salvar o projeto.");
-    } finally {
-      setBusy(false);
-    }
+      await loadProjects(); setModal(null);
+    } catch { setError("Não foi possível salvar o projeto."); }
+    finally { setBusy(false); }
   }
 
   async function remove(project: Project) {
     setOpenMenu(null);
     if (!window.confirm(`Excluir “${project.name}”?`)) return;
-
     const response = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
-    if (!response.ok) {
-      setError("Não foi possível excluir o projeto.");
-      return;
-    }
-
+    if (!response.ok) { setError("Não foi possível excluir o projeto."); return; }
     await loadProjects();
   }
 
   return (
     <main className="projectsPage">
       <section className="projectsHead">
-        <div>
-          <div className="eyebrow">PROJETOS</div>
-          <h1>Seu espaço de criação.</h1>
-          <p>Abra, organize e continue exatamente de onde parou.</p>
-        </div>
+        <div><div className="eyebrow">PROJETOS</div><h1>Seu espaço de criação.</h1><p>Abra, organize e continue exatamente de onde parou.</p></div>
         <button className="primaryButton" type="button" onClick={openCreate}>＋ Novo projeto</button>
       </section>
 
       <div className="projectsToolbar">
-        <input
-          className="projectsSearch"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Buscar projetos..."
-          aria-label="Buscar projetos"
-        />
-        <div className="projectsFilters">
-          <button className="filterButton active" type="button">Todos</button>
-          <button className="filterButton" type="button" disabled>Recentes</button>
-        </div>
+        <input className="projectsSearch" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar projetos..." aria-label="Buscar projetos" />
+        <div className="projectsFilters"><button className="filterButton active" type="button">Todos</button><button className="filterButton" type="button" disabled>Recentes</button></div>
       </div>
 
       {error && <div className="errorBanner">{error}</div>}
@@ -288,77 +229,28 @@ function ProjectsPage() {
       <section className="projectsGrid">
         {filtered.map((project, index) => (
           <article className="projectCardCompact" key={project.id}>
-            <button
-              className={`projectThumb tone${(index % 6) + 1}`}
-              type="button"
-              aria-label={`Abrir ${project.name}`}
-            />
-
-            <button className="projectInfo" type="button">
-              <span className="projectBadge">Projeto</span>
-              <span className="projectName">{project.name}</span>
-              <span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span>
-            </button>
-
+            <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} />
+            <button className="projectInfo" type="button"><span className="projectBadge">Projeto</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
             <div className="projectMenuWrap">
-              <button
-                className="projectMenuButton"
-                type="button"
-                aria-label={`Opções de ${project.name}`}
-                onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}
-              >
+              <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}>
                 <span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span>
               </button>
-
-              {openMenu === project.id && (
-                <div className="projectMenu">
-                  <button type="button" onClick={() => openRename(project)}>Renomear</button>
-                  <button className="danger" type="button" onClick={() => remove(project)}>Excluir</button>
-                </div>
-              )}
+              {openMenu === project.id && <div className="projectMenu"><button type="button" onClick={() => openRename(project)}>Renomear</button><button className="danger" type="button" onClick={() => remove(project)}>Excluir</button></div>}
             </div>
           </article>
         ))}
-
-        <button className="newProjectCard" type="button" onClick={openCreate}>
-          <span className="newProjectPlus">＋</span>
-          <strong>Novo projeto</strong>
-          <span>Comece em branco.</span>
-        </button>
+        <button className="newProjectCard" type="button" onClick={openCreate}><span className="newProjectPlus">＋</span><strong>Novo projeto</strong><span>Comece em branco.</span></button>
       </section>
 
-      {filtered.length === 0 && query && (
-        <div className="noResults">Nenhum projeto encontrado para “{query}”.</div>
-      )}
+      {filtered.length === 0 && query && <div className="noResults">Nenhum projeto encontrado para “{query}”.</div>}
 
       {modal && (
-        <div
-          className="modalBackdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setModal(null);
-          }}
-        >
+        <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="project-modal-title">
             <h2 id="project-modal-title">{modal.mode === "create" ? "Novo projeto" : "Renomear projeto"}</h2>
             <p>{modal.mode === "create" ? "Dê um nome. Você poderá renomear depois." : "Escolha o novo nome do projeto."}</p>
-            <input
-              autoFocus
-              value={name}
-              maxLength={80}
-              onChange={(event) => setName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && name.trim() && !busy) submit();
-                if (event.key === "Escape") setModal(null);
-              }}
-              placeholder="Ex.: Editorial Outono"
-            />
-            <div className="modalActions">
-              <button className="secondaryButton" type="button" onClick={() => setModal(null)} disabled={busy}>Cancelar</button>
-              <button className="primaryButton" type="button" onClick={submit} disabled={!name.trim() || busy}>
-                {busy ? "Salvando..." : modal.mode === "create" ? "Criar projeto" : "Salvar"}
-              </button>
-            </div>
+            <input autoFocus value={name} maxLength={80} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && name.trim() && !busy) submit(); if (event.key === "Escape") setModal(null); }} placeholder="Ex.: Editorial Outono" />
+            <div className="modalActions"><button className="secondaryButton" type="button" onClick={() => setModal(null)} disabled={busy}>Cancelar</button><button className="primaryButton" type="button" onClick={submit} disabled={!name.trim() || busy}>{busy ? "Salvando..." : modal.mode === "create" ? "Criar projeto" : "Salvar"}</button></div>
           </div>
         </div>
       )}
@@ -372,8 +264,4 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short" }).format(date);
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+ReactDOM.createRoot(document.getElementById("root")!).render(<React.StrictMode><App /></React.StrictMode>);
