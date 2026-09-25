@@ -1,6 +1,7 @@
 import type { IdentityVariant, LibraryAsset } from "./library";
 
 export type DnaSectionKey = "face" | "skin" | "hair" | "body" | "proportions" | "fixed";
+export type DnaAuthorityVariant = Exclude<IdentityVariant, "identity_board">;
 
 export type DnaTraits = {
   face: { shape: string; eyes: string; brows: string; nose: string; lips: string };
@@ -11,8 +12,8 @@ export type DnaTraits = {
   fixed: { tattoos: string; jewelry: string; phone: string; beautyFilter: string };
 };
 
-export type DnaAuthorityIds = Record<IdentityVariant, string | null>;
-export type DnaAuthorities = Record<IdentityVariant, LibraryAsset | null>;
+export type DnaAuthorityIds = Record<DnaAuthorityVariant, string | null>;
+export type DnaAuthorities = Record<DnaAuthorityVariant, LibraryAsset | null>;
 
 export type DnaProfile = {
   id: "maju";
@@ -118,7 +119,7 @@ export function normalizeDnaAuthorityIds(value: unknown): DnaAuthorityIds | null
   if (!value || typeof value !== "object") return null;
   const source = value as Record<string, unknown>;
   const result = {} as DnaAuthorityIds;
-  for (const key of ["face", "half_body", "full_body", "back"] as IdentityVariant[]) {
+  for (const key of ["face", "half_body", "full_body", "back"] as DnaAuthorityVariant[]) {
     const raw = source[key];
     if (raw === null) result[key] = null;
     else if (typeof raw === "string" && raw.trim() && raw.length <= 100) result[key] = raw.trim();
