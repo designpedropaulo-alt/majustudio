@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import ReactDOM from "react-dom/client";
 import type { Project } from "../shared/projects";
+import { LibraryPage } from "./LibraryPage";
 import "./styles.css";
 
 type Theme = "light" | "dark";
-type Page = "home" | "projects";
+type Page = "home" | "projects" | "library";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
 
 const recentItems = [
@@ -33,11 +34,9 @@ function App() {
         onPage={setPage}
       />
 
-      {page === "home" ? (
-        <Home onProjects={() => setPage("projects")} />
-      ) : (
-        <ProjectsPage />
-      )}
+      {page === "home" && <Home onProjects={() => setPage("projects")} onLibrary={() => setPage("library")} />}
+      {page === "projects" && <ProjectsPage />}
+      {page === "library" && <LibraryPage />}
 
       <footer className="footerNote">MAJUSTUDIO</footer>
     </div>
@@ -64,7 +63,7 @@ function Header({
       <nav className="nav" aria-label="Navegação principal">
         <button className={page === "home" ? "active" : ""} type="button" onClick={() => onPage("home")}>Home</button>
         <button className={page === "projects" ? "active" : ""} type="button" onClick={() => onPage("projects")}>Projetos</button>
-        <button type="button" disabled>Biblioteca</button>
+        <button className={page === "library" ? "active" : ""} type="button" onClick={() => onPage("library")}>Biblioteca</button>
         <button type="button" disabled>DNA Maju</button>
       </nav>
 
@@ -88,7 +87,7 @@ function Header({
   );
 }
 
-function Home({ onProjects }: { onProjects: () => void }) {
+function Home({ onProjects, onLibrary }: { onProjects: () => void; onLibrary: () => void }) {
   return (
     <main>
       <section className="hero">
@@ -134,7 +133,7 @@ function Home({ onProjects }: { onProjects: () => void }) {
           <article className="card">
             <div>
               <div className="cardTitle">Biblioteca</div>
-              <div className="cardSub">Assets, referências e imagens aprovadas.</div>
+              <div className="cardSub">Imagens geradas, vídeos e identidade.</div>
             </div>
             <div>
               <div className="stat">142</div>
@@ -161,7 +160,7 @@ function Home({ onProjects }: { onProjects: () => void }) {
             <div className="eyebrow">RECENTES</div>
             <h2>Últimas criações</h2>
           </div>
-          <button className="textLink" type="button" disabled>Abrir biblioteca →</button>
+          <button className="textLink" type="button" onClick={onLibrary}>Abrir biblioteca →</button>
         </div>
 
         <div className="activity">
