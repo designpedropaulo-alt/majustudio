@@ -10,7 +10,13 @@ const dna = {
   profileId: "maju" as const,
   traits: { face: "canonical" },
   rules: ["preservar identidade"],
-  authorityAssetIds: { face: "face-1", halfBody: null, fullBody: "body-1", back: null },
+  authorityAssetIds: {
+    identityBoard: "board-1",
+    faceClose: ["face-1", "face-2"],
+    expressionAngle: ["expression-1"],
+    fullBody: ["body-1"],
+    back: ["back-1"],
+  },
 };
 
 describe("generation orchestration contract", () => {
@@ -37,6 +43,8 @@ describe("generation orchestration contract", () => {
     expect(built.items[0].references.map((r) => r.role)).toEqual(["composition", "clothes"]);
     expect(built.items[0].prompt).toContain("Troque a roupa");
     expect(built.items[0].prompt).toContain("Preserve o cenário");
+    expect(built.items[0].dna?.authorityAssetIds.identityBoard).toBe("board-1");
+    expect(built.items[0].dna?.authorityAssetIds.faceClose).toEqual(["face-1", "face-2"]);
   });
 
   it("maps ten batch references to ten independent ChatGPT items", () => {
