@@ -1,0 +1,28 @@
+.canvasNode-reference_batch { width: 360px; }
+.canvasNode-result_batch { width: 370px; }
+.canvasNode-video_replicate,.canvasNode-video_animate { width: 316px; }
+
+.canvasBatchList { display:flex; flex-direction:column; gap:7px; margin-top:10px; max-height:340px; overflow:auto; padding-right:2px; }
+.canvasBatchItem { display:grid; grid-template-columns:54px 1fr 26px; gap:8px; align-items:start; padding:7px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
+.canvasBatchItem img { width:54px; height:68px; object-fit:cover; border-radius:9px; background:var(--surface); }
+.canvasBatchItemContent { min-width:0; }
+.canvasBatchItemContent > strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8px; }
+.canvasBatchItemContent textarea { width:100%; min-height:54px; margin-top:6px; resize:vertical; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); padding:7px; font-size:8px; line-height:1.35; user-select:text; }
+.canvasBatchRemove { width:26px; height:26px; border:0; border-radius:7px; background:transparent; color:var(--muted); font-size:14px; }
+.canvasBatchRemove:hover { background:var(--surface); color:var(--text); }
+.canvasBatchRole { position:relative; margin-top:5px; }
+.canvasBatchRole > button { width:100%; height:26px; display:flex; align-items:center; justify-content:space-between; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); padding:0 7px; font-size:8px; }
+.canvasBatchRoleMenu { position:absolute; z-index:120; top:29px; left:0; right:0; padding:4px; border:1px solid var(--line); border-radius:9px; background:var(--surface); box-shadow:0 12px 30px rgba(0,0,0,.13); }
+.canvasBatchRoleMenu button { width:100%; height:25px; border:0; border-radius:6px; background:transparent; color:var(--text); text-align:left; padding:0 7px; font-size:8px; }
+.canvasBatchRoleMenu button:hover,.canvasBatchRoleMenu button.active { background:var(--surface-2); }
+
+.canvasResultGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.canvasResultGrid img { width:100%; aspect-ratio:4/5; object-fit:cover; border-radius:9px; background:var(--surface-2); }
+.canvasVideoCost { margin-top:10px; padding:9px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
+.canvasVideoCost strong,.canvasVideoCost span { display:block; }
+.canvasVideoCost strong { font-size:9px; }
+.canvasVideoCost span { margin-top:4px; color:var(--muted); font-size:7px; line-height:1.35; }
+
+@media (max-width:760px) {
+  .canvasNode-reference_batch,.canvasNode-result_batch,.canvasNode-video_replicate,.canvasNode-video_animate { width:286px; }
+}

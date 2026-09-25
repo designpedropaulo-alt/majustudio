@@ -34,9 +34,7 @@ const POLL_MS = 4000;
 if (!TOKEN) throw new Error("MAJUSTUDIO_AGENT_TOKEN ausente");
 if (!process.env.CHATGPT_MAJU_GENERATION_CHAT_URL) throw new Error("CHATGPT_MAJU_GENERATION_CHAT_URL ausente");
 
-function headers(extra = {}) {
-  return { Authorization: `Bearer ${TOKEN}`, ...extra };
-}
+function headers(extra = {}) { return { Authorization: `Bearer ${TOKEN}`, ...extra }; }
 
 async function jsonRequest(url, options = {}, label = "request") {
   const response = await fetch(`${BASE_URL}${url}`, options);
@@ -54,222 +52,90 @@ function classifyError(error) {
   return { code: "agent_error", message };
 }
 
-function pidIsAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch { return false; }
-}
-
+function pidIsAlive(pid) { try { if (!Number.isInteger(pid) || pid <= 0) return false; process.kill(pid, 0); return true; } catch { return false; } }
 function acquireLock() {
-  const create = () => {
-    const fd = openSync(LOCK_PATH, "wx");
-    try { writeFileSync(fd, String(process.pid), "utf8"); } finally { closeSync(fd); }
-  };
-
-  try {
-    create();
-  } catch (error) {
+  const create = () => { const fd = openSync(LOCK_PATH, "wx"); try { writeFileSync(fd, String(process.pid), "utf8"); } finally { closeSync(fd); } };
+  try { create(); } catch (error) {
     if (error?.code !== "EEXIST") throw error;
-    let oldPid = 0;
-    try { oldPid = Number(readFileSync(LOCK_PATH, "utf8").trim()); } catch {}
+    let oldPid = 0; try { oldPid = Number(readFileSync(LOCK_PATH, "utf8").trim()); } catch {}
     if (pidIsAlive(oldPid)) throw new Error(`Outro Image Agent já está rodando (PID ${oldPid}).`);
     try { unlinkSync(LOCK_PATH); } catch {}
     create();
   }
-
-  const cleanup = () => {
-    try {
-      if (existsSync(LOCK_PATH) && readFileSync(LOCK_PATH, "utf8").trim() === String(process.pid)) unlinkSync(LOCK_PATH);
-    } catch {}
-  };
-  process.on("exit", cleanup);
-  process.on("SIGINT", () => { cleanup(); process.exit(0); });
-  process.on("SIGTERM", () => { cleanup(); process.exit(0); });
+  const cleanup = () => { try { if (existsSync(LOCK_PATH) && readFileSync(LOCK_PATH, "utf8").trim() === String(process.pid)) unlinkSync(LOCK_PATH); } catch {} };
+  process.on("exit", cleanup); process.on("SIGINT", () => { cleanup(); process.exit(0); }); process.on("SIGTERM", () => { cleanup(); process.exit(0); });
 }
 
 async function heartbeat(state = "idle", detail = null) {
-  await jsonRequest("/api/image-generations/agent/heartbeat", {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ state, detail }),
-  }, "heartbeat");
+  await jsonRequest("/api/generation-agent/heartbeat", { method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify({ state, detail }) }, "heartbeat");
 }
-
-async function nextJob() {
-  const data = await jsonRequest("/api/image-generations/agent/next", { headers: headers() }, "next job");
-  return data.generation || null;
-}
-
-async function claim(id) {
-  return jsonRequest(`/api/image-generations/${id}/claim`, {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ agentId: AGENT_ID }),
-  }, "claim");
-}
-
-async function progress(id, value, stage) {
-  await jsonRequest(`/api/image-generations/${id}/progress`, {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ progress: value, stage }),
-  }, "progress");
-}
-
-async function fail(id, code, message) {
-  await jsonRequest(`/api/image-generations/${id}/fail`, {
-    method: "POST",
-    headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ code, message }),
-  }, "fail");
-}
-
+async function nextItem() { const data = await jsonRequest("/api/generation-agent/next-item", { headers: headers() }, "next item"); return data.item || null; }
+async function claim(id) { return jsonRequest(`/api/generation-items/${id}/claim`, { method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify({ agentId: AGENT_ID }) }, "claim"); }
+async function progress(id, value, stage) { await jsonRequest(`/api/generation-items/${id}/progress`, { method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify({ progress: value, stage }) }, "progress"); }
+async function fail(id, code, message) { await jsonRequest(`/api/generation-items/${id}/fail`, { method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify({ code, message }) }, "fail"); }
 async function complete(id, filePath) {
-  const buffer = readFileSync(filePath);
-  const form = new FormData();
-  form.append("file", new Blob([buffer], { type: "image/png" }), path.basename(filePath));
-  return jsonRequest(`/api/image-generations/${id}/complete`, {
-    method: "POST",
-    headers: headers(),
-    body: form,
-  }, "complete");
+  const buffer = readFileSync(filePath); const form = new FormData(); form.append("file", new Blob([buffer], { type: "image/png" }), path.basename(filePath));
+  return jsonRequest(`/api/generation-items/${id}/complete`, { method: "POST", headers: headers(), body: form }, "complete");
 }
 
 function extensionForContentType(contentType) {
   const type = String(contentType || "").split(";", 1)[0].trim().toLowerCase();
-  if (type === "image/jpeg") return ".jpg";
-  if (type === "image/webp") return ".webp";
-  if (type === "image/gif") return ".gif";
-  if (type === "image/avif") return ".avif";
-  return ".png";
+  if (type === "image/jpeg") return ".jpg"; if (type === "image/webp") return ".webp"; if (type === "image/gif") return ".gif"; if (type === "image/avif") return ".avif"; return ".png";
 }
-
 async function downloadAsset(assetId, targetBasePath) {
   const response = await fetch(`${BASE_URL}/api/library/${assetId}/content`);
   if (!response.ok) throw new Error(`download da referência ${assetId} falhou (${response.status})`);
   const filePath = `${targetBasePath}${extensionForContentType(response.headers.get("content-type"))}`;
-  writeFileSync(filePath, Buffer.from(await response.arrayBuffer()));
-  return filePath;
+  writeFileSync(filePath, Buffer.from(await response.arrayBuffer())); return filePath;
 }
 
 function promptFromRequest(request, attachmentLabels) {
-  const controls = request.controls || {};
-  const dna = request.dna;
-  const rules = Array.isArray(dna?.rules) ? dna.rules : [];
-
+  const controls = request.controls || {}; const dna = request.dna; const rules = Array.isArray(dna?.rules) ? dna.rules : [];
   return [
-    "Create one photorealistic image for MAJUSTUDIO.",
-    "",
-    "USER DIRECTION:",
-    request.prompt,
-    "",
-    "CONTROLS:",
-    `Composition: ${controls.composition || "free"}`,
-    `Clothes: ${controls.clothes || "free"}`,
-    `Scene: ${controls.scene || "free"}`,
-    `Identity: ${controls.identity || "free"}`,
-    "",
+    "Create one photorealistic image for MAJUSTUDIO.", "", "USER DIRECTION:", request.prompt || "Preserve the visual reference and replace the subject with MAJU.", "",
+    "CONTROLS:", `Composition: ${controls.composition || "free"}`, `Clothes: ${controls.clothes || "free"}`, `Scene: ${controls.scene || "free"}`, `Identity: ${controls.identity || "free"}`, "",
     dna ? "IDENTITY: Use the MAJU canonical identity described below and preserve it naturally." : "IDENTITY: Free; do not force MAJU identity.",
-    dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "",
-    rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "",
-    "",
-    attachmentLabels.length ? `ATTACHMENTS IN ORDER:\n${attachmentLabels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "ATTACHMENTS: none",
-    "",
-    "Follow the requested composition, clothes and scene controls. Do not invent technical labels in the final image. Return only the generated image.",
+    dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "", rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "", "",
+    attachmentLabels.length ? `ATTACHMENTS IN ORDER:\n${attachmentLabels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "ATTACHMENTS: none", "",
+    "The first user reference is the visual authority unless the user direction explicitly changes clothes, scene or composition. Follow reference roles and per-item instructions. Return only the generated image.",
   ].filter(Boolean).join("\n");
 }
 
-async function prepareReferences(job) {
-  const dir = path.join(TMP_DIR, job.id);
-  mkdirSync(dir, { recursive: true });
-  const files = [];
-  const labels = [];
-  const seen = new Set();
-
-  const add = async (assetId, label) => {
-    if (!assetId || seen.has(assetId)) return;
-    seen.add(assetId);
-    const basePath = path.join(dir, `${String(files.length + 1).padStart(2, "0")}-${assetId}`);
-    const filePath = await downloadAsset(assetId, basePath);
-    files.push(filePath);
-    labels.push(label);
-  };
-
-  const dna = job.request?.dna;
+async function prepareReferences(item) {
+  const dir = path.join(TMP_DIR, item.id); mkdirSync(dir, { recursive: true });
+  const files = []; const labels = []; const seen = new Set();
+  const add = async (assetId, label) => { if (!assetId || seen.has(assetId)) return; seen.add(assetId); const base = path.join(dir, `${String(files.length + 1).padStart(2, "0")}-${assetId}`); files.push(await downloadAsset(assetId, base)); labels.push(label); };
+  const request = item.request || {}; const dna = request.dna;
   if (dna?.authorityAssetIds?.face) await add(dna.authorityAssetIds.face, "MAJU face identity authority");
-  const preferredBody = dna?.authorityAssetIds?.fullBody || dna?.authorityAssetIds?.halfBody;
-  if (preferredBody) await add(preferredBody, "MAJU body identity authority");
-
-  for (const reference of job.request?.references || []) {
-    if (!reference?.assetId) continue;
-    await add(reference.assetId, `Reference — ${reference.role}`);
-  }
-
+  const body = dna?.authorityAssetIds?.fullBody || dna?.authorityAssetIds?.halfBody; if (body) await add(body, "MAJU body identity authority");
+  for (const reference of request.references || []) if (reference?.assetId) await add(reference.assetId, `Reference — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`);
   return { dir, files, labels };
 }
 
-async function processJob(job) {
-  console.log(`\n=== Image generation ${job.id} ===`);
-  await claim(job.id);
-  await heartbeat("working", JSON.stringify({ jobId: job.id, progress: 20, stage: "Agent assumiu" }));
-
+async function processItem(item) {
+  console.log(`\n=== Image item ${item.id} · run ${item.runId} · #${item.ordinal + 1} ===`);
+  await claim(item.id); await heartbeat("working", JSON.stringify({ itemId: item.id, runId: item.runId, progress: 20 }));
   let live = { progress: 20, stage: "Agent assumiu" };
-  const heartbeatTimer = setInterval(() => {
-    void heartbeat("working", JSON.stringify({ jobId: job.id, ...live })).catch(error => console.error("heartbeat:", error.message));
-  }, 5000);
-  heartbeatTimer.unref?.();
-
+  const timer = setInterval(() => { void heartbeat("working", JSON.stringify({ itemId: item.id, runId: item.runId, ...live })).catch(() => {}); }, 5000); timer.unref?.();
   try {
-    live = { progress: 30, stage: "Preparando referências" };
-    await progress(job.id, live.progress, live.stage);
-    const prepared = await prepareReferences(job);
-
-    live = { progress: 40, stage: "Enviando para geração" };
-    await progress(job.id, live.progress, live.stage);
-    const prompt = promptFromRequest(job.request, prepared.labels);
-
-    const resultPath = await generateInChatGPT({
-      text: prompt,
-      files: prepared.files,
-      destDir: prepared.dir,
-      onSubmitted: () => {
-        live = { progress: 55, stage: "Gerando imagem" };
-        void progress(job.id, live.progress, live.stage).catch(error => console.error("progress:", error.message));
-      },
-    });
-
-    live = { progress: 80, stage: "Resultado recebido" };
-    await progress(job.id, live.progress, live.stage);
-    live = { progress: 90, stage: "Salvando resultado" };
-    await progress(job.id, live.progress, live.stage);
-    await complete(job.id, resultPath);
-    console.log("100% · Concluído");
+    live = { progress: 30, stage: "Preparando referências" }; await progress(item.id, live.progress, live.stage);
+    const prepared = await prepareReferences(item);
+    live = { progress: 40, stage: "Enviando para geração" }; await progress(item.id, live.progress, live.stage);
+    const resultPath = await generateInChatGPT({ text: promptFromRequest(item.request, prepared.labels), files: prepared.files, destDir: prepared.dir, onSubmitted: () => { live = { progress: 55, stage: "Gerando imagem" }; void progress(item.id, live.progress, live.stage).catch(() => {}); } });
+    live = { progress: 80, stage: "Resultado recebido" }; await progress(item.id, live.progress, live.stage);
+    live = { progress: 90, stage: "Salvando resultado" }; await progress(item.id, live.progress, live.stage);
+    await complete(item.id, resultPath); console.log("100% · Concluído");
   } catch (error) {
-    const classified = classifyError(error);
-    console.error(`${classified.code}: ${classified.message}`);
-    await fail(job.id, classified.code, classified.message).catch(failError => console.error("falha ao registrar erro:", failError.message));
-  } finally {
-    clearInterval(heartbeatTimer);
-    await heartbeat("idle", null).catch(() => {});
-  }
+    const classified = classifyError(error); console.error(`${classified.code}: ${classified.message}`); await fail(item.id, classified.code, classified.message).catch(() => {});
+  } finally { clearInterval(timer); await heartbeat("idle", null).catch(() => {}); }
 }
 
 async function main() {
-  acquireLock();
-  mkdirSync(TMP_DIR, { recursive: true });
-  const browser = probeBrowser();
-  console.log("MAJUSTUDIO Image Agent");
-  console.log(`Studio: ${BASE_URL}`);
-  console.log(`Chrome: ${browser.detail}`);
-  await heartbeat("idle", JSON.stringify({ browser }));
-
+  acquireLock(); mkdirSync(TMP_DIR, { recursive: true }); const browser = probeBrowser();
+  console.log("MAJUSTUDIO Image Agent V2"); console.log(`Studio: ${BASE_URL}`); console.log(`Chrome: ${browser.detail}`); await heartbeat("idle", JSON.stringify({ browser }));
   for (;;) {
-    try {
-      const job = await nextJob();
-      if (job) await processJob(job);
-      else await heartbeat("idle", JSON.stringify({ browser: probeBrowser() }));
-    } catch (error) {
-      console.error("agent:", error instanceof Error ? error.message : error);
-    }
+    try { const item = await nextItem(); if (item) await processItem(item); else await heartbeat("idle", JSON.stringify({ browser: probeBrowser() })); }
+    catch (error) { console.error("agent:", error instanceof Error ? error.message : error); }
     await sleep(POLL_MS);
   }
 }
