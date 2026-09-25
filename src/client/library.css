@@ -154,14 +154,111 @@
 
 .libraryState strong { color: var(--text); font-size: 18px; }
 
-.libraryField { display: grid; gap: 7px; margin: 18px 0 12px; color: var(--muted); font-size: 12px; }
-.libraryField select {
-  height: 42px;
-  padding: 0 12px;
+.libraryField {
+  display: grid;
+  gap: 7px;
+  margin: 18px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.studioSelect {
+  position: relative;
+  width: 100%;
+}
+
+.studioSelectTrigger {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 13px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
   color: var(--text);
+  text-align: left;
+  transition: border-color 160ms ease, background-color 220ms ease, box-shadow 160ms ease;
+}
+
+.studioSelectTrigger:hover {
+  background: var(--surface-2);
+}
+
+.studioSelect.open .studioSelectTrigger {
+  border-color: color-mix(in srgb, var(--text) 28%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.studioSelectChevron {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 160ms ease;
+}
+
+.studioSelect.open .studioSelectChevron {
+  transform: rotate(225deg) translate(-1px, -1px);
+}
+
+.studioSelectMenu {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 7px);
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 18px 48px rgba(18, 18, 18, 0.12);
+  backdrop-filter: blur(18px);
+  animation: studioSelectIn 140ms ease-out both;
+}
+
+.studioSelectOption {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+  transition: background-color 140ms ease;
+}
+
+.studioSelectOption:hover,
+.studioSelectOption.active {
+  background: var(--chip);
+}
+
+.studioSelectCheck {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--button);
+  color: var(--button-text);
+  font-size: 11px;
+  line-height: 1;
+}
+
+@keyframes studioSelectIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .libraryFileInput {
