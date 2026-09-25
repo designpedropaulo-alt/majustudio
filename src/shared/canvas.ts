@@ -16,6 +16,7 @@ export type CanvasEdgeRole =
 
 export type CanvasImageMode = "free" | "preserve" | "replace";
 export type CanvasIdentityMode = "maju" | "free";
+export type CanvasGenerationStatus = "pending" | "claimed" | "running" | "completed" | "failed";
 
 export type CanvasNode = {
   id: string;
@@ -31,6 +32,7 @@ export type CanvasNode = {
   assetId?: string;
   assetUrl?: string;
   generationId?: string;
+  generationStatus?: CanvasGenerationStatus;
   progress?: number;
   stage?: string;
 };
