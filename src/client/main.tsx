@@ -4,6 +4,7 @@ import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
 import { CanvasPage } from "./CanvasPage";
+import { AgentControl } from "./AgentControl";
 import "./styles.css";
 import "./projects.css";
 
@@ -33,12 +34,15 @@ function App() {
 
   if (page === "canvas" && activeProject) {
     return (
-      <CanvasPage
-        project={activeProject}
-        theme={theme}
-        onTheme={toggleTheme}
-        onExit={() => setPage("projects")}
-      />
+      <>
+        <CanvasPage
+          project={activeProject}
+          theme={theme}
+          onTheme={toggleTheme}
+          onExit={() => setPage("projects")}
+        />
+        <div className="canvasAgentControlMount"><AgentControl /></div>
+      </>
     );
   }
 
