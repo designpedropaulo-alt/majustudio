@@ -1,5 +1,5 @@
 name = "majustudio"
-main = "src/server/index.ts"
+main = "src/server/entry.ts"
 compatibility_date = "2026-09-24"
 
 [assets]
