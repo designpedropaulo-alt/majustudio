@@ -58,4 +58,13 @@ describe("MAJU Boot official architecture", () => {
     expect(text).toBeGreaterThan(dna);
     expect(refs).toBeGreaterThan(text);
   });
+
+  it("uses the Identity Board plus grouped canonical authorities instead of one fixed face/body pair", () => {
+    expect(agent).toContain("ids.identityBoard");
+    expect(agent).toContain("ids.faceClose");
+    expect(agent).toContain("ids.expressionAngle");
+    expect(agent).toContain("ids.fullBody");
+    expect(agent).toContain("ids.back");
+    expect(agent).not.toContain("authorityAssetIds?.halfBody");
+  });
 });
