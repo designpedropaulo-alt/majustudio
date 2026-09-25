@@ -1,3 +1,9 @@
+.canvasAgentControlMount {
+  position: fixed;
+  top: 13px;
+  right: 160px;
+  z-index: 120;
+}
 .agentControl { position: relative; z-index: 95; }
 .agentPill {
   height: 34px;
@@ -64,6 +70,7 @@ html[data-theme="dark"] .agentPanel { box-shadow: 0 28px 80px rgba(0,0,0,.5); }
 .agentPanel > p { margin:10px 2px 0; color:var(--muted); font-size:8px; line-height:1.45; }
 
 @media (max-width: 760px) {
+  .canvasAgentControlMount { top: 13px; right: 112px; }
   .agentPill { max-width:112px; padding:0 9px; }
   .agentPill span:last-child { overflow:hidden; text-overflow:ellipsis; }
   .agentPanel { position:fixed; top:68px; right:10px; left:10px; width:auto; }
