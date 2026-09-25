@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../shared/projects";
+import type { ImageGenerationJob } from "../shared/generation";
 import {
   EMPTY_CANVAS_BOARD,
   canConnectCanvasNodes,
@@ -25,7 +26,6 @@ type Props = {
 type DragState = { id: string; startX: number; startY: number; nodeX: number; nodeY: number } | null;
 type PanState = { startX: number; startY: number; viewX: number; viewY: number } | null;
 type ConnectionState = { sourceId: string; x: number; y: number } | null;
-
 type EdgeMenuState = { edgeId: string; x: number; y: number } | null;
 
 const WORLD_W = 7000;
@@ -147,28 +147,184 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [connecting, setConnecting] = useState<ConnectionState>(null);
   const [edgeMenu, setEdgeMenu] = useState<EdgeMenuState>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [saveLabel, setSaveLabel] = useState("Salvo automaticamente");
+  const [saveLabel, setSaveLabel] = useState("Carregando…");
   const [toast, setToast] = useState("");
+  const [serverLoaded, setServerLoaded] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
+  const pollTimers = useRef<Set<number>>(new Set());
+  const trackedGenerations = useRef<Set<string>>(new Set());
 
   const notify = useCallback((message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(""), 1800);
   }, []);
 
+  const persistBoard = useCallback(async (board: CanvasBoard) => {
+    localStorage.setItem(storageKey(project.id), JSON.stringify(board));
+    const response = await fetch(`/api/projects/${project.id}/canvas`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ board }),
+    });
+    if (!response.ok) throw new Error("canvas_save_failed");
+  }, [project.id]);
+
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(`/api/projects/${project.id}/canvas`);
+        if (response.ok) {
+          const data = await response.json() as { board?: CanvasBoard | null };
+          if (!cancelled && data.board?.version === 1) {
+            setNodes(data.board.nodes);
+            setEdges(data.board.edges);
+            setViewport(data.board.viewport);
+            localStorage.setItem(storageKey(project.id), JSON.stringify(data.board));
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setServerLoaded(true);
+          setSaveLabel("Salvo automaticamente");
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [project.id]);
+
+  useEffect(() => {
+    if (!serverLoaded) return;
     setSaveLabel("Salvando…");
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       const board: CanvasBoard = { version: 1, viewport, nodes, edges };
-      localStorage.setItem(storageKey(project.id), JSON.stringify(board));
-      setSaveLabel("Salvo automaticamente");
+      void persistBoard(board)
+        .then(() => setSaveLabel("Salvo automaticamente"))
+        .catch(() => setSaveLabel("Erro ao salvar"));
     }, 240);
     return () => { if (saveTimer.current) window.clearTimeout(saveTimer.current); };
-  }, [edges, nodes, project.id, viewport]);
+  }, [edges, nodes, persistBoard, serverLoaded, viewport]);
+
+  useEffect(() => () => {
+    for (const timer of pollTimers.current) window.clearTimeout(timer);
+    pollTimers.current.clear();
+  }, []);
 
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+
+  const applyGeneration = useCallback((generation: ImageGenerationJob) => {
+    const resultNodeId = `result-${generation.id}`;
+    setNodes((current) => {
+      const source = current.find((node) => node.id === generation.sourceNodeId);
+      const updated = current.map((node) => node.id === generation.sourceNodeId ? {
+        ...node,
+        generationId: generation.id,
+        generationStatus: generation.status,
+        progress: generation.progress,
+        stage: generation.status === "failed" ? (generation.errorMessage || "Falhou") : generation.stage,
+      } : node);
+
+      if (generation.status !== "completed" || !generation.resultAssetId || !source) return updated;
+      if (updated.some((node) => node.id === resultNodeId)) return updated;
+
+      const resultNode: CanvasNode = {
+        id: resultNodeId,
+        kind: "result_image",
+        x: source.x + NODE_W + 140,
+        y: source.y,
+        title: "Resultado imagem",
+        text: "",
+        composition: "free",
+        clothes: "free",
+        scene: "free",
+        identity: source.identity,
+        assetId: generation.resultAssetId,
+        assetUrl: `/api/library/${generation.resultAssetId}/content`,
+        generationId: generation.id,
+        generationStatus: "completed",
+        progress: 100,
+        stage: "Concluído",
+      };
+      return [...updated, resultNode];
+    });
+
+    if (generation.status === "completed" && generation.resultAssetId) {
+      setEdges((current) => current.some((edge) => edge.id === `result-edge-${generation.id}`) ? current : [...current, {
+        id: `result-edge-${generation.id}`,
+        source: generation.sourceNodeId,
+        target: resultNodeId,
+        role: "result",
+      }]);
+      notify("Imagem concluída");
+    }
+    if (generation.status === "failed") notify(generation.errorMessage || "A geração falhou");
+  }, [notify]);
+
+  const pollGeneration = useCallback((generationId: string) => {
+    if (trackedGenerations.current.has(generationId)) return;
+    trackedGenerations.current.add(generationId);
+
+    const tick = async () => {
+      try {
+        const response = await fetch(`/api/image-generations/${generationId}`);
+        if (!response.ok) throw new Error("generation_poll_failed");
+        const data = await response.json() as { generation: ImageGenerationJob };
+        applyGeneration(data.generation);
+        if (data.generation.status === "completed" || data.generation.status === "failed") {
+          trackedGenerations.current.delete(generationId);
+          return;
+        }
+      } catch {
+        trackedGenerations.current.delete(generationId);
+        return;
+      }
+
+      const timer = window.setTimeout(() => {
+        pollTimers.current.delete(timer);
+        void tick();
+      }, 1500);
+      pollTimers.current.add(timer);
+    };
+
+    void tick();
+  }, [applyGeneration]);
+
+  useEffect(() => {
+    if (!serverLoaded) return;
+    for (const node of nodes) {
+      if (node.generationId && node.generationStatus && !["completed", "failed"].includes(node.generationStatus)) {
+        pollGeneration(node.generationId);
+      }
+    }
+  }, [nodes, pollGeneration, serverLoaded]);
+
+  const generateImage = useCallback(async (nodeId: string) => {
+    try {
+      const board: CanvasBoard = { version: 1, viewport, nodes, edges };
+      setSaveLabel("Salvando…");
+      await persistBoard(board);
+      setSaveLabel("Salvo automaticamente");
+
+      const response = await fetch("/api/image-generations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: project.id, sourceNodeId: nodeId }),
+      });
+      const data = await response.json().catch(() => ({})) as { generation?: ImageGenerationJob; error?: string };
+      if (!response.ok || !data.generation) {
+        if (data.error === "generation_prompt_required") throw new Error("Adicione uma direção ou conecte um bloco de Texto.");
+        if (data.error === "generation_already_active") throw new Error("Já existe uma geração em andamento neste bloco.");
+        throw new Error("Não foi possível iniciar a geração.");
+      }
+      applyGeneration(data.generation);
+      pollGeneration(data.generation.id);
+      notify("Geração enviada");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Falha ao gerar imagem");
+    }
+  }, [applyGeneration, edges, nodes, notify, persistBoard, pollGeneration, project.id, viewport]);
 
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -357,6 +513,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
           {nodes.map((node) => {
             const compatible = connecting && connecting.sourceId !== node.id && canConnectCanvasNodes(nodeMap.get(connecting.sourceId)?.kind ?? "note", node.kind);
+            const generationActive = node.kind === "image" && node.generationStatus !== undefined && !["completed", "failed"].includes(node.generationStatus);
             return (
               <article
                 key={node.id}
@@ -395,11 +552,8 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
                 <div className="canvasNodeBody">
                   {node.kind === "text" && <textarea className="canvasTextarea" value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} />}
-
                   {node.kind === "note" && <textarea className="canvasTextarea canvasNote" value={node.text || "Nova nota..."} onChange={(event) => updateNode(node.id, { text: event.target.value })} />}
-
                   {node.kind === "upload" && <><div className="canvasMediaPlaceholder">IMAGEM OU VÍDEO</div><button className="canvasActionButton" type="button" onClick={() => showFutureAction("Upload real")}>Escolher arquivo</button></>}
-
                   {node.kind === "dna" && <><div className="canvasMediaPlaceholder dna">IDENTIDADE OFICIAL</div><div className="canvasSectionLabel">AUTORIDADES</div><div className="canvasPills"><span>Rosto</span><span>Corpo</span><span>Costas</span></div><div className="canvasStatus"><i /> DNA canônico ativo</div></>}
 
                   {node.kind === "image" && <>
@@ -410,8 +564,8 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
                     <div className="canvasSetting"><span>Roupa</span><StudioSelect value={node.clothes} options={[{value:"free",label:"Livre"},{value:"preserve",label:"Preservar"},{value:"replace",label:"Trocar"}]} onChange={(value) => updateNode(node.id,{ clothes:value as CanvasNode["clothes"] })} /></div>
                     <div className="canvasSetting"><span>Cenário</span><StudioSelect value={node.scene} options={[{value:"free",label:"Livre"},{value:"preserve",label:"Preservar"},{value:"replace",label:"Trocar"}]} onChange={(value) => updateNode(node.id,{ scene:value as CanvasNode["scene"] })} /></div>
                     <div className="canvasSetting"><span>Identidade</span><StudioSelect value={node.identity} options={[{value:"maju",label:"MAJU"},{value:"free",label:"Livre"}]} onChange={(value) => updateNode(node.id,{ identity:value as CanvasNode["identity"] })} /></div>
-                    <button className="canvasActionButton primary" type="button" onClick={() => showFutureAction("Gerar imagem")}>Gerar imagem</button>
-                    <div className="canvasStatus"><i /> Pronto</div>
+                    <button className="canvasActionButton primary" type="button" disabled={generationActive} onClick={() => void generateImage(node.id)}>{generationActive ? `${node.progress ?? 0}%` : "Gerar imagem"}</button>
+                    <div className="canvasStatus"><i /> {node.progress !== undefined ? `${node.progress}% · ${node.stage ?? "Processando"}` : "Pronto"}</div>
                   </>}
 
                   {node.kind === "video" && <>
@@ -420,7 +574,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
                     <div className="canvasStatus"><i /> Pronto</div>
                   </>}
 
-                  {node.kind === "result_image" && <><div className="canvasMediaPlaceholder result">RESULTADO DE IMAGEM</div><div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => addNode("image")}>Criar variação</button><button className="canvasActionButton" type="button" onClick={() => addNode("video")}>Usar em vídeo</button></div></>}
+                  {node.kind === "result_image" && <><div className="canvasMediaPlaceholder result" style={node.assetUrl ? { backgroundImage: `url(${node.assetUrl})`, backgroundSize: "cover", backgroundPosition: "center", color: "transparent" } : undefined}>RESULTADO DE IMAGEM</div><div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => addNode("image")}>Criar variação</button><button className="canvasActionButton" type="button" onClick={() => addNode("video")}>Usar em vídeo</button></div></>}
                   {node.kind === "result_video" && <div className="canvasMediaPlaceholder video">RESULTADO DE VÍDEO</div>}
                 </div>
               </article>
