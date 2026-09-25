@@ -58,3 +58,17 @@ CREATE INDEX idx_generation_runs_status_created ON generation_runs(status, creat
 CREATE UNIQUE INDEX idx_generation_runs_one_active_per_node ON generation_runs(project_id, source_node_id) WHERE status IN ('pending','claimed','running');
 CREATE INDEX idx_generation_items_run_ordinal ON generation_items(run_id, ordinal ASC);
 CREATE INDEX idx_generation_items_status_created ON generation_items(status, created_at ASC);
+
+CREATE TRIGGER generation_items_cancelled_terminal
+BEFORE UPDATE ON generation_items
+WHEN OLD.status='cancelled' AND NEW.status<>'cancelled'
+BEGIN
+  SELECT RAISE(IGNORE);
+END;
+
+CREATE TRIGGER generation_runs_cancelled_terminal
+BEFORE UPDATE ON generation_runs
+WHEN OLD.status='cancelled' AND NEW.status<>'cancelled'
+BEGIN
+  SELECT RAISE(IGNORE);
+END;
