@@ -151,6 +151,11 @@ function promptFromIncoming(sourceNode: CanvasNode, board: CanvasBoard) {
   return parts.join("\n\n").trim();
 }
 
+function hasConnectedDna(sourceNode: CanvasNode, board: CanvasBoard) {
+  const nodes = new Map(board.nodes.map((node) => [node.id, node]));
+  return board.edges.some((edge) => edge.target === sourceNode.id && edge.role === "identity" && nodes.get(edge.source)?.kind === "dna");
+}
+
 function incomingReferences(sourceNode: CanvasNode, board: CanvasBoard, resolveAssetId?: (node: CanvasNode) => string | undefined) {
   const incoming = board.edges.filter((edge) => edge.target === sourceNode.id);
   const nodes = new Map(board.nodes.map((node) => [node.id, node]));
@@ -236,13 +241,16 @@ export function buildGenerationRequests(input: {
   const batchItems = sourceNode.kind === "image" ? batchItemsForImage(sourceNode, board) : [];
   const kind = kindForNode(sourceNode, batchItems.length);
   const engine = engineForNode(sourceNode);
+  const usesDna = hasConnectedDna(sourceNode, board);
   const controls: GenerationControls = {
     composition: sourceNode.composition,
     clothes: sourceNode.clothes,
     scene: sourceNode.scene,
-    identity: sourceNode.identity,
+    identity: usesDna ? "maju" : "free",
   };
-  const dnaSnapshot = sourceNode.identity === "maju" ? dna : null;
+  const dnaSnapshot = usesDna ? dna : null;
+
+  if (usesDna && !dnaSnapshot) throw new Error("dna_profile_required");
 
   if (sourceNode.kind === "video_replicate") {
     const { sourceVideo, manualAnchor } = videoReferenceAssets(globalReferences);
@@ -292,7 +300,7 @@ export function buildGenerationRequests(input: {
       kind: "image_single",
       engine: "chatgpt",
       prompt: buildAutomaticVideoAnchorPrompt(globalPrompt),
-      controls: { composition: "preserve", clothes: "preserve", scene: "preserve", identity: "maju" },
+      controls: { composition: "preserve", clothes: "preserve", scene: "preserve", identity: usesDna ? "maju" : "free" },
       references: [sourceVideo],
       dna: dnaSnapshot,
       video: null,
