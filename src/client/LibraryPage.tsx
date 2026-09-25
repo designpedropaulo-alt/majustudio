@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LibraryAsset, LibraryKind } from "../shared/library";
+import "./library.css";
 
 type Filter = "all" | LibraryKind;
 
