@@ -5,6 +5,7 @@ import {
   normalizeDnaAuthorityIds,
   normalizeDnaRules,
   normalizeDnaTraits,
+  normalizeIdentityBoardId,
 } from "../src/shared/dna";
 
 describe("DNA Maju contracts", () => {
@@ -21,19 +22,27 @@ describe("DNA Maju contracts", () => {
     expect(normalizeDnaRules(DEFAULT_DNA_RULES.slice(0, 3))).toBeNull();
   });
 
-  it("normalizes the four canonical authority slots", () => {
+  it("normalizes grouped authority arrays instead of single fixed slots", () => {
     expect(normalizeDnaAuthorityIds({
-      face: "face-id",
-      half_body: null,
-      full_body: "body-id",
-      back: null,
+      face_close: ["face-1", "face-2", "face-1"],
+      expression_angle: ["expression-1"],
+      full_body: ["body-1"],
+      back: [],
     })).toEqual({
-      face: "face-id",
-      half_body: null,
-      full_body: "body-id",
-      back: null,
+      face_close: ["face-1", "face-2"],
+      expression_angle: ["expression-1"],
+      full_body: ["body-1"],
+      back: [],
     });
 
-    expect(normalizeDnaAuthorityIds({ face: "face-id" })).toBeNull();
+    expect(normalizeDnaAuthorityIds({ face_close: ["face-1"] })).toBeNull();
+  });
+
+  it("keeps Identity Board separate from authority groups", () => {
+    expect(normalizeIdentityBoardId("board-1")).toBe("board-1");
+    expect(normalizeIdentityBoardId(null)).toBeNull();
+    expect(normalizeDnaAuthorityIds({
+      face_close: [], expression_angle: [], full_body: [], back: [], identity_board: ["board-1"],
+    })).toEqual({ face_close: [], expression_angle: [], full_body: [], back: [] });
   });
 });
