@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { IdentityVariant, LibraryAsset, LibraryKind } from "../shared/library";
+import { StudioSelect } from "./StudioSelect";
 import "./library.css";
 
 type Filter = "all" | LibraryKind;
@@ -14,6 +15,19 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 
 const IDENTITY_FILTERS: Array<{ value: IdentityFilter; label: string }> = [
   { value: "all", label: "Todos" },
+  { value: "face", label: "Rosto" },
+  { value: "half_body", label: "Meio corpo" },
+  { value: "full_body", label: "Corpo inteiro" },
+  { value: "back", label: "Costas" },
+];
+
+const UPLOAD_KIND_OPTIONS: Array<{ value: LibraryKind; label: string }> = [
+  { value: "generated_image", label: "Imagem gerada" },
+  { value: "video", label: "Vídeo" },
+  { value: "identity", label: "Identidade" },
+];
+
+const IDENTITY_VARIANT_OPTIONS: Array<{ value: IdentityVariant; label: string }> = [
   { value: "face", label: "Rosto" },
   { value: "half_body", label: "Meio corpo" },
   { value: "full_body", label: "Corpo inteiro" },
@@ -192,28 +206,29 @@ export function LibraryPage() {
             <h2 id="library-upload-title">Adicionar à Biblioteca</h2>
             <p>Escolha onde este arquivo pertence.</p>
 
-            <label className="libraryField">
+            <div className="libraryField">
               <span>Categoria</span>
-              <select value={uploadKind} onChange={(event) => {
-                setUploadKind(event.target.value as LibraryKind);
-                setUploadFile(null);
-              }}>
-                <option value="generated_image">Imagem gerada</option>
-                <option value="video">Vídeo</option>
-                <option value="identity">Identidade</option>
-              </select>
-            </label>
+              <StudioSelect
+                value={uploadKind}
+                options={UPLOAD_KIND_OPTIONS}
+                ariaLabel="Categoria do arquivo"
+                onChange={(value) => {
+                  setUploadKind(value);
+                  setUploadFile(null);
+                }}
+              />
+            </div>
 
             {uploadKind === "identity" && (
-              <label className="libraryField">
+              <div className="libraryField">
                 <span>Tipo de identidade</span>
-                <select value={uploadIdentityVariant} onChange={(event) => setUploadIdentityVariant(event.target.value as IdentityVariant)}>
-                  <option value="face">Rosto</option>
-                  <option value="half_body">Meio corpo</option>
-                  <option value="full_body">Corpo inteiro</option>
-                  <option value="back">Costas</option>
-                </select>
-              </label>
+                <StudioSelect
+                  value={uploadIdentityVariant}
+                  options={IDENTITY_VARIANT_OPTIONS}
+                  ariaLabel="Tipo de identidade"
+                  onChange={setUploadIdentityVariant}
+                />
+              </div>
             )}
 
             <label className="libraryFileInput">
