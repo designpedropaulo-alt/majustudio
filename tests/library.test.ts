@@ -14,6 +14,7 @@ describe("library contracts", () => {
     expect(normalizeIdentityVariant("half_body")).toBe("half_body");
     expect(normalizeIdentityVariant("full_body")).toBe("full_body");
     expect(normalizeIdentityVariant("back")).toBe("back");
+    expect(normalizeIdentityVariant("identity_board")).toBe("identity_board");
     expect(normalizeIdentityVariant("profile")).toBeNull();
   });
 
