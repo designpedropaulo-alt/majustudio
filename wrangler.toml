@@ -7,3 +7,12 @@ directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "majustudio-db"
+database_id = "c57f50a7-1c78-4066-99e7-3ae61a93b146"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "majustudio-assets"
