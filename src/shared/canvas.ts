@@ -29,7 +29,7 @@ export type CanvasEdgeRole =
 
 export type CanvasImageMode = "free" | "preserve" | "replace";
 export type CanvasIdentityMode = "maju" | "free";
-export type CanvasRunStatus = "pending" | "claimed" | "running" | "completed" | "partial" | "failed";
+export type CanvasRunStatus = "pending" | "claimed" | "running" | "completed" | "partial" | "failed" | "cancelled";
 export type CanvasVideoEngine = "kling" | "seed";
 
 export type CanvasReferenceItem = {

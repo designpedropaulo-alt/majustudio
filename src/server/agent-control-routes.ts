@@ -21,6 +21,8 @@ type HeartbeatRow = {
   last_seen_at: string;
 };
 
+type ActiveGenerationRow = { id: string; run_id: string };
+
 export const agentControlRoutes = new Hono<{ Bindings: Bindings }>();
 
 function requireAgent(c: { req: { header(name: string): string | undefined }; env: Bindings }) {
@@ -46,6 +48,33 @@ async function readHeartbeat(db: D1Database, table: "generation_boot_heartbeats"
   return db.prepare(
     `SELECT id, state, detail, last_seen_at FROM ${table} WHERE id='local'`,
   ).first<HeartbeatRow>();
+}
+
+async function cancelActiveChatgptGenerations(db: D1Database) {
+  const active = await db.prepare(
+    `SELECT id,run_id FROM generation_items
+     WHERE status IN ('claimed','running')
+       AND json_extract(request_json,'$.engine')='chatgpt'`,
+  ).all<ActiveGenerationRow>();
+  const runIds = [...new Set((active.results ?? []).map((row) => row.run_id))];
+  if (!runIds.length) return [] as string[];
+
+  const now = new Date().toISOString();
+  for (const runId of runIds) {
+    await db.batch([
+      db.prepare(
+        `UPDATE generation_items
+         SET status='cancelled',stage='Cancelado',error_code='user_cancelled',error_message='Cancelado pelo usuário.',updated_at=?1,completed_at=?1
+         WHERE run_id=?2 AND status IN ('pending','claimed','running')`,
+      ).bind(now, runId),
+      db.prepare(
+        `UPDATE generation_runs
+         SET status='cancelled',stage='Cancelado',error_code='user_cancelled',error_message='Cancelado pelo usuário.',updated_at=?1,completed_at=?1
+         WHERE id=?2 AND status IN ('pending','claimed','running')`,
+      ).bind(now, runId),
+    ]);
+  }
+  return runIds;
 }
 
 async function buildStatus(db: D1Database) {
@@ -99,6 +128,8 @@ agentControlRoutes.post("/agent-control/command", async (c) => {
     return c.json({ error: "invalid_agent_command" }, 400);
   }
 
+  if (action === "pause") await cancelActiveChatgptGenerations(c.env.DB);
+
   const desiredState: ControlRow["desired_state"] = action === "pause" ? "paused" : "active";
   const now = new Date().toISOString();
   await c.env.DB.prepare(
@@ -108,6 +139,17 @@ agentControlRoutes.post("/agent-control/command", async (c) => {
   ).bind(desiredState, action, now).run();
 
   return c.json(await buildStatus(c.env.DB));
+});
+
+agentControlRoutes.post("/agent-control/cancel-current", async (c) => {
+  const cancelledRunIds = await cancelActiveChatgptGenerations(c.env.DB);
+  const now = new Date().toISOString();
+  await c.env.DB.prepare(
+    `UPDATE generation_agent_control
+     SET desired_state='active',command='restart',command_seq=command_seq+1,updated_at=?1
+     WHERE id='local'`,
+  ).bind(now).run();
+  return c.json({ ...(await buildStatus(c.env.DB)), cancelledRunIds });
 });
 
 agentControlRoutes.get("/agent-control/next", async (c) => {
