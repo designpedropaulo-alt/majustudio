@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import ReactDOM from "react-dom/client";
+import type { LibraryAsset } from "../shared/library";
 import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
@@ -11,12 +12,26 @@ import "./projects.css";
 type Theme = "light" | "dark";
 type Page = "home" | "projects" | "library" | "dna" | "canvas";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
+type ProjectFilter = "all" | "recent";
+type DnaSummary = {
+  authorities?: Record<string, LibraryAsset[]>;
+  identityBoard?: LibraryAsset | null;
+};
+type StoredNavigation = { page: Page; projectId: string | null };
 
-const recentItems = [
-  { title: "Beach editorial", type: "Imagem", time: "Hoje · 22:41", tone: "warm" },
-  { title: "Lifestyle indoor", type: "Imagem", time: "Hoje · 20:08", tone: "neutral" },
-  { title: "TikTok Shop", type: "Projeto", time: "Ontem · 18:32", tone: "light" },
-];
+const NAVIGATION_KEY = "majustudio-navigation-v1";
+const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readStoredNavigation(): StoredNavigation {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(NAVIGATION_KEY) || "null") as Partial<StoredNavigation> | null;
+    const allowed: Page[] = ["home", "projects", "library", "dna", "canvas"];
+    const page = parsed && allowed.includes(parsed.page as Page) ? parsed.page as Page : "home";
+    return { page, projectId: typeof parsed?.projectId === "string" ? parsed.projectId : null };
+  } catch {
+    return { page: "home", projectId: null };
+  }
+}
 
 function App() {
   const [theme, setTheme] = useState<Theme>(() =>
@@ -24,13 +39,62 @@ function App() {
   );
   const [page, setPage] = useState<Page>("home");
   const [activeProject, setActiveProject] = useState<Project | null>(null);
+  const [navigationReady, setNavigationReady] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("majustudio-theme", theme);
   }, [theme]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const stored = readStoredNavigation();
+    if (stored.page !== "canvas" || !stored.projectId) {
+      setPage(stored.page === "canvas" ? "projects" : stored.page);
+      setNavigationReady(true);
+      return () => { cancelled = true; };
+    }
+
+    void fetch(`/api/projects/${stored.projectId}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("project_not_found");
+        return response.json() as Promise<{ project: Project }>;
+      })
+      .then(({ project }) => {
+        if (cancelled) return;
+        setActiveProject(project);
+        setPage("canvas");
+      })
+      .catch(() => {
+        if (!cancelled) setPage("projects");
+      })
+      .finally(() => {
+        if (!cancelled) setNavigationReady(true);
+      });
+
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!navigationReady) return;
+    const next: StoredNavigation = {
+      page: page === "canvas" && !activeProject ? "projects" : page,
+      projectId: page === "canvas" ? activeProject?.id ?? null : null,
+    };
+    localStorage.setItem(NAVIGATION_KEY, JSON.stringify(next));
+  }, [activeProject, navigationReady, page]);
+
   const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
+  const openProject = (project: Project) => {
+    setActiveProject(project);
+    setPage("canvas");
+  };
+  const leaveCanvas = () => {
+    setActiveProject(null);
+    setPage("projects");
+  };
+
+  if (!navigationReady) return null;
 
   if (page === "canvas" && activeProject) {
     return (
@@ -39,7 +103,7 @@ function App() {
           project={activeProject}
           theme={theme}
           onTheme={toggleTheme}
-          onExit={() => setPage("projects")}
+          onExit={leaveCanvas}
         />
         <div className="canvasAgentControlMount"><AgentControl /></div>
       </>
@@ -52,11 +116,14 @@ function App() {
         theme={theme}
         page={page}
         onTheme={toggleTheme}
-        onPage={setPage}
+        onPage={(next) => {
+          setActiveProject(null);
+          setPage(next);
+        }}
       />
 
-      {page === "home" && <Home onProjects={() => setPage("projects")} onLibrary={() => setPage("library")} onDna={() => setPage("dna")} />}
-      {page === "projects" && <ProjectsPage onOpen={(project) => { setActiveProject(project); setPage("canvas"); }} />}
+      {page === "home" && <Home onProjects={() => setPage("projects")} onLibrary={() => setPage("library")} onDna={() => setPage("dna")} onOpenProject={openProject} />}
+      {page === "projects" && <ProjectsPage onOpen={openProject} />}
       {page === "library" && <LibraryPage />}
       {page === "dna" && <DNAPage />}
 
@@ -114,7 +181,40 @@ function Header({
   );
 }
 
-function Home({ onProjects, onLibrary, onDna }: { onProjects: () => void; onLibrary: () => void; onDna: () => void }) {
+function Home({
+  onProjects,
+  onLibrary,
+  onDna,
+  onOpenProject,
+}: {
+  onProjects: () => void;
+  onLibrary: () => void;
+  onDna: () => void;
+  onOpenProject: (project: Project) => void;
+}) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [assets, setAssets] = useState<LibraryAsset[]>([]);
+  const [dna, setDna] = useState<DnaSummary | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      fetch("/api/projects").then((response) => response.ok ? response.json() as Promise<{ projects: Project[] }> : Promise.reject()),
+      fetch("/api/library").then((response) => response.ok ? response.json() as Promise<{ assets: LibraryAsset[] }> : Promise.reject()),
+      fetch("/api/dna/maju").then((response) => response.ok ? response.json() as Promise<{ profile: DnaSummary }> : Promise.reject()),
+    ]).then(([projectData, libraryData, dnaData]) => {
+      if (cancelled) return;
+      setProjects(projectData.projects);
+      setAssets(libraryData.assets);
+      setDna(dnaData.profile);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const latestProject = projects[0] ?? null;
+  const recentAssets = assets.filter((asset) => asset.kind === "generated_image" || asset.kind === "video").slice(0, 3);
+  const authorityCount = Object.values(dna?.authorities ?? {}).reduce((sum, group) => sum + group.length, 0) + (dna?.identityBoard ? 1 : 0);
+
   return (
     <main>
       <section className="hero">
@@ -123,15 +223,10 @@ function Home({ onProjects, onLibrary, onDna }: { onProjects: () => void; onLibr
         <p>Um espaço visual para transformar referências em imagens, projetos e identidade — com a MAJU no centro do processo.</p>
 
         <div className="composer">
-          <textarea aria-label="Descrição da criação" placeholder="O que vamos criar hoje?" disabled />
+          <textarea aria-label="Criação pelo Canvas" readOnly value="A criação acontece dentro do Canvas do projeto, onde texto, referências e DNA ficam conectados ao fluxo oficial." />
           <div className="composerFooter">
-            <div className="toolRow">
-              <button className="pill" type="button" disabled>＋ Referência</button>
-              <button className="pill" type="button" disabled>9:16</button>
-              <button className="pill" type="button" disabled>MAJU</button>
-              <button className="pill" type="button" disabled>Modelo</button>
-            </div>
-            <button className="createBtn" type="button" disabled>Criar →</button>
+            <div className="toolRow"><span className="pill">Canvas oficial</span><span className="pill">DNA Maju</span></div>
+            <button className="createBtn" type="button" onClick={() => latestProject ? onOpenProject(latestProject) : onProjects()}>{latestProject ? "Continuar no Canvas →" : "Criar projeto →"}</button>
           </div>
         </div>
       </section>
@@ -143,19 +238,26 @@ function Home({ onProjects, onLibrary, onDna }: { onProjects: () => void; onLibr
         </div>
 
         <div className="gridMain">
-          <article className="card big">
-            <div><div className="cardTitle">Editorial Verão</div><div className="cardSub">Último projeto aberto · atualizado hoje</div></div>
-            <div className="projectPreview" aria-label="Imagem final mais recente do projeto" />
-          </article>
+          {latestProject ? (
+            <button className="card big homeActionCard" type="button" onClick={() => onOpenProject(latestProject)}>
+              <div><div className="cardTitle">{latestProject.name}</div><div className="cardSub">Projeto mais recente · atualizado {formatDate(latestProject.updatedAt)}</div></div>
+              <div className="projectPreview" aria-label={`Abrir ${latestProject.name}`} />
+            </button>
+          ) : (
+            <button className="card big homeActionCard" type="button" onClick={onProjects}>
+              <div><div className="cardTitle">Seu primeiro projeto</div><div className="cardSub">Crie um projeto para começar a montar o Canvas.</div></div>
+              <div className="projectPreview" aria-hidden="true" />
+            </button>
+          )}
 
           <button className="card homeActionCard" type="button" onClick={onLibrary}>
             <div><div className="cardTitle">Biblioteca</div><div className="cardSub">Imagens geradas, vídeos e identidade.</div></div>
-            <div><div className="stat">142</div><div className="miniMeta"><span>assets</span><span>Abrir</span></div></div>
+            <div><div className="stat">{assets.length}</div><div className="miniMeta"><span>{assets.length === 1 ? "asset" : "assets"}</span><span>Abrir</span></div></div>
           </button>
 
           <button className="card homeActionCard" type="button" onClick={onDna}>
             <div><div className="cardTitle">DNA Maju</div><div className="cardSub">Identidade visual, rosto, corpo e autoridades.</div></div>
-            <div><div className="stat">01</div><div className="miniMeta"><span>identidade principal</span><span>Abrir</span></div></div>
+            <div><div className="stat">{authorityCount}</div><div className="miniMeta"><span>autoridades visuais</span><span>Abrir</span></div></div>
           </button>
         </div>
       </section>
@@ -166,16 +268,24 @@ function Home({ onProjects, onLibrary, onDna }: { onProjects: () => void; onLibr
           <button className="textLink" type="button" onClick={onLibrary}>Abrir biblioteca →</button>
         </div>
 
-        <div className="activity">
-          {recentItems.map((item) => (
-            <article className="activityCard" key={item.title}>
-              <div className={`thumb ${item.tone}`} aria-label={`Imagem final: ${item.title}`} />
-              <span className="tag">{item.type}</span>
-              <h3>{item.title}</h3>
-              <div className="cardSub">{item.time}</div>
-            </article>
-          ))}
-        </div>
+        {recentAssets.length ? (
+          <div className="activity">
+            {recentAssets.map((asset) => (
+              <article className="activityCard" key={asset.id}>
+                {asset.kind === "video" ? (
+                  <video className="thumb" src={asset.url} muted playsInline preload="metadata" style={{ width: "100%", objectFit: "cover", display: "block" }} />
+                ) : (
+                  <img className="thumb" src={asset.url} alt="" style={{ width: "100%", objectFit: "cover", display: "block" }} />
+                )}
+                <span className="tag">{asset.kind === "video" ? "Vídeo" : "Imagem"}</span>
+                <h3>{asset.name}</h3>
+                <div className="cardSub">{formatDate(asset.createdAt)}</div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="libraryState"><strong>Nenhuma criação ainda.</strong><span>As gerações concluídas aparecerão aqui automaticamente.</span></div>
+        )}
       </section>
     </main>
   );
@@ -184,6 +294,7 @@ function Home({ onProjects, onLibrary, onDna }: { onProjects: () => void; onLibr
 function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [query, setQuery] = useState("");
+  const [projectFilter, setProjectFilter] = useState<ProjectFilter>("all");
   const [modal, setModal] = useState<ProjectModal>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -202,8 +313,13 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return normalized ? projects.filter((project) => project.name.toLowerCase().includes(normalized)) : projects;
-  }, [projects, query]);
+    const recentCutoff = Date.now() - RECENT_WINDOW_MS;
+    return projects.filter((project) => {
+      const queryOk = !normalized || project.name.toLowerCase().includes(normalized);
+      const recentOk = projectFilter === "all" || new Date(project.updatedAt).getTime() >= recentCutoff;
+      return queryOk && recentOk;
+    });
+  }, [projectFilter, projects, query]);
 
   function openCreate() { setName(""); setError(""); setModal({ mode: "create" }); }
   function openRename(project: Project) { setName(project.name); setOpenMenu(null); setError(""); setModal({ mode: "rename", project }); }
@@ -247,7 +363,7 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
 
       <div className="projectsToolbar">
         <input className="projectsSearch" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar projetos..." aria-label="Buscar projetos" />
-        <div className="projectsFilters"><button className="filterButton active" type="button">Todos</button><button className="filterButton" type="button" disabled>Recentes</button></div>
+        <div className="projectsFilters"><button className={`filterButton ${projectFilter === "all" ? "active" : ""}`} type="button" onClick={() => setProjectFilter("all")}>Todos</button><button className={`filterButton ${projectFilter === "recent" ? "active" : ""}`} type="button" onClick={() => setProjectFilter("recent")}>Recentes</button></div>
       </div>
 
       {error && <div className="errorBanner">{error}</div>}
@@ -265,10 +381,10 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
             </div>
           </article>
         ))}
-        <button className="newProjectCard" type="button" onClick={openCreate}><span className="newProjectPlus">＋</span><strong>Novo projeto</strong><span>Comece em branco.</span></button>
+        {projectFilter === "all" && <button className="newProjectCard" type="button" onClick={openCreate}><span className="newProjectPlus">＋</span><strong>Novo projeto</strong><span>Comece em branco.</span></button>}
       </section>
 
-      {filtered.length === 0 && query && <div className="noResults">Nenhum projeto encontrado para “{query}”.</div>}
+      {filtered.length === 0 && <div className="noResults">{query ? `Nenhum projeto encontrado para “${query}”.` : "Nenhum projeto recente nos últimos 7 dias."}</div>}
 
       {modal && (
         <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
