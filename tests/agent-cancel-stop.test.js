@@ -14,6 +14,12 @@ describe("Agent cancellation controls", () => {
     expect(migration).toContain("generation_runs_cancelled_terminal");
   });
 
+  it("preserves the intermediate result asset column while rebuilding generation_items", () => {
+    expect(migration).toContain("result_input_asset_id TEXT REFERENCES canvas_input_assets(id) ON DELETE SET NULL");
+    expect(migration).toContain("created_at,updated_at,completed_at,result_input_asset_id");
+    expect(migration).toContain("idx_generation_items_result_input_asset");
+  });
+
   it("cancels active ChatGPT generation immediately instead of waiting for stale expiry", () => {
     expect(controls).toContain("cancelActiveChatgptGenerations");
     expect(controls).toContain("status='cancelled'");
