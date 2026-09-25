@@ -6,6 +6,7 @@ describe("library contracts", () => {
     expect(normalizeLibraryKind("generated_image")).toBe("generated_image");
     expect(normalizeLibraryKind("video")).toBe("video");
     expect(normalizeLibraryKind("identity")).toBe("identity");
+    expect(normalizeLibraryKind("prepared")).toBe("prepared");
     expect(normalizeLibraryKind("reference")).toBeNull();
   });
 
