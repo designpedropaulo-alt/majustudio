@@ -102,10 +102,10 @@ const TARGETS: Record<CanvasNodeKind, readonly CanvasNodeKind[]> = {
   upload: ["image", "video_replicate", "video_animate"],
   reference_batch: ["image"],
   dna: ["image", "video_replicate", "video_animate"],
-  image: ["image", "video_animate"],
+  image: ["image", "video_replicate", "video_animate"],
   video_replicate: ["result_video"],
   video_animate: ["result_video"],
-  result_image: ["image", "video_animate"],
+  result_image: ["image", "video_replicate", "video_animate"],
   result_batch: ["image"],
   result_video: ["video_replicate"],
   note: [],
@@ -126,6 +126,7 @@ export function defaultCanvasEdgeRole(source: CanvasNodeKind, target: CanvasNode
   if (target === "video_replicate") {
     if (source === "text") return "prompt";
     if (source === "dna") return "identity";
+    if (source === "image" || source === "result_image") return "anchor";
     return "source";
   }
 
@@ -143,7 +144,7 @@ export function canvasRolesForTarget(target: CanvasNodeKind): CanvasEdgeRole[] {
   if (target === "image") {
     return ["reference", "composition", "clothes", "scene", "face", "body", "other", "prompt", "identity", "batch", "frame"];
   }
-  if (target === "video_replicate") return ["source", "reference", "prompt", "identity"];
+  if (target === "video_replicate") return ["source", "anchor", "reference", "prompt", "identity"];
   if (target === "video_animate") return ["source", "anchor", "reference", "prompt", "identity"];
   return ["result"];
 }
