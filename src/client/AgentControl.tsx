@@ -15,7 +15,7 @@ type AgentControlStatus = {
 
 const LABEL: Record<AgentControlState, string> = {
   offline: "Agent offline",
-  paused: "Agent pausado",
+  paused: "Agent parado",
   starting: "Agent iniciando",
   ready: "Agent pronto",
   generating: "Gerando imagem",
@@ -24,7 +24,7 @@ const LABEL: Record<AgentControlState, string> = {
 
 const PANEL_LABEL: Record<AgentControlState, string> = {
   offline: "Offline",
-  paused: "Pausado",
+  paused: "Parado",
   starting: "Iniciando",
   ready: "Pronto",
   generating: "Gerando",
@@ -96,9 +96,25 @@ export function AgentControl() {
       const payload = await response.json() as AgentControlStatus & { error?: string };
       if (!response.ok) throw new Error(payload.error || "command_failed");
       setStatus(payload);
-      window.setTimeout(() => void loadStatus(), 1000);
+      window.setTimeout(() => void loadStatus(), 800);
     } catch {
       setError("Não foi possível enviar o comando ao MAJU Boot.");
+    } finally {
+      setBusy(false);
+    }
+  }, [loadStatus]);
+
+  const cancelCurrent = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/agent-control/cancel-current", { method: "POST" });
+      const payload = await response.json() as AgentControlStatus & { error?: string };
+      if (!response.ok) throw new Error(payload.error || "cancel_failed");
+      setStatus(payload);
+      window.setTimeout(() => void loadStatus(), 800);
+    } catch {
+      setError("Não foi possível cancelar a geração atual.");
     } finally {
       setBusy(false);
     }
@@ -107,8 +123,6 @@ export function AgentControl() {
   const state: AgentControlState = status?.state ?? "offline";
   const active = status?.desiredState === "active";
   const generating = state === "generating";
-  const toggleAction = active ? "pause" : "activate";
-  const toggleLabel = busy ? "Enviando…" : generating ? "Geração em andamento" : active ? "Pausar Agent" : "Ativar Agent";
   const readinessDetail = state === "error" ? agentDetail(status) : "";
 
   return (
@@ -130,7 +144,7 @@ export function AgentControl() {
             {state === "starting" || generating ? <div className="agentProgress"><i /></div> : null}
             <dl>
               <dt>Boot</dt><dd>{status?.boot.online ? "Online" : "Offline"}</dd>
-              <dt>Image Agent</dt><dd>{status?.agent.online ? (generating ? "Gerando" : state === "error" ? "Bloqueado" : "Online") : active ? "Iniciando" : "Pausado"}</dd>
+              <dt>Image Agent</dt><dd>{status?.agent.online ? (generating ? "Gerando" : state === "error" ? "Bloqueado" : "Online") : active ? "Iniciando" : "Parado"}</dd>
               <dt>Chrome</dt><dd>Segundo plano</dd>
               <dt>Última resposta</dt><dd>{latestSeen(status)}</dd>
             </dl>
@@ -139,10 +153,17 @@ export function AgentControl() {
           {(error || readinessDetail) && <div className="agentError">{error || readinessDetail}</div>}
 
           <div className="agentActions">
-            <button className="agentPrimaryButton" type="button" disabled={busy || generating} onClick={() => void command(toggleAction)}>{toggleLabel}</button>
+            <button className="agentPrimaryButton" type="button" disabled={busy} onClick={() => void command(active ? "pause" : "activate")}>
+              {busy ? "Enviando…" : active ? "Parar Agent" : "Ativar Agent"}
+            </button>
+            {generating && (
+              <button className="agentSecondaryButton" type="button" disabled={busy} onClick={() => void cancelCurrent()}>
+                Cancelar geração
+              </button>
+            )}
             <button className="agentSecondaryButton" type="button" disabled={busy || !active || generating} onClick={() => void command("restart")}>Reiniciar Agent</button>
           </div>
-          <p>{generating ? "A geração atual termina antes que o Agent possa ser pausado ou reiniciado." : "O Boot fica disponível no Mac. Pausar impede novos jobs sem desligar a infraestrutura de controle."}</p>
+          <p>{generating ? "Cancelar geração interrompe o job atual e mantém o Agent ativo. Parar Agent cancela o job atual e desliga o Image Agent; o Boot continua online." : "Parar Agent desliga o Image Agent, mas mantém o Boot disponível no Mac para reativação pelo Studio."}</p>
         </section>
       )}
     </div>
