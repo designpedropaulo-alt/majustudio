@@ -13,6 +13,7 @@ const sharedFiles = new Map();
 let shareServer = null;
 let shareServerPort = 0;
 let generationWindowId = null;
+let generationTabId = null;
 
 function runAppleScript(source) {
   const result = spawnSync("osascript", ["-e", source], { encoding: "utf8" });
@@ -103,47 +104,71 @@ async function shareFile(filePath) {
   };
 }
 
-function chromeWindowExists(id) {
-  if (!id) return false;
+function chromeGenerationTabExists() {
+  if (!generationWindowId || !generationTabId) return false;
   try {
-    return runAppleScript(`tell application "Google Chrome" to return exists window id ${Number(id)}`) === "true";
+    return runAppleScript(`
+      tell application "Google Chrome"
+        if not (exists window id ${Number(generationWindowId)}) then return false
+        tell window id ${Number(generationWindowId)}
+          repeat with t in tabs
+            if (id of t) is ${Number(generationTabId)} then return true
+          end repeat
+        end tell
+        return false
+      end tell
+    `) === "true";
   } catch {
     return false;
   }
 }
 
-function ensureGenerationWindow(url = ROOT_URL) {
-  if (!chromeWindowExists(generationWindowId)) {
+function ensureGenerationTab(url = ROOT_URL) {
+  if (!chromeGenerationTabExists()) {
     const raw = runAppleScript(`
       tell application "Google Chrome"
         if not (exists window 1) then error "Google Chrome precisa estar aberto e autenticado"
-        set w to make new window
-        set URL of active tab of w to ${JSON.stringify(url)}
-        set minimized of w to true
-        return id of w
+        set w to window 1
+        set t to make new tab at end of tabs of w with properties {URL:${JSON.stringify(url)}}
+        return (id of w as text) & ":" & (id of t as text)
       end tell
     `);
-    generationWindowId = Number(raw);
-    if (!Number.isFinite(generationWindowId)) throw new Error("não foi possível criar a sessão de geração em segundo plano");
+    const [windowId, tabId] = raw.split(":").map(Number);
+    generationWindowId = windowId;
+    generationTabId = tabId;
+    if (!Number.isFinite(generationWindowId) || !Number.isFinite(generationTabId)) {
+      generationWindowId = null;
+      generationTabId = null;
+      throw new Error("não foi possível criar a aba de geração em segundo plano");
+    }
     return;
   }
   runAppleScript(`
     tell application "Google Chrome"
-      tell window id ${generationWindowId}
-        set minimized to true
-        set URL of active tab to ${JSON.stringify(url)}
+      tell window id ${Number(generationWindowId)}
+        repeat with t in tabs
+          if (id of t) is ${Number(generationTabId)} then
+            set URL of t to ${JSON.stringify(url)}
+            return
+          end if
+        end repeat
       end tell
     end tell
   `);
 }
 
 function generationChromeEval(js) {
-  if (!chromeWindowExists(generationWindowId)) throw new Error("sessão de geração em segundo plano não encontrada");
+  if (!chromeGenerationTabExists()) throw new Error("aba de geração em segundo plano não encontrada");
   return runAppleScript(`
     tell application "Google Chrome"
-      tell active tab of window id ${generationWindowId}
-        return execute javascript ${JSON.stringify(js)}
+      tell window id ${Number(generationWindowId)}
+        repeat with t in tabs
+          if (id of t) is ${Number(generationTabId)} then
+            return execute javascript ${JSON.stringify(js)} in t
+          end if
+        end repeat
       end tell
+      error "aba de geração em segundo plano não encontrada"
     end tell
   `);
 }
@@ -295,7 +320,7 @@ function resolveProjectUrl() {
 }
 
 function openFreshProjectChat() {
-  ensureGenerationWindow(ROOT_URL);
+  ensureGenerationTab(ROOT_URL);
   waitReady();
   const url = resolveProjectUrl();
   navigate(url);
@@ -583,12 +608,11 @@ export function probeBrowser() {
 }
 
 export function probeGenerationTarget() {
-  const hadGenerationWindow = chromeWindowExists(generationWindowId);
   try {
     const chrome = runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
     if (!chrome) return { ok: false, project: false, projectName: projectName(), detail: "Google Chrome não está aberto" };
 
-    ensureGenerationWindow(ROOT_URL);
+    ensureGenerationTab(ROOT_URL);
     waitReady();
     const url = resolveProjectUrl();
     navigate(url);
@@ -598,11 +622,6 @@ export function probeGenerationTarget() {
     return { ok: true, project: true, projectName: projectName(), detail: `Project ${projectName()} validado` };
   } catch (error) {
     return { ok: false, project: false, projectName: projectName(), detail: error instanceof Error ? error.message : String(error) };
-  } finally {
-    if (!hadGenerationWindow && chromeWindowExists(generationWindowId)) {
-      try { runAppleScript(`tell application "Google Chrome" to close window id ${Number(generationWindowId)}`); } catch {}
-      generationWindowId = null;
-    }
   }
 }
 
