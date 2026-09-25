@@ -1,5 +1,5 @@
 export type LibraryKind = "generated_image" | "video" | "identity";
-export type IdentityVariant = "face" | "half_body" | "full_body" | "back";
+export type IdentityVariant = "face" | "half_body" | "full_body" | "back" | "identity_board";
 
 export type LibraryAsset = {
   id: string;
@@ -17,7 +17,7 @@ export function normalizeLibraryKind(value: unknown): LibraryKind | null {
 }
 
 export function normalizeIdentityVariant(value: unknown): IdentityVariant | null {
-  return value === "face" || value === "half_body" || value === "full_body" || value === "back" ? value : null;
+  return value === "face" || value === "half_body" || value === "full_body" || value === "back" || value === "identity_board" ? value : null;
 }
 
 export function normalizeLibraryName(value: unknown): string | null {

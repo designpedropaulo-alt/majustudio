@@ -277,6 +277,61 @@
 
 .libraryFileInput input { display: none; }
 
+.libraryUploadModal {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(680px, calc(100vh - 40px));
+  overflow: auto;
+  padding: 22px;
+}
+
+.libraryUploadModal h2 { margin-bottom: 4px; }
+.libraryUploadModal > p { margin-top: 0; }
+
+.libraryUploadFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 16px 0 12px;
+}
+
+.libraryUploadFields .libraryField { margin: 0; }
+.libraryUploadModal .libraryFileInput { min-height: 58px; margin-bottom: 12px; padding: 12px; }
+
+.libraryUploadPreviewGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 230px;
+  overflow: auto;
+  padding: 2px 2px 8px;
+}
+
+.libraryUploadPreview {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.libraryUploadPreview img,
+.libraryUploadPreview video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.libraryUploadActions {
+  position: sticky;
+  bottom: -22px;
+  margin-top: 14px;
+  padding-top: 12px;
+  padding-bottom: 2px;
+  background: var(--surface);
+}
+
 @media (max-width: 1100px) {
   .libraryGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -294,4 +349,6 @@
   .libraryMeta { padding: 10px; }
   .libraryActionButton { width: 28px; height: 28px; flex-basis: 28px; }
   .identitySubfilters { padding: 8px; }
+  .libraryUploadFields { grid-template-columns: 1fr; }
+  .libraryUploadPreviewGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
