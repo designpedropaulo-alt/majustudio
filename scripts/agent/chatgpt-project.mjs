@@ -1,12 +1,10 @@
 import http from "node:http";
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const DOWNLOADS_DIR = path.join(os.homedir(), "Downloads");
-const STATE_DIR = path.join(os.homedir(), ".majustudio");
-const PROJECT_CACHE_PATH = path.join(STATE_DIR, "chatgpt-project.json");
 const MIN_IMAGE_BYTES = 40 * 1024;
 const ROOT_URL = "https://chatgpt.com/";
 const sharedFiles = new Map();
@@ -31,19 +29,6 @@ function projectName() {
 
 function normalize(value) {
   return String(value || "").replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR");
-}
-
-function readProjectCache() {
-  try {
-    const parsed = JSON.parse(readFileSync(PROJECT_CACHE_PATH, "utf8"));
-    if (parsed?.name === projectName() && typeof parsed?.url === "string" && parsed.url.startsWith("https://chatgpt.com/")) return parsed.url;
-  } catch {}
-  return null;
-}
-
-function writeProjectCache(url) {
-  mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(PROJECT_CACHE_PATH, JSON.stringify({ name: projectName(), url, updatedAt: new Date().toISOString() }, null, 2));
 }
 
 function mimeForFile(filePath) {
@@ -192,7 +177,38 @@ function navigate(url) {
   return waitReady();
 }
 
-function projectEntryAction(name) {
+function composerExists() {
+  try {
+    return generationChromeEval(`Boolean(document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea'))`) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function clickProjectPicker() {
+  return generationChromeEval(`
+    (() => {
+      const visible = el => {
+        const rect = el.getBoundingClientRect?.();
+        const style = getComputedStyle(el);
+        return !!rect && rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+      };
+      const composer = document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea');
+      if (!composer) return 'composer-missing';
+      const form = composer.closest('form') || composer.parentElement?.parentElement || document.body;
+      const controls = [...form.querySelectorAll('button, [role="button"]')].filter(visible);
+      const picker = controls.find(el => {
+        const label = String((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || '')).replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
+        return /(?:escolher|selecionar|choose|select).*(?:projeto|project)/i.test(label) || /(?:projeto|project).*(?:escolher|selecionar|choose|select)/i.test(label);
+      });
+      if (!picker) return 'picker-missing';
+      picker.click();
+      return 'picker-clicked';
+    })()
+  `);
+}
+
+function clickProjectOption(name) {
   return generationChromeEval(`
     (() => {
       const target = ${JSON.stringify(normalize(name))};
@@ -202,131 +218,96 @@ function projectEntryAction(name) {
         const style = getComputedStyle(el);
         return !!rect && rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
       };
-      const labelOf = el => normalize(
-        (el.innerText || el.textContent || '') + ' ' +
-        (el.getAttribute?.('aria-label') || '') + ' ' +
-        (el.getAttribute?.('title') || '')
-      );
-      const nodes = [...document.querySelectorAll('a[href], button, [role="link"], [role="button"]')]
-        .filter(visible)
-        .filter(el => {
-          const label = labelOf(el);
-          return label === target || label.startsWith(target + ' ') || label.endsWith(' ' + target);
-        })
-        .sort((a, b) => labelOf(a).length - labelOf(b).length);
-      const candidate = nodes[0];
-      if (!candidate) return '';
-      const anchor = candidate.matches?.('a[href]') ? candidate : candidate.closest?.('a[href]') || candidate.querySelector?.('a[href]');
-      const href = anchor?.href || '';
-      if (href.startsWith('https://chatgpt.com/') && href !== 'https://chatgpt.com/') return 'href:' + href;
-      candidate.click();
-      return 'clicked';
+      const labelOf = el => normalize((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || '') + ' ' + (el.getAttribute?.('title') || ''));
+      const surfaces = [...document.querySelectorAll('[role="dialog"], [role="listbox"], [role="menu"], [data-radix-popper-content-wrapper]')].filter(visible);
+      const roots = surfaces.length ? surfaces.reverse() : [document.body];
+      for (const root of roots) {
+        const nodes = [...root.querySelectorAll('button, [role="option"], [role="menuitem"], [role="button"], a[href]')]
+          .filter(visible)
+          .filter(el => !el.closest('nav, aside'))
+          .filter(el => {
+            const label = labelOf(el);
+            return label === target || label.startsWith(target + ' ') || label.endsWith(' ' + target);
+          })
+          .sort((a, b) => labelOf(a).length - labelOf(b).length);
+        if (nodes[0]) {
+          nodes[0].click();
+          return 'project-clicked';
+        }
+      }
+      return 'project-missing';
     })()
   `);
 }
 
-function exposeProjectsIfNeeded() {
+function projectComposerSelected(name) {
   try {
-    generationChromeEval(`
+    return generationChromeEval(`
       (() => {
-        const controls = [...document.querySelectorAll('button, [role="button"]')];
-        const trigger = controls.find(el => /projects|projetos/i.test((el.getAttribute('aria-label') || '') + ' ' + (el.innerText || '')));
-        if (trigger) trigger.click();
-        return 'ok';
-      })()
-    `);
-  } catch {}
-  sleepSync(500);
-}
-
-function composerExists() {
-  try {
-    return generationChromeEval(`Boolean(document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea'))`) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function projectPageLooksValid(name) {
-  try {
-    const raw = generationChromeEval(`
-      (() => {
-        const wanted = ${JSON.stringify(normalize(name))};
+        const target = ${JSON.stringify(normalize(name))};
         const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('pt-BR');
-        const body = normalize(document.body?.innerText || '');
-        const composer = Boolean(document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea'));
-        const pathname = String(location.pathname || '');
-        const projectRoute = /\\/g\\/g-p-|\\/project/i.test(pathname);
-        const candidates = [...document.querySelectorAll('a[href], button, [role="link"], [role="button"]')];
-        const selected = candidates.some(el => {
-          const label = normalize((el.innerText || el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || ''));
-          if (!(label === wanted || label.startsWith(wanted + ' ') || label.endsWith(' ' + wanted))) return false;
-          const state = String(el.getAttribute('aria-current') || el.getAttribute('data-state') || el.getAttribute('data-active') || '').toLowerCase();
-          const parentState = String(el.parentElement?.getAttribute?.('aria-current') || el.parentElement?.getAttribute?.('data-state') || el.parentElement?.getAttribute?.('data-active') || '').toLowerCase();
-          return /page|active|true|selected/.test(state + ' ' + parentState);
-        });
-        return String(composer && body.includes(wanted) && (projectRoute || selected));
+        const visible = el => {
+          const rect = el.getBoundingClientRect?.();
+          const style = getComputedStyle(el);
+          return !!rect && rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+        };
+        const composer = document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea');
+        if (!composer) return 'false';
+        const c = composer.getBoundingClientRect();
+        const nodes = [...document.querySelectorAll('button, [role="button"], [role="option"], [data-testid], span, div')]
+          .filter(visible)
+          .filter(el => !el.closest('nav, aside'))
+          .filter(el => {
+            const label = normalize((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || '') + ' ' + (el.getAttribute?.('title') || ''));
+            if (!(label === target || label.startsWith(target + ' ') || label.endsWith(' ' + target))) return false;
+            const r = el.getBoundingClientRect();
+            return Math.abs(r.top - c.top) < 320 && Math.abs(r.left - c.left) < 900;
+          });
+        return String(nodes.length > 0);
       })()
-    `);
-    return raw === "true";
+    `) === "true";
   } catch {
     return false;
   }
 }
 
-function waitForProjectContext(name, timeoutMs = 15_000) {
+function selectProjectForFreshChat(name, timeoutMs = 20_000) {
+  navigate(ROOT_URL);
+  const composerStarted = Date.now();
+  while (Date.now() - composerStarted < 15_000 && !composerExists()) sleepSync(350);
+  if (!composerExists()) throw new Error("composer do ChatGPT não apareceu na Home");
+  if (projectComposerSelected(name)) return;
+
+  let picker = clickProjectPicker();
+  if (picker !== "picker-clicked") {
+    sleepSync(900);
+    picker = clickProjectPicker();
+  }
+  if (picker !== "picker-clicked") throw new Error(`project_picker_not_found:${name}`);
+
+  sleepSync(500);
+  let selected = clickProjectOption(name);
+  if (selected !== "project-clicked") {
+    sleepSync(900);
+    selected = clickProjectOption(name);
+  }
+  if (selected !== "project-clicked") throw new Error(`project_not_found:${name}`);
+
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
-    try {
-      const href = generationChromeEval("location.href");
-      if (projectPageLooksValid(name)) return href;
-    } catch {}
-    sleepSync(400);
+    if (projectComposerSelected(name)) return;
+    sleepSync(350);
   }
-  return "";
-}
-
-function resolveProjectUrl() {
-  const name = projectName();
-  const cached = readProjectCache();
-  if (cached) {
-    try {
-      navigate(cached);
-      if (projectPageLooksValid(name)) return cached;
-    } catch {}
-  }
-
-  navigate(ROOT_URL);
-  exposeProjectsIfNeeded();
-  let action = projectEntryAction(name);
-  if (!action) {
-    sleepSync(1200);
-    exposeProjectsIfNeeded();
-    action = projectEntryAction(name);
-  }
-  if (!action) throw new Error(`project_not_found:${name}`);
-
-  if (action.startsWith("href:")) {
-    navigate(action.slice(5));
-  } else if (action === "clicked") {
-    const clickedUrl = waitForProjectContext(name);
-    if (!clickedUrl) throw new Error(`project_not_found:${name}`);
-  }
-
-  const href = generationChromeEval("location.href");
-  if (!projectPageLooksValid(name)) throw new Error(`project_not_found:${name}`);
-  writeProjectCache(href);
-  return href;
+  throw new Error(`project_not_selected:${name}`);
 }
 
 function openFreshProjectChat() {
   ensureGenerationTab(ROOT_URL);
   waitReady();
-  const url = resolveProjectUrl();
-  navigate(url);
+  selectProjectForFreshChat(projectName());
   const started = Date.now();
   while (Date.now() - started < 30_000) {
-    if (composerExists()) return url;
+    if (composerExists() && projectComposerSelected(projectName())) return generationChromeEval("location.href");
     sleepSync(500);
   }
   throw new Error(`project_composer_not_found:${projectName()}`);
@@ -614,12 +595,11 @@ export function probeGenerationTarget() {
 
     ensureGenerationTab(ROOT_URL);
     waitReady();
-    const url = resolveProjectUrl();
-    navigate(url);
-    if (!projectPageLooksValid(projectName()) || !composerExists()) {
-      return { ok: false, project: false, projectName: projectName(), detail: `Projeto ChatGPT inválido ou sem composer: ${projectName()}` };
+    selectProjectForFreshChat(projectName());
+    if (!composerExists() || !projectComposerSelected(projectName())) {
+      return { ok: false, project: false, projectName: projectName(), detail: `Project não ficou selecionado no composer: ${projectName()}` };
     }
-    return { ok: true, project: true, projectName: projectName(), detail: `Project ${projectName()} validado` };
+    return { ok: true, project: true, projectName: projectName(), detail: `Project ${projectName()} selecionado no composer` };
   } catch (error) {
     return { ok: false, project: false, projectName: projectName(), detail: error instanceof Error ? error.message : String(error) };
   }
