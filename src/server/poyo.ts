@@ -59,28 +59,46 @@ function numericCredits(value: unknown): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-const CREDIT_KEYS = new Set(["credits", "credit", "balance", "creditbalance", "creditsbalance", "availablecredits", "remainingcredits", "currentcredits", "totalcredits", "usablecredits"]);
+const CREDIT_DIRECT_KEYS = new Set([
+  "credits", "credit", "balance", "creditbalance", "creditsbalance", "availablecredits", "remainingcredits",
+  "currentcredits", "totalcredits", "usablecredits", "availablebalance", "remainingbalance", "currentbalance", "totalbalance",
+]);
+const CREDIT_VALUE_KEYS = new Set(["amount", "value", "available", "remaining", "current", "total"]);
 
-export function parsePoyoCredits(value: unknown, depth = 0): number | null {
+export function parsePoyoCredits(value: unknown, depth = 0, creditContext = false): number | null {
   if (depth > 6 || value == null) return null;
   if (Array.isArray(value)) {
     for (const item of value) {
-      const found = parsePoyoCredits(item, depth + 1);
+      const found = parsePoyoCredits(item, depth + 1, creditContext);
       if (found != null) return found;
     }
     return null;
   }
+
   const row = asRecord(value);
-  if (!row) return null;
-  for (const [key, nested] of Object.entries(row)) {
-    if (!CREDIT_KEYS.has(normalizeCreditKey(key))) continue;
+  if (!row) return creditContext ? numericCredits(value) : null;
+
+  for (const [rawKey, nested] of Object.entries(row)) {
+    const key = normalizeCreditKey(rawKey);
+    if (!CREDIT_DIRECT_KEYS.has(key)) continue;
     const direct = numericCredits(nested);
     if (direct != null) return direct;
-    const found = parsePoyoCredits(nested, depth + 1);
+    const found = parsePoyoCredits(nested, depth + 1, true);
     if (found != null) return found;
   }
-  for (const nested of Object.values(row)) {
-    const found = parsePoyoCredits(nested, depth + 1);
+
+  if (creditContext) {
+    for (const [rawKey, nested] of Object.entries(row)) {
+      if (!CREDIT_VALUE_KEYS.has(normalizeCreditKey(rawKey))) continue;
+      const direct = numericCredits(nested);
+      if (direct != null) return direct;
+    }
+  }
+
+  for (const [rawKey, nested] of Object.entries(row)) {
+    const key = normalizeCreditKey(rawKey);
+    const nestedCreditContext = creditContext || key.includes("credit") || key.includes("balance");
+    const found = parsePoyoCredits(nested, depth + 1, nestedCreditContext);
     if (found != null) return found;
   }
   return null;
@@ -125,10 +143,12 @@ export class PoyoProvider {
     };
 
     if (input.quote.mode === "video_replicate" && input.quote.engine === "kling") {
+      if (!input.sourceVideoUrl) throw new Error("poyo_source_video_required");
       baseInput.image_urls = [input.anchorUrl];
       baseInput.video_urls = [input.sourceVideoUrl];
       baseInput.character_orientation = "video";
     } else if (input.quote.mode === "video_replicate" && input.quote.engine === "seed") {
+      if (!input.sourceVideoUrl) throw new Error("poyo_source_video_required");
       baseInput.reference_image_urls = [input.anchorUrl];
       baseInput.reference_video_urls = [input.sourceVideoUrl];
       baseInput.generate_audio = false;
