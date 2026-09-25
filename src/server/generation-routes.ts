@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { parseCanvasBoard, type CanvasBoard } from "../shared/canvas";
+import { parseCanvasBoard, type CanvasBoard, type CanvasNode } from "../shared/canvas";
 import {
   buildGenerationRequests,
   normalizeGenerationProgress,
@@ -10,7 +10,8 @@ import {
   type GenerationRunRequest,
   type GenerationStatus,
 } from "../shared/generation";
-import { quoteVideo, type VideoEngine, type VideoMode } from "../shared/video";
+import { quoteVideo, type VideoEngine, type VideoMode, type VideoQuote } from "../shared/video";
+import { PoyoProvider } from "./poyo";
 
 type Bindings = {
   DB: D1Database;
@@ -37,15 +38,23 @@ type RunRow = {
 };
 type ItemRow = {
   id: string; run_id: string; ordinal: number; status: GenerationStatus; progress: number; stage: string; request_json: string;
-  result_asset_id: string | null; provider_job_id: string | null; estimated_credits: number | null; actual_credits: number | null;
-  error_code: string | null; error_message: string | null; agent_id: string | null; claimed_at: string | null;
-  created_at: string; updated_at: string; completed_at: string | null;
+  result_asset_id: string | null; result_input_asset_id: string | null; provider_job_id: string | null;
+  estimated_credits: number | null; actual_credits: number | null; error_code: string | null; error_message: string | null;
+  agent_id: string | null; claimed_at: string | null; created_at: string; updated_at: string; completed_at: string | null;
 };
 type HeartbeatRow = { id: string; state: string; detail: string | null; last_seen_at: string };
+type MediaRow = {
+  id: string;
+  r2_key: string;
+  mime_type: string;
+  media_kind: "image" | "video";
+  duration_seconds: number | null;
+};
 
-type CanvasAssetRow = { media_kind: "image" | "video"; duration_seconds: number | null };
+type RouteContext = { env: Bindings; req: { url: string } };
 
 export const generationRoutes = new Hono<{ Bindings: Bindings }>();
+const PROVIDER_MEDIA_TTL_SECONDS = 2 * 60 * 60;
 
 function requireAgent(c: { req: { header(name: string): string | undefined }; env: Bindings }) {
   const auth = c.req.header("Authorization");
@@ -75,6 +84,18 @@ async function readDnaSnapshot(db: D1Database): Promise<GenerationDnaSnapshot | 
     rules: Array.isArray(rules) ? rules.filter((item): item is string => typeof item === "string") : [],
     authorityAssetIds: { face: row.face_asset_id, halfBody: row.half_body_asset_id, fullBody: row.full_body_asset_id, back: row.back_asset_id },
   };
+}
+
+async function findMedia(db: D1Database, id: string): Promise<MediaRow | null> {
+  const input = await db.prepare(
+    `SELECT id,r2_key,mime_type,media_kind,duration_seconds FROM canvas_input_assets WHERE id=?1`,
+  ).bind(id).first<MediaRow>();
+  if (input) return input;
+  const library = await db.prepare(
+    `SELECT id,r2_key,mime_type,CASE WHEN kind='video' THEN 'video' ELSE 'image' END AS media_kind,NULL AS duration_seconds
+     FROM library_assets WHERE id=?1`,
+  ).bind(id).first<MediaRow>();
+  return library ?? null;
 }
 
 function toItem(row: ItemRow): GenerationItem {
@@ -111,47 +132,42 @@ async function refreshRun(db: D1Database, runId: string) {
   const progress = Math.round(items.reduce((sum, item) => sum + item.progress, 0) / items.length);
   const terminal = completed + failed === items.length;
   let status: GenerationStatus = pending === items.length ? "pending" : active > 0 || pending > 0 ? "running" : "failed";
-  let stage = pending === items.length ? "Na fila" : `${completed + failed}/${items.length} processados`;
+  let stage = pending === items.length ? "Na fila" : `${completed + failed}/${items.length} etapas concluídas`;
   let completedAt: string | null = null;
   if (terminal) {
     status = failed === 0 ? "completed" : completed > 0 ? "partial" : "failed";
     stage = failed === 0 ? "Concluído" : completed > 0 ? `Concluído com ${failed} falha(s)` : "Falhou";
     completedAt = new Date().toISOString();
   }
-  const actualValues = items.map((item) => item.actual_credits).filter((value): value is number => typeof value === "number");
-  const estimatedValues = items.map((item) => item.estimated_credits).filter((value): value is number => typeof value === "number");
+  const billable = items.filter((item) => (JSON.parse(item.request_json) as GenerationItemRequest).video != null);
+  const estimatedValues = billable.map((item) => item.estimated_credits).filter((value): value is number => typeof value === "number");
+  const actualValues = billable.map((item) => item.actual_credits).filter((value): value is number => typeof value === "number");
+  const estimatedCredits = billable.length && estimatedValues.length === billable.length ? estimatedValues.reduce((sum, value) => sum + value, 0) : null;
+  const actualCredits = actualValues.length ? actualValues.reduce((sum, value) => sum + value, 0) : null;
   const now = new Date().toISOString();
   await db.prepare(
     `UPDATE generation_runs SET status=?1,progress=?2,stage=?3,completed_count=?4,failed_count=?5,
      estimated_credits=?6,actual_credits=?7,updated_at=?8,completed_at=?9 WHERE id=?10`,
-  ).bind(
-    status,
-    terminal && status === "completed" ? 100 : progress,
-    stage,
-    completed,
-    failed,
-    estimatedValues.length === items.length ? estimatedValues.reduce((sum, value) => sum + value, 0) : null,
-    actualValues.length ? actualValues.reduce((sum, value) => sum + value, 0) : null,
-    now,
-    completedAt,
-    runId,
-  ).run();
+  ).bind(status, terminal && status === "completed" ? 100 : progress, stage, completed, failed, estimatedCredits, actualCredits, now, completedAt, runId).run();
+}
+
+async function failItem(db: D1Database, itemId: string, code: string, message: string) {
+  const now = new Date().toISOString();
+  const row = await db.prepare("SELECT run_id FROM generation_items WHERE id=?1").bind(itemId).first<{ run_id: string }>();
+  if (!row) return;
+  await db.prepare(
+    `UPDATE generation_items SET status='failed',progress=0,stage='Falhou',error_code=?1,error_message=?2,updated_at=?3,completed_at=?3 WHERE id=?4`,
+  ).bind(code.slice(0, 120), message.slice(0, 2000), now, itemId).run();
+  await refreshRun(db, row.run_id);
 }
 
 async function expireStaleImageItems(db: D1Database) {
   const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const now = new Date().toISOString();
   const stale = await db.prepare(
-    `SELECT id,run_id FROM generation_items
-     WHERE status IN ('claimed','running') AND updated_at < ?1 AND request_json LIKE '%"engine":"chatgpt"%'`,
-  ).bind(cutoff).all<{ id: string; run_id: string }>();
-  for (const item of stale.results ?? []) {
-    await db.prepare(
-      `UPDATE generation_items SET status='failed',progress=0,stage='Agent desconectado',error_code='agent_stale',
-       error_message='Geração interrompida porque o Agent deixou de responder.',updated_at=?1,completed_at=?1 WHERE id=?2`,
-    ).bind(now, item.id).run();
-    await refreshRun(db, item.run_id);
-  }
+    `SELECT id FROM generation_items
+     WHERE status IN ('claimed','running') AND updated_at < ?1 AND json_extract(request_json,'$.engine')='chatgpt'`,
+  ).bind(cutoff).all<{ id: string }>();
+  for (const item of stale.results ?? []) await failItem(db, item.id, "agent_stale", "Geração interrompida porque o Agent deixou de responder.");
 }
 
 async function videoQuoteFromRequest(db: D1Database, body: Record<string, unknown>) {
@@ -162,14 +178,204 @@ async function videoQuoteFromRequest(db: D1Database, body: Record<string, unknow
   if (mode === "video_replicate") {
     const sourceAssetId = typeof body.sourceAssetId === "string" ? body.sourceAssetId.trim() : "";
     if (!sourceAssetId) throw new Error("video_source_required");
-    const source = await db.prepare("SELECT media_kind,duration_seconds FROM canvas_input_assets WHERE id=?1").bind(sourceAssetId).first<CanvasAssetRow>();
+    const source = await findMedia(db, sourceAssetId);
     if (!source || source.media_kind !== "video" || source.duration_seconds == null) throw new Error("validated_video_source_required");
     durationSeconds = source.duration_seconds;
   }
   return quoteVideo({ mode, engine, durationSeconds });
 }
 
-// Canvas persistence. V1 boards are accepted and normalized to V2 by parseCanvasBoard.
+function findIncomingAsset(board: CanvasBoard, targetId: string, roles: string[]) {
+  const nodes = new Map(board.nodes.map((node) => [node.id, node]));
+  for (const edge of board.edges) {
+    if (edge.target !== targetId || !roles.includes(edge.role)) continue;
+    const node = nodes.get(edge.source);
+    if (node?.assetId) return node.assetId;
+  }
+  return null;
+}
+
+async function prepareVideoNode(env: Bindings, board: CanvasBoard, sourceNode: CanvasNode) {
+  const node = { ...sourceNode };
+  let quote: VideoQuote;
+  if (node.kind === "video_replicate") {
+    const sourceAssetId = findIncomingAsset(board, node.id, ["source"]);
+    if (!sourceAssetId) throw new Error("video_source_required");
+    const source = await findMedia(env.DB, sourceAssetId);
+    if (!source || source.media_kind !== "video" || source.duration_seconds == null) throw new Error("validated_video_source_required");
+    const manualAnchorId = findIncomingAsset(board, node.id, ["anchor"]);
+    if (manualAnchorId) {
+      const anchor = await findMedia(env.DB, manualAnchorId);
+      if (!anchor || anchor.media_kind !== "image") throw new Error("video_anchor_must_be_image");
+    }
+    quote = quoteVideo({ mode: "video_replicate", engine: node.videoEngine ?? "kling", durationSeconds: source.duration_seconds });
+  } else if (node.kind === "video_animate") {
+    const anchorAssetId = findIncomingAsset(board, node.id, ["anchor", "source"]);
+    if (!anchorAssetId) throw new Error("video_anchor_required");
+    const anchor = await findMedia(env.DB, anchorAssetId);
+    if (!anchor || anchor.media_kind !== "image") throw new Error("video_anchor_must_be_image");
+    quote = quoteVideo({ mode: "video_animate", engine: node.videoEngine ?? "kling", durationSeconds: node.videoDurationSeconds ?? 5 });
+  } else {
+    throw new Error("source_node_not_video");
+  }
+  if (!env.POYO_API_KEY) throw new Error("POYO_API_KEY_not_configured");
+  if (!env.MAJUSTUDIO_PROVIDER_MEDIA_SECRET) throw new Error("provider_media_secret_not_configured");
+  const balance = await new PoyoProvider(env.POYO_API_KEY).getBalance();
+  if (balance == null) throw new Error("poyo_balance_unavailable");
+  if (balance < quote.estimatedCredits) throw new Error(`poyo_insufficient_credits:${balance}:${quote.estimatedCredits}`);
+  node.videoDurationSeconds = quote.durationSeconds;
+  node.estimatedCredits = quote.estimatedCredits;
+  return { node, quote, balance };
+}
+
+function base64Url(bytes: ArrayBuffer) {
+  let text = "";
+  for (const byte of new Uint8Array(bytes)) text += String.fromCharCode(byte);
+  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function hmac(secret: string, payload: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return base64Url(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+}
+
+async function signedMediaUrl(requestUrl: string, secret: string, assetId: string) {
+  const exp = Math.floor(Date.now() / 1000) + PROVIDER_MEDIA_TTL_SECONDS;
+  const sig = await hmac(secret, `${assetId}:${exp}`);
+  return `${new URL(requestUrl).origin}/api/provider-media/${encodeURIComponent(assetId)}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
+}
+
+async function verifyMediaSignature(secret: string, assetId: string, expRaw: string | undefined, sig: string | undefined) {
+  const exp = Number(expRaw);
+  const now = Math.floor(Date.now() / 1000);
+  if (!sig || !Number.isFinite(exp) || exp < now || exp > now + PROVIDER_MEDIA_TTL_SECONDS + 60) return false;
+  return sig === await hmac(secret, `${assetId}:${exp}`);
+}
+
+async function saveProviderVideo(env: Bindings, item: ItemRow, fileUrl: string) {
+  if (item.result_asset_id) return item.result_asset_id;
+  const response = await fetch(fileUrl);
+  if (!response.ok) throw new Error(`provider_result_download_failed:${response.status}`);
+  const buffer = await response.arrayBuffer();
+  if (!buffer.byteLength) throw new Error("provider_result_empty");
+  const assetId = crypto.randomUUID();
+  const mimeType = response.headers.get("content-type")?.split(";", 1)[0] || "video/mp4";
+  const key = `library/video/${assetId}.mp4`;
+  const now = new Date().toISOString();
+  await env.MEDIA.put(key, buffer, { httpMetadata: { contentType: mimeType } });
+  try {
+    await env.DB.prepare(
+      `INSERT INTO library_assets(id,name,kind,identity_variant,mime_type,size_bytes,r2_key,created_at)
+       VALUES(?1,?2,'video',NULL,?3,?4,?5,?6)`,
+    ).bind(assetId, `MAJU-video-${item.run_id}`, mimeType, buffer.byteLength, key, now).run();
+  } catch (error) {
+    await env.MEDIA.delete(key);
+    throw error;
+  }
+  return assetId;
+}
+
+function providerPrompt(request: GenerationItemRequest) {
+  if (request.kind === "video_replicate") {
+    return [
+      "Use the supplied MAJU anchor image as the character identity and appearance authority.",
+      "Follow the reference video motion, timing, gestures, body movement and camera behavior as closely as the model allows.",
+      "Preserve natural MAJU identity and realistic anatomy. Do not redesign the character.",
+      request.prompt,
+    ].filter(Boolean).join(" ");
+  }
+  return [
+    "Animate the supplied MAJU image naturally while preserving facial identity, body proportions, clothing and scene continuity.",
+    request.prompt,
+  ].filter(Boolean).join(" ");
+}
+
+async function syncVideoItems(context: RouteContext, runId: string) {
+  const { env } = context;
+  const result = await env.DB.prepare("SELECT * FROM generation_items WHERE run_id=?1 ORDER BY ordinal ASC").bind(runId).all<ItemRow>();
+  const rows = result.results ?? [];
+  const byOrdinal = new Map(rows.map((row) => [row.ordinal, row]));
+  const provider = new PoyoProvider(env.POYO_API_KEY);
+  const secret = env.MAJUSTUDIO_PROVIDER_MEDIA_SECRET;
+  if (!secret) throw new Error("provider_media_secret_not_configured");
+
+  for (const original of rows) {
+    let item = await env.DB.prepare("SELECT * FROM generation_items WHERE id=?1").bind(original.id).first<ItemRow>();
+    if (!item) continue;
+    const request = JSON.parse(item.request_json) as GenerationItemRequest;
+    if (!request.video || request.purpose !== "output") continue;
+
+    const dependency = request.dependsOnOrdinal == null ? null : byOrdinal.get(request.dependsOnOrdinal) ?? null;
+    if (dependency?.status === "failed") {
+      await failItem(env.DB, item.id, "video_anchor_failed", "A criação automática da âncora falhou. Nenhuma geração de vídeo foi enviada à PoYo.");
+      continue;
+    }
+    if (dependency && dependency.status !== "completed") continue;
+
+    if (item.status === "pending" && !item.provider_job_id) {
+      const anchorAssetId = request.video.anchorAssetId || dependency?.result_input_asset_id || dependency?.result_asset_id || null;
+      const sourceVideoAssetId = request.video.sourceVideoAssetId;
+      if (!anchorAssetId) {
+        await failItem(env.DB, item.id, "video_anchor_missing", "A âncora do vídeo não está disponível.");
+        continue;
+      }
+      const quote = quoteVideo({ mode: request.kind as VideoMode, engine: request.video.engine, durationSeconds: request.video.durationSeconds });
+      const claimed = await env.DB.prepare(
+        `UPDATE generation_items SET status='running',progress=35,stage='Validando saldo PoYo',updated_at=?1
+         WHERE id=?2 AND status='pending' AND provider_job_id IS NULL`,
+      ).bind(new Date().toISOString(), item.id).run();
+      if (!claimed.meta.changes) continue;
+      try {
+        const balance = await provider.getBalance();
+        if (balance == null) throw new Error("poyo_balance_unavailable");
+        if (balance < quote.estimatedCredits) throw new Error(`poyo_insufficient_credits:${balance}:${quote.estimatedCredits}`);
+        const anchorUrl = await signedMediaUrl(context.req.url, secret, anchorAssetId);
+        const sourceVideoUrl = sourceVideoAssetId ? await signedMediaUrl(context.req.url, secret, sourceVideoAssetId) : null;
+        const task = await provider.submit({ quote, prompt: providerPrompt(request), anchorUrl, sourceVideoUrl });
+        if (!task.id) throw new Error("poyo_task_id_missing");
+        await env.DB.prepare(
+          `UPDATE generation_items SET provider_job_id=?1,progress=?2,stage='Gerando vídeo na PoYo',estimated_credits=?3,updated_at=?4 WHERE id=?5`,
+        ).bind(task.id, Math.max(40, task.progress), quote.estimatedCredits, new Date().toISOString(), item.id).run();
+      } catch (error) {
+        await failItem(env.DB, item.id, "poyo_submit_failed", error instanceof Error ? error.message : "Falha ao enviar para a PoYo.");
+        continue;
+      }
+      item = await env.DB.prepare("SELECT * FROM generation_items WHERE id=?1").bind(item.id).first<ItemRow>();
+      if (!item) continue;
+    }
+
+    if (item.status === "running" && item.provider_job_id) {
+      try {
+        const task = await provider.getTask(item.provider_job_id);
+        if (task.status === "failed") {
+          await failItem(env.DB, item.id, "poyo_generation_failed", task.error || "A PoYo informou falha na geração.");
+          continue;
+        }
+        if (task.status === "succeeded") {
+          const videoFile = task.files.find((file) => !file.type || file.type.includes("video")) ?? task.files[0];
+          if (!videoFile) throw new Error("poyo_result_missing");
+          const assetId = await saveProviderVideo(env, item, videoFile.url);
+          const now = new Date().toISOString();
+          await env.DB.prepare(
+            `UPDATE generation_items SET status='completed',progress=100,stage='Concluído',result_asset_id=?1,actual_credits=?2,
+             error_code=NULL,error_message=NULL,updated_at=?3,completed_at=?3 WHERE id=?4`,
+          ).bind(assetId, task.creditsAmount, now, item.id).run();
+        } else {
+          await env.DB.prepare(
+            `UPDATE generation_items SET progress=?1,stage='Gerando vídeo na PoYo',actual_credits=COALESCE(?2,actual_credits),updated_at=?3 WHERE id=?4`,
+          ).bind(Math.max(40, Math.min(95, task.progress)), task.creditsAmount, new Date().toISOString(), item.id).run();
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Falha ao consultar a PoYo.";
+        await env.DB.prepare("UPDATE generation_items SET stage=?1,updated_at=?2 WHERE id=?3")
+          .bind(`PoYo: ${message}`.slice(0, 160), new Date().toISOString(), item.id).run();
+      }
+    }
+  }
+  await refreshRun(env.DB, runId);
+}
+
+// Canvas persistence
 generationRoutes.get("/projects/:id/canvas", async (c) => {
   const id = c.req.param("id");
   if (!(await projectExists(c.env.DB, id))) return c.json({ error: "project_not_found" }, 404);
@@ -192,11 +398,29 @@ generationRoutes.put("/projects/:id/canvas", async (c) => {
 
 generationRoutes.post("/video-quote", async (c) => {
   const body = await c.req.json().catch(() => ({})) as Record<string, unknown>;
-  try {
-    return c.json({ quote: await videoQuoteFromRequest(c.env.DB, body) });
-  } catch (error) {
-    return c.json({ error: error instanceof Error ? error.message : "video_quote_failed" }, 422);
-  }
+  try { return c.json({ quote: await videoQuoteFromRequest(c.env.DB, body) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : "video_quote_failed" }, 422); }
+});
+
+generationRoutes.get("/video-balance", async (c) => {
+  try { return c.json({ provider: "poyo", credits: await new PoyoProvider(c.env.POYO_API_KEY).getBalance() }); }
+  catch (error) { return c.json({ provider: "poyo", credits: null, error: error instanceof Error ? error.message : "balance_failed" }, 502); }
+});
+
+generationRoutes.get("/provider-media/:id", async (c) => {
+  const secret = c.env.MAJUSTUDIO_PROVIDER_MEDIA_SECRET;
+  if (!secret) return c.text("Unavailable", 503);
+  const id = c.req.param("id");
+  if (!(await verifyMediaSignature(secret, id, c.req.query("exp"), c.req.query("sig")))) return c.text("Forbidden", 403);
+  const media = await findMedia(c.env.DB, id);
+  if (!media) return c.text("Not found", 404);
+  const object = await c.env.MEDIA.get(media.r2_key);
+  if (!object) return c.text("Not found", 404);
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  if (!headers.get("Content-Type")) headers.set("Content-Type", media.mime_type);
+  headers.set("Cache-Control", "private, max-age=600");
+  return new Response(object.body, { headers });
 });
 
 generationRoutes.post("/generation-runs", async (c) => {
@@ -207,26 +431,45 @@ generationRoutes.post("/generation-runs", async (c) => {
   if (!(await projectExists(c.env.DB, projectId))) return c.json({ error: "project_not_found" }, 404);
   const board = await readCanvas(c.env.DB, projectId);
   if (!board) return c.json({ error: "canvas_not_saved" }, 409);
-  const sourceNode = board.nodes.find((node) => node.id === sourceNodeId);
-  if (!sourceNode) return c.json({ error: "source_node_not_found" }, 404);
-  if (!["image", "video_replicate", "video_animate"].includes(sourceNode.kind)) return c.json({ error: "source_node_not_generatable" }, 400);
+  const rawNode = board.nodes.find((node) => node.id === sourceNodeId);
+  if (!rawNode) return c.json({ error: "source_node_not_found" }, 404);
+  if (!["image", "video_replicate", "video_animate"].includes(rawNode.kind)) return c.json({ error: "source_node_not_generatable" }, 400);
 
-  // Video is deliberately fail-closed until paid PoYo preflight + submit lock are attached to this V2 run model.
-  if (sourceNode.kind !== "image") {
-    return c.json({ error: "video_provider_preflight_required", message: "Cotação disponível; geração paga ainda bloqueada até o preflight PoYo V2." }, 409);
+  let sourceNode = rawNode;
+  let quote: VideoQuote | null = null;
+  let balance: number | null = null;
+  if (rawNode.kind === "video_replicate" || rawNode.kind === "video_animate") {
+    try {
+      const prepared = await prepareVideoNode(c.env, board, rawNode);
+      sourceNode = prepared.node;
+      quote = prepared.quote;
+      balance = prepared.balance;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "video_preflight_failed";
+      if (message.startsWith("poyo_insufficient_credits:")) {
+        const [, available, required] = message.split(":");
+        return c.json({ error: "poyo_insufficient_credits", credits: Number(available), requiredCredits: Number(required) }, 402);
+      }
+      return c.json({ error: message }, message.includes("not_configured") ? 503 : 422);
+    }
   }
 
   const dna = sourceNode.identity === "maju" ? await readDnaSnapshot(c.env.DB) : null;
   if (sourceNode.identity === "maju" && !dna) return c.json({ error: "dna_profile_not_found" }, 409);
   const now = new Date().toISOString();
-  const built = buildGenerationRequests({ projectId, sourceNode, board, dna, now, resolveAssetId: (node) => node.assetId });
+  let built;
+  try {
+    built = buildGenerationRequests({ projectId, sourceNode, board, dna, now, resolveAssetId: (node) => node.assetId });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : "generation_contract_failed" }, 422);
+  }
   if (!built.items.length) return c.json({ error: "generation_has_no_items" }, 400);
   const runId = crypto.randomUUID();
   try {
     await c.env.DB.prepare(
-      `INSERT INTO generation_runs(id,project_id,source_node_id,kind,engine,status,progress,stage,request_json,item_count,created_at,updated_at)
-       VALUES(?1,?2,?3,?4,?5,'pending',10,'Na fila',?6,?7,?8,?8)`,
-    ).bind(runId, projectId, sourceNodeId, built.run.kind, built.run.engine, JSON.stringify(built.run), built.items.length, now).run();
+      `INSERT INTO generation_runs(id,project_id,source_node_id,kind,engine,status,progress,stage,request_json,item_count,estimated_credits,created_at,updated_at)
+       VALUES(?1,?2,?3,?4,?5,'pending',10,'Na fila',?6,?7,?8,?9,?9)`,
+    ).bind(runId, projectId, sourceNodeId, built.run.kind, built.run.engine, JSON.stringify(built.run), built.items.length, quote?.estimatedCredits ?? null, now).run();
     for (const request of built.items) {
       await c.env.DB.prepare(
         `INSERT INTO generation_items(id,run_id,ordinal,status,progress,stage,request_json,estimated_credits,created_at,updated_at)
@@ -239,13 +482,18 @@ generationRoutes.post("/generation-runs", async (c) => {
     if (message.includes("UNIQUE")) return c.json({ error: "generation_already_active" }, 409);
     throw error;
   }
-  return c.json({ run: await loadRun(c.env.DB, runId) }, 201);
+  if (quote && built.items.every((item) => item.engine !== "chatgpt")) await syncVideoItems(c, runId);
+  return c.json({ run: await loadRun(c.env.DB, runId), preflight: quote ? { quote, balanceCredits: balance, remainingCredits: balance == null ? null : balance - quote.estimatedCredits } : null }, 201);
 });
 
 generationRoutes.get("/generation-runs/:id", async (c) => {
-  const run = await loadRun(c.env.DB, c.req.param("id"));
-  if (!run) return c.json({ error: "generation_run_not_found" }, 404);
-  return c.json({ run });
+  const runId = c.req.param("id");
+  const existing = await loadRun(c.env.DB, runId);
+  if (!existing) return c.json({ error: "generation_run_not_found" }, 404);
+  if (existing.kind === "video_replicate" || existing.kind === "video_animate") {
+    try { await syncVideoItems(c, runId); } catch (error) { console.error("video sync", runId, error); }
+  }
+  return c.json({ run: await loadRun(c.env.DB, runId) });
 });
 
 generationRoutes.get("/projects/:id/generation-runs", async (c) => {
@@ -280,7 +528,8 @@ generationRoutes.get("/generation-agent/next-item", async (c) => {
   await expireStaleImageItems(c.env.DB);
   const row = await c.env.DB.prepare(
     `SELECT gi.* FROM generation_items gi JOIN generation_runs gr ON gr.id=gi.run_id
-     WHERE gi.status='pending' AND gr.engine='chatgpt' ORDER BY gr.created_at ASC,gi.ordinal ASC LIMIT 1`,
+     WHERE gi.status='pending' AND json_extract(gi.request_json,'$.engine')='chatgpt'
+     ORDER BY gr.created_at ASC,gi.ordinal ASC LIMIT 1`,
   ).first<ItemRow>();
   return c.json({ item: row ? toItem(row) : null });
 });
@@ -291,7 +540,8 @@ generationRoutes.post("/generation-items/:id/claim", async (c) => {
   const agentId = typeof body.agentId === "string" && body.agentId.trim() ? body.agentId.trim().slice(0, 120) : "local";
   const now = new Date().toISOString();
   const result = await c.env.DB.prepare(
-    `UPDATE generation_items SET status='claimed',progress=20,stage='Agent assumiu',agent_id=?1,claimed_at=?2,updated_at=?2 WHERE id=?3 AND status='pending'`,
+    `UPDATE generation_items SET status='claimed',progress=20,stage='Agent assumiu',agent_id=?1,claimed_at=?2,updated_at=?2
+     WHERE id=?3 AND status='pending' AND json_extract(request_json,'$.engine')='chatgpt'`,
   ).bind(agentId, now, c.req.param("id")).run();
   if (!result.meta.changes) return c.json({ error: "generation_item_not_pending" }, 409);
   const row = await c.env.DB.prepare("SELECT * FROM generation_items WHERE id=?1").bind(c.req.param("id")).first<ItemRow>();
@@ -321,26 +571,46 @@ generationRoutes.post("/generation-items/:id/complete", async (c) => {
   const item = await c.env.DB.prepare("SELECT * FROM generation_items WHERE id=?1").bind(itemId).first<ItemRow>();
   if (!item) return c.json({ error: "generation_item_not_found" }, 404);
   if (!["claimed", "running"].includes(item.status)) return c.json({ error: "generation_item_not_active" }, 409);
+  const request = JSON.parse(item.request_json) as GenerationItemRequest;
   const form = await c.req.formData();
   const file = form.get("file");
   if (!(file instanceof File) || !file.type.startsWith("image/") || file.size <= 0 || file.size > 50 * 1024 * 1024) return c.json({ error: "invalid_result_file" }, 400);
   const assetId = crypto.randomUUID();
   const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : "png";
-  const key = `library/generated_image/${assetId}.${extension || "png"}`;
   const now = new Date().toISOString();
-  await c.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || "image/png" } });
-  try {
-    await c.env.DB.prepare(
-      `INSERT INTO library_assets(id,name,kind,identity_variant,mime_type,size_bytes,r2_key,created_at)
-       VALUES(?1,?2,'generated_image',NULL,?3,?4,?5,?6)`,
-    ).bind(assetId, `MAJU-${item.run_id}-${item.ordinal + 1}`, file.type || "image/png", file.size, key, now).run();
-    await c.env.DB.prepare(
-      `UPDATE generation_items SET status='completed',progress=100,stage='Concluído',result_asset_id=?1,error_code=NULL,error_message=NULL,updated_at=?2,completed_at=?2 WHERE id=?3`,
-    ).bind(assetId, now, itemId).run();
-  } catch (error) {
-    await c.env.MEDIA.delete(key);
-    await c.env.DB.prepare("DELETE FROM library_assets WHERE id=?1").bind(assetId).run();
-    throw error;
+
+  if (request.purpose === "video_anchor") {
+    const key = `canvas-input/${request.projectId}/${assetId}-motion-anchor.${extension || "png"}`;
+    await c.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || "image/png" } });
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO canvas_input_assets(id,project_id,name,media_kind,mime_type,size_bytes,r2_key,duration_seconds,created_at)
+         VALUES(?1,?2,?3,'image',?4,?5,?6,NULL,?7)`,
+      ).bind(assetId, request.projectId, "MAJU motion anchor", file.type || "image/png", file.size, key, now).run();
+      await c.env.DB.prepare(
+        `UPDATE generation_items SET status='completed',progress=100,stage='Âncora pronta',result_input_asset_id=?1,error_code=NULL,error_message=NULL,updated_at=?2,completed_at=?2 WHERE id=?3`,
+      ).bind(assetId, now, itemId).run();
+    } catch (error) {
+      await c.env.MEDIA.delete(key);
+      await c.env.DB.prepare("DELETE FROM canvas_input_assets WHERE id=?1").bind(assetId).run();
+      throw error;
+    }
+  } else {
+    const key = `library/generated_image/${assetId}.${extension || "png"}`;
+    await c.env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type || "image/png" } });
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO library_assets(id,name,kind,identity_variant,mime_type,size_bytes,r2_key,created_at)
+         VALUES(?1,?2,'generated_image',NULL,?3,?4,?5,?6)`,
+      ).bind(assetId, `MAJU-${item.run_id}-${item.ordinal + 1}`, file.type || "image/png", file.size, key, now).run();
+      await c.env.DB.prepare(
+        `UPDATE generation_items SET status='completed',progress=100,stage='Concluído',result_asset_id=?1,error_code=NULL,error_message=NULL,updated_at=?2,completed_at=?2 WHERE id=?3`,
+      ).bind(assetId, now, itemId).run();
+    } catch (error) {
+      await c.env.MEDIA.delete(key);
+      await c.env.DB.prepare("DELETE FROM library_assets WHERE id=?1").bind(assetId).run();
+      throw error;
+    }
   }
   await refreshRun(c.env.DB, item.run_id);
   return c.json({ run: await loadRun(c.env.DB, item.run_id) });
@@ -349,14 +619,11 @@ generationRoutes.post("/generation-items/:id/complete", async (c) => {
 generationRoutes.post("/generation-items/:id/fail", async (c) => {
   if (!requireAgent(c)) return c.json({ error: "unauthorized" }, 401);
   const body: { code?: unknown; message?: unknown } = await c.req.json().catch(() => ({}));
-  const code = typeof body.code === "string" && body.code.trim() ? body.code.trim().slice(0, 120) : "generation_failed";
-  const message = typeof body.message === "string" && body.message.trim() ? body.message.trim().slice(0, 2000) : "A geração falhou.";
-  const now = new Date().toISOString();
-  const row = await c.env.DB.prepare("SELECT run_id FROM generation_items WHERE id=?1").bind(c.req.param("id")).first<{ run_id: string }>();
+  const code = typeof body.code === "string" && body.code.trim() ? body.code.trim() : "generation_failed";
+  const message = typeof body.message === "string" && body.message.trim() ? body.message.trim() : "A geração falhou.";
+  const row = await c.env.DB.prepare("SELECT id FROM generation_items WHERE id=?1").bind(c.req.param("id")).first<{ id: string }>();
   if (!row) return c.json({ error: "generation_item_not_found" }, 404);
-  await c.env.DB.prepare(
-    `UPDATE generation_items SET status='failed',progress=0,stage='Falhou',error_code=?1,error_message=?2,updated_at=?3,completed_at=?3 WHERE id=?4`,
-  ).bind(code, message, now, c.req.param("id")).run();
-  await refreshRun(c.env.DB, row.run_id);
-  return c.json({ run: await loadRun(c.env.DB, row.run_id) });
+  await failItem(c.env.DB, row.id, code, message);
+  const updated = await c.env.DB.prepare("SELECT run_id FROM generation_items WHERE id=?1").bind(row.id).first<{ run_id: string }>();
+  return c.json({ run: updated ? await loadRun(c.env.DB, updated.run_id) : null });
 });
