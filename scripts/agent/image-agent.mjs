@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { generateInChatGPT, probeBrowser } from "./chatgpt-project.mjs";
 import { probeGenerationTarget } from "./generation-readiness.mjs";
+import { accessHeaders } from "./access-client.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
@@ -35,7 +36,7 @@ const AGENT_ID = `mac-${os.hostname()}`;
 if (!TOKEN) throw new Error("MAJUSTUDIO_AGENT_TOKEN ausente");
 
 function auth(extra = {}) {
-  return { Authorization: `Bearer ${TOKEN}`, ...extra };
+  return accessHeaders({ Authorization: `Bearer ${TOKEN}`, ...extra });
 }
 
 async function api(pathname, init = {}, label = "request") {
@@ -130,7 +131,7 @@ function extension(contentType) {
 }
 
 async function downloadAsset(assetId, basePath) {
-  const response = await fetch(`${BASE_URL}/api/assets/${assetId}/content`);
+  const response = await fetch(`${BASE_URL}/api/assets/${assetId}/content`, { headers: accessHeaders() });
   if (!response.ok) throw new Error(`download da referência ${assetId} falhou (${response.status})`);
   const contentType = String(response.headers.get("content-type") || "application/octet-stream").split(";", 1)[0].toLowerCase();
   const filePath = `${basePath}${extension(contentType)}`;
