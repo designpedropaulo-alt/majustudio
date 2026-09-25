@@ -96,8 +96,9 @@ export function AgentControl() {
 
   const state: AgentControlState = status?.state ?? "offline";
   const active = status?.desiredState === "active";
+  const generating = state === "generating";
   const toggleAction = active ? "pause" : "activate";
-  const toggleLabel = busy ? "Enviando…" : active ? (state === "generating" ? "Pausar após geração" : "Pausar Agent") : "Ativar Agent";
+  const toggleLabel = busy ? "Enviando…" : generating ? "Geração em andamento" : active ? "Pausar Agent" : "Ativar Agent";
 
   return (
     <div className="agentControl" ref={rootRef}>
@@ -115,10 +116,10 @@ export function AgentControl() {
 
           <div className="agentStatusCard">
             <div className="agentStatusTitle"><strong>{PANEL_LABEL[state]}</strong><span>Project: MAJU Generation</span></div>
-            {state === "starting" || state === "generating" ? <div className="agentProgress"><i /></div> : null}
+            {state === "starting" || generating ? <div className="agentProgress"><i /></div> : null}
             <dl>
               <dt>Boot</dt><dd>{status?.boot.online ? "Online" : "Offline"}</dd>
-              <dt>Image Agent</dt><dd>{status?.agent.online ? (state === "generating" ? "Gerando" : "Online") : active ? "Iniciando" : "Pausado"}</dd>
+              <dt>Image Agent</dt><dd>{status?.agent.online ? (generating ? "Gerando" : "Online") : active ? "Iniciando" : "Pausado"}</dd>
               <dt>Chrome</dt><dd>Segundo plano</dd>
               <dt>Última resposta</dt><dd>{latestSeen(status)}</dd>
             </dl>
@@ -127,10 +128,10 @@ export function AgentControl() {
           {error && <div className="agentError">{error}</div>}
 
           <div className="agentActions">
-            <button className="agentPrimaryButton" type="button" disabled={busy} onClick={() => void command(toggleAction)}>{toggleLabel}</button>
-            <button className="agentSecondaryButton" type="button" disabled={busy || !active} onClick={() => void command("restart")}>Reiniciar Agent</button>
+            <button className="agentPrimaryButton" type="button" disabled={busy || generating} onClick={() => void command(toggleAction)}>{toggleLabel}</button>
+            <button className="agentSecondaryButton" type="button" disabled={busy || !active || generating} onClick={() => void command("restart")}>Reiniciar Agent</button>
           </div>
-          <p>O Boot fica disponível no Mac. Pausar impede novos jobs sem desligar a infraestrutura de controle.</p>
+          <p>{generating ? "A geração atual termina antes que o Agent possa ser pausado ou reiniciado." : "O Boot fica disponível no Mac. Pausar impede novos jobs sem desligar a infraestrutura de controle."}</p>
         </section>
       )}
     </div>
