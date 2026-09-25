@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
+import { accessHeaders } from "./access-client.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
@@ -39,7 +40,7 @@ let lastError = null;
 let nextRestartAt = 0;
 
 function auth(extra = {}) {
-  return { Authorization: `Bearer ${TOKEN}`, ...extra };
+  return accessHeaders({ Authorization: `Bearer ${TOKEN}`, ...extra });
 }
 
 async function api(pathname, init = {}, label = "request") {
