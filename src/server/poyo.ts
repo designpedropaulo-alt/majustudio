@@ -7,6 +7,7 @@ export const POYO_IMAGE_QUALITY = "medium";
 export const POYO_IMAGE_RESOLUTION = "2K";
 export const POYO_IMAGE_SIZE = "9:16";
 export const POYO_IMAGE_ESTIMATED_CREDITS = 5.99;
+export const PROVIDER_MEDIA_PUBLIC_ORIGIN = "https://majustudio-provider-media.designpedropaulo.workers.dev";
 
 export type PoyoTask = {
   id: string;
@@ -110,6 +111,15 @@ export function parsePoyoCredits(value: unknown, depth = 0, creditContext = fals
   return null;
 }
 
+export function publicProviderMediaUrl(value: string) {
+  const input = new URL(value);
+  if (!input.pathname.startsWith("/api/provider-media/")) return value;
+  const publicOrigin = new URL(PROVIDER_MEDIA_PUBLIC_ORIGIN);
+  input.protocol = publicOrigin.protocol;
+  input.host = publicOrigin.host;
+  return input.toString();
+}
+
 export class PoyoProvider {
   private readonly apiKey: string;
   private readonly baseUrl = "https://api.poyo.ai";
@@ -142,7 +152,8 @@ export class PoyoProvider {
   }
 
   async submitImage(input: { prompt: string; imageUrls?: string[] }) {
-    const imageUrls = [...new Set((input.imageUrls ?? []).map((value) => value.trim()).filter(Boolean))];
+    const imageUrls = [...new Set((input.imageUrls ?? []).map((value) => value.trim()).filter(Boolean))]
+      .map(publicProviderMediaUrl);
     if (imageUrls.length > 16) throw new Error("poyo_image_reference_limit_exceeded");
     const providerInput: Record<string, unknown> = {
       prompt: input.prompt,
@@ -165,27 +176,29 @@ export class PoyoProvider {
 
   async submit(input: { quote: VideoQuote; prompt: string; anchorUrl: string; sourceVideoUrl?: string | null }) {
     const prompt = input.prompt || "Preserve the MAJU identity and natural motion.";
+    const anchorUrl = publicProviderMediaUrl(input.anchorUrl);
+    const sourceVideoUrl = input.sourceVideoUrl ? publicProviderMediaUrl(input.sourceVideoUrl) : null;
     let providerInput: Record<string, unknown>;
 
     if (input.quote.mode === "video_replicate" && input.quote.engine === "kling") {
-      if (!input.sourceVideoUrl) throw new Error("poyo_source_video_required");
+      if (!sourceVideoUrl) throw new Error("poyo_source_video_required");
       providerInput = {
         prompt,
-        image_urls: [input.anchorUrl],
-        video_urls: [input.sourceVideoUrl],
+        image_urls: [anchorUrl],
+        video_urls: [sourceVideoUrl],
         character_orientation: "video",
         resolution: input.quote.resolution,
       };
     } else if (input.quote.mode === "video_replicate" && input.quote.engine === "seed") {
-      if (!input.sourceVideoUrl) throw new Error("poyo_source_video_required");
+      if (!sourceVideoUrl) throw new Error("poyo_source_video_required");
       providerInput = {
         prompt,
         duration: input.quote.durationSeconds,
         resolution: input.quote.resolution,
         aspect_ratio: "auto",
         generate_audio: false,
-        reference_image_urls: [input.anchorUrl],
-        reference_video_urls: [input.sourceVideoUrl],
+        reference_image_urls: [anchorUrl],
+        reference_video_urls: [sourceVideoUrl],
       };
     } else if (input.quote.mode === "video_animate" && input.quote.engine === "seed") {
       providerInput = {
@@ -194,7 +207,7 @@ export class PoyoProvider {
         resolution: input.quote.resolution,
         aspect_ratio: "auto",
         generate_audio: false,
-        image_urls: [input.anchorUrl],
+        image_urls: [anchorUrl],
       };
     } else {
       providerInput = {
@@ -202,7 +215,7 @@ export class PoyoProvider {
         duration: input.quote.durationSeconds,
         sound: false,
         aspect_ratio: "9:16",
-        image_urls: [input.anchorUrl],
+        image_urls: [anchorUrl],
       };
     }
 
