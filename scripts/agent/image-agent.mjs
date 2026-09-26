@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { generateInChatGPT, probeBrowser } from "./chatgpt-project.mjs";
+import { generateBatchInChatGPT, generateInChatGPT, probeBrowser } from "./chatgpt-project.mjs";
 import { probeGenerationTarget } from "./generation-readiness.mjs";
 import { accessHeaders } from "./access-client.mjs";
 
@@ -102,6 +102,10 @@ async function nextItem() {
   }
 }
 
+async function loadRun(runId) {
+  return (await api(`/api/generation-runs/${runId}`, { headers: auth() }, "load run")).run || null;
+}
+
 async function claim(id) {
   return api(`/api/generation-items/${id}/claim`, {
     method: "POST",
@@ -124,6 +128,18 @@ async function fail(id, code, message) {
     headers: auth({ "Content-Type": "application/json" }),
     body: JSON.stringify({ code, message }),
   }, "fail");
+}
+
+async function progressMany(items, value, stage) {
+  for (const item of items) await progress(item.id, value, stage);
+}
+
+async function failActiveRunItems(runId, code, message) {
+  try {
+    const latest = await loadRun(runId);
+    const active = (latest?.items || []).filter((item) => ["pending", "claimed", "running"].includes(item.status));
+    for (const item of active) await fail(item.id, code, message).catch(() => {});
+  } catch {}
 }
 
 function mimeForImagePath(filePath) {
@@ -205,6 +221,37 @@ function buildPrompt(request, labels) {
   ].filter(Boolean).join("\n\n");
 }
 
+function buildBatchPrompt(run, labels) {
+  const items = [...(run.items || [])].filter((item) => item.request?.purpose === "output").sort((a, b) => a.ordinal - b.ordinal);
+  const first = items[0]?.request;
+  const dna = first?.dna;
+  const rules = Array.isArray(dna?.rules) ? dna.rules : [];
+  const directions = items.map((item, index) => {
+    const text = String(item.request?.prompt || "Preserve the visual reference while keeping MAJU identity.").trim();
+    return `OUTPUT ${index + 1}: use BATCH REFERENCE ${index + 1} as the visual authority for that output. Direction: ${text}`;
+  });
+  return [
+    `Create exactly ${items.length} separate photorealistic images for MAJUSTUDIO in this single request.`,
+    "BATCH RULES — MUST FOLLOW:",
+    `1. Generate exactly ${items.length} individual image outputs, one per BATCH REFERENCE, in the same order.`,
+    "2. Do not combine references into a collage, grid, contact sheet or one shared scene.",
+    "3. Each output must be a separate generated image.",
+    "4. MAJU DNA is the highest authority for identity, face, body, skin, hair identity and canonical proportions.",
+    "5. Each BATCH REFERENCE is the visual authority only for its corresponding output's composition, pose, clothing, scene, framing, lighting and style unless it conflicts with DNA or user text.",
+    "CONTROLS FOR EVERY OUTPUT:",
+    `Composition: ${first?.controls?.composition || "free"}`,
+    `Clothes: ${first?.controls?.clothes || "free"}`,
+    `Scene: ${first?.controls?.scene || "free"}`,
+    `Identity: ${first?.controls?.identity || "free"}`,
+    dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "",
+    rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "",
+    labels.length ? `ATTACHMENTS IN ORDER:\n${labels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "",
+    "OUTPUT DIRECTIONS:",
+    directions.join("\n"),
+    `Return exactly ${items.length} generated images and no prose.`,
+  ].filter(Boolean).join("\n\n");
+}
+
 function dnaAttachments(dna) {
   const identityBoard = dna?.authorityAssetIds?.identityBoard;
   return identityBoard ? [[identityBoard, "MAJU IDENTITY BOARD — sole canonical visual identity authority"]] : [];
@@ -248,8 +295,44 @@ async function prepare(item) {
   return { dir, files, labels };
 }
 
+async function prepareBatch(run) {
+  const items = [...(run.items || [])].filter((item) => item.request?.purpose === "output").sort((a, b) => a.ordinal - b.ordinal);
+  if (!items.length) throw new Error("batch sem itens de saída");
+  const dir = path.join(TMP_DIR, `batch-${run.id}`);
+  mkdirSync(dir, { recursive: true });
+  const files = [];
+  const labels = [];
+  const seen = new Set();
+
+  const add = async (assetId, label, key = assetId) => {
+    if (!assetId || seen.has(key)) return;
+    seen.add(key);
+    const downloaded = await downloadAsset(assetId, path.join(dir, `${String(files.length + 1).padStart(2, "0")}-${assetId}`));
+    files.push(downloaded.filePath);
+    labels.push(label);
+  };
+
+  for (const [assetId, label] of dnaAttachments(items[0].request?.dna)) await add(assetId, label, `dna:${assetId}`);
+
+  const shared = (items[0].request?.references || []).filter((reference) => reference?.assetId && reference?.sourceKind !== "reference_batch");
+  for (const reference of shared) {
+    await add(reference.assetId, `SHARED REFERENCE — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`, `shared:${reference.assetId}`);
+  }
+
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    const reference = (item.request?.references || []).find((entry) => entry?.assetId && entry?.sourceKind === "reference_batch");
+    if (!reference?.assetId) throw new Error(`batch reference ${index + 1} ausente`);
+    await add(reference.assetId, `BATCH REFERENCE ${index + 1}${reference.name ? ` — ${reference.name}` : ""}`, `batch:${index}:${reference.assetId}`);
+  }
+
+  return { dir, files, labels, items };
+}
+
 function classify(error) {
   const message = error instanceof Error ? error.message : String(error);
+  if (/provider_refusal/i.test(message)) return { code: "chatgpt_refusal", message };
+  if (/provider_generation_failed/i.test(message)) return { code: "chatgpt_generation_failed", message };
   if (/project_not_found|project_url_not_active/i.test(message)) return { code: "chatgpt_project_not_found", message };
   if (/anex|upload|arquivo/i.test(message)) return { code: "chatgpt_attachment", message };
   if (/composer|prompt|botão de envio|envio do ChatGPT/i.test(message)) return { code: "chatgpt_composer", message };
@@ -316,6 +399,77 @@ async function processItem(item) {
   }
 }
 
+async function processImageBatch(seedItem) {
+  const run = await loadRun(seedItem.runId);
+  const batchItems = [...(run?.items || [])]
+    .filter((item) => item.request?.purpose === "output" && item.request?.kind === "image_batch")
+    .sort((a, b) => a.ordinal - b.ordinal);
+  if (!run || !batchItems.length) throw new Error(`image batch ${seedItem.runId} não encontrado`);
+
+  let live = { progress: 20, stage: `Preparando lote · 0/${batchItems.length}` };
+  let preparedDir = "";
+  const timer = setInterval(() => {
+    void heartbeat("working", JSON.stringify({ runId: run.id, batch: true, itemCount: batchItems.length, ...live })).catch(() => {});
+  }, 5000);
+  timer.unref?.();
+
+  try {
+    for (const item of batchItems) {
+      if (item.status === "pending") await claim(item.id);
+    }
+
+    live = { progress: 30, stage: `Preparando ${batchItems.length} referências` };
+    await progressMany(batchItems, live.progress, live.stage);
+    const prepared = await prepareBatch(run);
+    preparedDir = prepared.dir;
+
+    live = { progress: 40, stage: `Enviando lote único · ${batchItems.length} imagens` };
+    await progressMany(batchItems, live.progress, live.stage);
+
+    const resultPaths = await generateBatchInChatGPT({
+      text: buildBatchPrompt(run, prepared.labels),
+      files: prepared.files,
+      destDir: prepared.dir,
+      expectedCount: batchItems.length,
+      onSubmitted: () => {
+        live = { progress: 55, stage: `Gerando lote · 0/${batchItems.length}` };
+        void progressMany(batchItems, live.progress, live.stage).catch(() => {});
+      },
+      onImageDetected: (count) => {
+        const value = Math.min(75, 55 + Math.round((20 * count) / batchItems.length));
+        live = { progress: value, stage: `Gerando lote · ${count}/${batchItems.length} imagens prontas` };
+        void progressMany(batchItems, live.progress, live.stage).catch(() => {});
+      },
+      onDownloadStarted: (count) => {
+        live = { progress: Math.max(live.progress, 76), stage: `Baixando lote · ${count}/${batchItems.length}` };
+        void progressMany(batchItems, live.progress, live.stage).catch(() => {});
+      },
+    });
+
+    if (resultPaths.length !== batchItems.length) throw new Error(`batch_result_count_mismatch:${resultPaths.length}:${batchItems.length}`);
+
+    live = { progress: 85, stage: `Lote recebido · ${batchItems.length}/${batchItems.length}` };
+    await progressMany(batchItems, live.progress, live.stage);
+    live = { progress: 92, stage: "Salvando lote no Studio" };
+    await progressMany(batchItems, live.progress, live.stage);
+
+    for (let index = 0; index < batchItems.length; index += 1) {
+      await complete(batchItems[index].id, resultPaths[index]);
+    }
+    console.log(`100% · Lote concluído · ${batchItems.length}/${batchItems.length}`);
+  } catch (error) {
+    const classified = classify(error);
+    console.error(`${classified.code}: ${classified.message}`);
+    await failActiveRunItems(run.id, classified.code, classified.message);
+  } finally {
+    clearInterval(timer);
+    if (preparedDir) {
+      try { rmSync(preparedDir, { recursive: true, force: true }); } catch {}
+    }
+    await heartbeat("idle", null).catch(() => {});
+  }
+}
+
 async function main() {
   lock();
   try { rmSync(TMP_DIR, { recursive: true, force: true }); } catch {}
@@ -324,7 +478,7 @@ async function main() {
   let nextReadinessAt = Date.now() + READINESS_RETRY_MS;
   let pollDelay = POLL_MS;
   let lastLoggedError = "";
-  console.log("MAJUSTUDIO Image Agent V5");
+  console.log("MAJUSTUDIO Image Agent V6");
   console.log(`Studio: ${BASE_URL}`);
   console.log(`Project: ${String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJUSTUDIO")}`);
   console.log(`Session: ${SESSION_STARTED_AT}`);
@@ -341,7 +495,8 @@ async function main() {
         await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness, sessionStartedAt: SESSION_STARTED_AT }));
       } else {
         const item = await nextItem();
-        if (item) await processItem(item);
+        if (item?.request?.kind === "image_batch" && item?.request?.purpose === "output") await processImageBatch(item);
+        else if (item) await processItem(item);
         else await heartbeat("idle", JSON.stringify({ browser: probeBrowser(), readiness, sessionStartedAt: SESSION_STARTED_AT }));
       }
       pollDelay = POLL_MS;
