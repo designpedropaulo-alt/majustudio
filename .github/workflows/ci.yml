@@ -84,6 +84,7 @@ jobs:
         run: |
           json="$(curl --fail --silent --show-error \
             https://majustudio-provider-media.designpedropaulo.workers.dev/diagnostic/dna)"
+          echo "$json" | jq '{assetId,mimeType,sizeBytes,r2Key,r2Exists,r2Size,r2ContentType,head,get}'
           head_status="$(printf '%s' "$json" | jq -r '.head.status')"
           get_status="$(printf '%s' "$json" | jq -r '.get.status')"
           head_type="$(printf '%s' "$json" | jq -r '.head.contentType // ""')"
