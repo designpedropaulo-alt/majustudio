@@ -81,6 +81,10 @@ export default {
       });
     }
 
+    if (request.method === "GET" && url.pathname === "/diagnostic/latest-generation") {
+      return env.MAJUSTUDIO.fetch(new Request("https://majustudio.internal/api/provider-media-diagnostic/latest-generation", { method: "GET" }));
+    }
+
     if (!["GET", "HEAD"].includes(request.method) || !url.pathname.startsWith(PROVIDER_MEDIA_PREFIX)) {
       return new Response("Not found", { status: 404 });
     }
