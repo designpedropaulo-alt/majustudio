@@ -5,6 +5,7 @@
   z-index: 120;
 }
 .agentControl { position: relative; z-index: 95; }
+.agentControlBar { display:flex; align-items:center; gap:8px; }
 .agentPill {
   height: 34px;
   display: inline-flex;
@@ -19,6 +20,20 @@
   font-weight: 650;
   white-space: nowrap;
 }
+.agentCancelPill {
+  height:34px;
+  display:inline-flex;
+  align-items:center;
+  padding:0 12px;
+  border:1px solid color-mix(in srgb,#df6f6f 55%,var(--line));
+  border-radius:999px;
+  background:color-mix(in srgb,#df6f6f 10%,var(--surface));
+  color:#c45f5f;
+  font-size:10px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.agentCancelPill:disabled { opacity:.5; cursor:not-allowed; }
 .agentDot {
   width: 8px;
   height: 8px;
@@ -71,7 +86,9 @@ html[data-theme="dark"] .agentPanel { box-shadow: 0 28px 80px rgba(0,0,0,.5); }
 
 @media (max-width: 760px) {
   .canvasAgentControlMount { top: 13px; right: 112px; }
+  .agentControlBar { gap:5px; }
   .agentPill { max-width:112px; padding:0 9px; }
   .agentPill span:last-child { overflow:hidden; text-overflow:ellipsis; }
+  .agentCancelPill { padding:0 9px; font-size:9px; }
   .agentPanel { position:fixed; top:68px; right:10px; left:10px; width:auto; }
 }

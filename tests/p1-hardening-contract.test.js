@@ -23,7 +23,8 @@ describe("Stage 6 P1 hardening", () => {
     expect(browser).toContain("status: 'pending'");
     expect(browser).toContain("status: 'success'");
     expect(browser).toContain("status: 'error'");
-    expect(browser).toContain("authenticatedDownloadState(downloadFilename)");
+    expect(browser).toContain("authenticatedDownloadState(download.filename)");
+    expect(browser).toContain('downloadState.status !== "success"');
   });
 
   it("preserves the actual generated image type", () => {

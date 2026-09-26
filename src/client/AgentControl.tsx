@@ -127,10 +127,17 @@ export function AgentControl() {
 
   return (
     <div className="agentControl" ref={rootRef}>
-      <button className={`agentPill state-${state}`} type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open}>
-        <span className="agentDot" aria-hidden="true" />
-        <span>{LABEL[state]}</span>
-      </button>
+      <div className="agentControlBar">
+        <button className={`agentPill state-${state}`} type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open}>
+          <span className="agentDot" aria-hidden="true" />
+          <span>{LABEL[state]}</span>
+        </button>
+        {generating && (
+          <button className="agentCancelPill" type="button" disabled={busy} onClick={() => void cancelCurrent()}>
+            {busy ? "Cancelando…" : "Cancelar geração"}
+          </button>
+        )}
+      </div>
 
       {open && (
         <section className="agentPanel" aria-label="Controle do MAJU Agent">

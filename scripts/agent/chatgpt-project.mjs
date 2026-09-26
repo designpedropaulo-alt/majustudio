@@ -454,10 +454,11 @@ function currentGenerationState({ baselineTurnCount, baselineImageKeys, submitte
         const fresh = anchorIndex >= 0 ? turns.slice(anchorIndex + 1) : turns.slice(${Number(baselineTurnCount || 0)});
         const texts = [];
         const images = [];
-        const seen = new Set();
+        const seenSrc = new Set();
+        const seenKeys = new Set();
         const addImage = img => {
           const src = img.currentSrc || img.src || '';
-          if (!src || seen.has(src)) return;
+          if (!src || seenSrc.has(src)) return;
           const naturalWidth = img.naturalWidth || img.width || 0;
           const naturalHeight = img.naturalHeight || img.height || 0;
           const rect = img.getBoundingClientRect?.() || { width: 0, height: 0 };
@@ -468,7 +469,9 @@ function currentGenerationState({ baselineTurnCount, baselineImageKeys, submitte
           if (!generatedAlt && !(renderedLarge && naturalLarge)) return;
           let key = src;
           try { const u = new URL(src, location.href); key = u.searchParams.get('id') || src; } catch {}
-          seen.add(src);
+          seenSrc.add(src);
+          if (seenKeys.has(key)) return;
+          seenKeys.add(key);
           images.push({ src, key, area: Math.max(rect.width * rect.height, naturalWidth * naturalHeight), generatedAlt });
         };
 
@@ -482,35 +485,38 @@ function currentGenerationState({ baselineTurnCount, baselineImageKeys, submitte
           for (const img of root.querySelectorAll('img')) addImage(img);
         }
 
-        if (!images.length) {
-          const composer = ${composerExpression()};
-          const composerArea = composer ? (composer.closest('form') || composer.parentElement) : null;
-          const candidates = [...document.querySelectorAll('main img, [role="main"] img, article img, img')];
-          for (const img of candidates) {
-            if (composerArea?.contains(img)) continue;
-            if (img.closest('[data-message-author-role="user"]')) continue;
-            const turn = img.closest('[data-testid^="conversation-turn-"]');
-            if (turn) {
-              const user = turn.matches?.('[data-message-author-role="user"]') ? turn : turn.querySelector?.('[data-message-author-role="user"]');
-              if (user) continue;
-            }
-            addImage(img);
+        const composer = ${composerExpression()};
+        const composerArea = composer ? (composer.closest('form') || composer.parentElement) : null;
+        const candidates = [...document.querySelectorAll('main img, [role="main"] img, article img, img')];
+        for (const img of candidates) {
+          if (composerArea?.contains(img)) continue;
+          if (img.closest('[data-message-author-role="user"]')) continue;
+          const turn = img.closest('[data-testid^="conversation-turn-"]');
+          if (turn) {
+            const user = turn.matches?.('[data-message-author-role="user"]') ? turn : turn.querySelector?.('[data-message-author-role="user"]');
+            if (user) continue;
           }
+          addImage(img);
         }
 
-        images.sort((a, b) => (Number(b.generatedAlt) - Number(a.generatedAlt)) || (b.area - a.area));
         const baseline = ${JSON.stringify(baselineImageKeys || [])};
-        const newImage = images.find(img => !baseline.includes(img.key)) || null;
-        return JSON.stringify({ freshTurnCount: fresh.length, assistantText: texts.join('\\n'), newImage });
+        const newImages = images.filter(img => !baseline.includes(img.key));
+        const main = document.querySelector('main, [role="main"]');
+        const pageText = (main?.innerText || '').trim();
+        return JSON.stringify({ freshTurnCount: fresh.length, assistantText: texts.join('\\n'), pageText, newImages });
       })()
     `));
   } catch {
-    return { freshTurnCount: 0, assistantText: "", newImage: null };
+    return { freshTurnCount: 0, assistantText: "", pageText: "", newImages: [] };
   }
 }
 
 function isRefusal(text) {
-  return /(?:não\s+(?:posso|consigo)|nao\s+(?:posso|consigo)|não foi possível|nao foi possivel|falha ao gerar|sistema de segurança|safety|policy|bloquead[oa]|não posso ajudar|nao posso ajudar)/i.test(String(text || ""));
+  return /(?:não\s+(?:posso|consigo)|nao\s+(?:posso|consigo)|não foi possível|nao foi possivel|falha ao gerar|sistema de segurança|safety|policy|bloquead[oa]s?|não posso ajudar|nao posso ajudar)/i.test(String(text || ""));
+}
+
+function isProviderFailurePage(text) {
+  return /(?:tentativas?\s+(?:foram\s+)?bloquead[oa]s?|não foi possível gerar|nao foi possivel gerar|falha(?:ram)?\s+(?:ao|na)\s+gera(?:r|ção)|image generation failed|generation failed|blocked by (?:the )?system)/i.test(String(text || ""));
 }
 
 function startAuthenticatedImageDownload(src, filename) {
@@ -611,7 +617,8 @@ export function probeGenerationTarget() {
   };
 }
 
-export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted, onImageDetected, onDownloadStarted }) {
+async function generateImagesInChatGPT({ text, files = [], destDir, expectedCount = 1, timeoutMs = 320_000, onSubmitted, onImageDetected, onDownloadStarted }) {
+  const wanted = Math.max(1, Math.round(Number(expectedCount) || 1));
   mkdirSync(destDir, { recursive: true });
   let submitted = false;
   try {
@@ -638,30 +645,33 @@ export async function generateInChatGPT({ text, files = [], destDir, timeoutMs =
     const submittedTurnId = waitForSubmittedUserTurn(text, baseline.turnCount || 0);
 
     const started = Date.now();
-    let downloadPath = "";
-    let downloadFilename = "";
-    let detectedKey = "";
+    const downloads = new Map();
+    const completed = [];
+    let discoveryOrder = 0;
 
     while (Date.now() - started < timeoutMs) {
-      if (downloadFilename) {
-        const downloadState = authenticatedDownloadState(downloadFilename);
+      for (const [key, download] of [...downloads.entries()]) {
+        const downloadState = authenticatedDownloadState(download.filename);
         if (downloadState.status === "error") throw new Error(`download: ${downloadState.error || "falha no download autenticado"}`);
-      }
-
-      if (downloadPath && existsSync(downloadPath)) {
+        if (downloadState.status !== "success" || !existsSync(download.path)) continue;
         try {
-          if (statSync(downloadPath).size >= MIN_IMAGE_BYTES) {
-            const imageType = detectDownloadedImageType(downloadPath);
-            const dest = path.join(destDir, `maju-${Date.now()}${imageType.extension}`);
-            copyFileSync(downloadPath, dest);
-            try { unlinkSync(downloadPath); } catch {}
-            closeGenerationTab();
-            focusPreviousTab();
-            return dest;
-          }
+          if (statSync(download.path).size < MIN_IMAGE_BYTES) continue;
+          const imageType = detectDownloadedImageType(download.path);
+          const dest = path.join(destDir, `maju-${String(download.order + 1).padStart(2, "0")}-${Date.now()}${imageType.extension}`);
+          copyFileSync(download.path, dest);
+          try { unlinkSync(download.path); } catch {}
+          completed.push({ key, order: download.order, path: dest });
+          downloads.delete(key);
         } catch (error) {
           if (error instanceof Error && error.message.startsWith("download:")) throw error;
         }
+      }
+
+      if (completed.length >= wanted) {
+        const ordered = completed.sort((a, b) => a.order - b.order).slice(0, wanted).map((entry) => entry.path);
+        closeGenerationTab();
+        focusPreviousTab();
+        return ordered;
       }
 
       const state = currentGenerationState({
@@ -670,25 +680,45 @@ export async function generateInChatGPT({ text, files = [], destDir, timeoutMs =
         submittedTurnId,
       });
 
-      if (state.newImage?.src && state.newImage.key && state.newImage.key !== detectedKey) {
-        detectedKey = state.newImage.key;
-        onImageDetected?.();
-        downloadFilename = `majustudio-agent-${Date.now()}.bin`;
-        downloadPath = path.join(DOWNLOADS_DIR, downloadFilename);
-        if (startAuthenticatedImageDownload(state.newImage.src, downloadFilename) !== "__DOWNLOAD_STARTED__") {
+      for (const image of state.newImages || []) {
+        if (!image?.src || !image?.key) continue;
+        if (downloads.has(image.key) || completed.some((entry) => entry.key === image.key)) continue;
+        if (downloads.size + completed.length >= wanted) break;
+        const order = discoveryOrder++;
+        onImageDetected?.(Math.min(wanted, order + 1), wanted);
+        const filename = `majustudio-agent-${Date.now()}-${order + 1}.bin`;
+        const downloadPath = path.join(DOWNLOADS_DIR, filename);
+        if (startAuthenticatedImageDownload(image.src, filename) !== "__DOWNLOAD_STARTED__") {
           throw new Error("download: falha ao iniciar download da imagem");
         }
-        onDownloadStarted?.();
-      } else if (state.freshTurnCount > 0 && isRefusal(state.assistantText)) {
+        downloads.set(image.key, { filename, path: downloadPath, order });
+        onDownloadStarted?.(Math.min(wanted, order + 1), wanted);
+      }
+
+      if (state.freshTurnCount > 0 && isRefusal(state.assistantText)) {
         throw new Error(`provider_refusal: ${String(state.assistantText).replace(/\s+/g, " ").slice(0, 500)}`);
+      }
+      if (isProviderFailurePage(state.pageText)) {
+        throw new Error(`provider_generation_failed: ${String(state.pageText).replace(/\s+/g, " ").slice(-500)}`);
       }
       await new Promise(resolve => setTimeout(resolve, 1500));
     }
 
-    throw new Error("timeout: tempo esgotado esperando a imagem gerada");
+    throw new Error(`timeout: tempo esgotado esperando ${wanted} imagem(ns) gerada(s); recebidas ${completed.length}`);
   } finally {
     if (!submitted) focusPreviousTab();
     closeGenerationTab();
     focusPreviousTab();
   }
+}
+
+export async function generateInChatGPT(options) {
+  const results = await generateImagesInChatGPT({ ...options, expectedCount: 1 });
+  return results[0];
+}
+
+export async function generateBatchInChatGPT({ expectedCount, ...options }) {
+  const wanted = Math.max(1, Math.round(Number(expectedCount) || 1));
+  const timeoutMs = options.timeoutMs ?? Math.min(15 * 60_000, Math.max(320_000, wanted * 90_000));
+  return generateImagesInChatGPT({ ...options, expectedCount: wanted, timeoutMs });
 }
