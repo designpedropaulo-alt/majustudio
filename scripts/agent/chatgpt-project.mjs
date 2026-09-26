@@ -9,6 +9,8 @@ const DEFAULT_GENERATION_ROOT_URL = "https://chatgpt.com/g/g-p-6ab5df7f3fc88191a
 const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-";
 
 let activeGenerationTabMarker = "";
+let activeGenerationWindowId = null;
+let activeGenerationTabId = null;
 let previousTabUrl = "";
 
 function runAppleScript(source) {
@@ -67,6 +69,14 @@ function activeChromeTabUrl() {
   }
 }
 
+function rememberGenerationTabIdentity() {
+  const raw = runAppleScript(`tell application "Google Chrome" to return (id of front window as text) & ":" & (id of active tab of front window as text)`);
+  const [windowId, tabId] = raw.split(":").map(Number);
+  if (!Number.isFinite(windowId) || !Number.isFinite(tabId)) throw new Error("não consegui identificar a aba isolada de geração");
+  activeGenerationWindowId = windowId;
+  activeGenerationTabId = tabId;
+}
+
 function openChromeTab(url) {
   const out = runJxa(`
     const chrome = Application("Google Chrome");
@@ -78,6 +88,7 @@ function openChromeTab(url) {
     "ok:" + win.tabs.length;
   `);
   if (!out.startsWith("ok:")) throw new Error("não abriu aba no Chrome: " + out);
+  rememberGenerationTabIdentity();
 }
 
 function activeChromeEval(js) {
@@ -89,24 +100,19 @@ function activeChromeEval(js) {
 }
 
 function generationChromeEval(js) {
-  if (!activeGenerationTabMarker) throw new Error("aba isolada de geração ainda não foi marcada");
-  const key = generationChatKey();
-  const marker = activeGenerationTabMarker;
+  if (!Number.isFinite(activeGenerationWindowId) || !Number.isFinite(activeGenerationTabId)) {
+    throw new Error("aba isolada de geração ainda não foi identificada");
+  }
   const out = runAppleScript(`
     tell application "Google Chrome"
-      repeat with w in windows
-        repeat with t in tabs of w
-          try
-            set u to URL of t
-            if u contains ${JSON.stringify(key)} then
-              set tabMarker to execute t javascript "window.name"
-              if tabMarker is ${JSON.stringify(marker)} then
-                return execute t javascript ${JSON.stringify(js)}
-              end if
-            end if
-          end try
+      if not (exists window id ${Number(activeGenerationWindowId)}) then return "__MAJUSTUDIO_GENERATION_CHAT_NOT_FOUND__"
+      tell window id ${Number(activeGenerationWindowId)}
+        repeat with t in tabs
+          if (id of t) is ${Number(activeGenerationTabId)} then
+            return execute t javascript ${JSON.stringify(js)}
+          end if
         end repeat
-      end repeat
+      end tell
       return "__MAJUSTUDIO_GENERATION_CHAT_NOT_FOUND__"
     end tell
   `);
@@ -115,28 +121,22 @@ function generationChromeEval(js) {
 }
 
 function focusGenerationTab() {
-  if (!activeGenerationTabMarker) throw new Error("aba isolada de geração ainda não foi marcada");
-  const key = generationChatKey();
-  const marker = activeGenerationTabMarker;
+  if (!Number.isFinite(activeGenerationWindowId) || !Number.isFinite(activeGenerationTabId)) {
+    throw new Error("aba isolada de geração ainda não foi identificada");
+  }
   const out = runAppleScript(`
     tell application "Google Chrome"
-      repeat with w in windows
-        set tabCount to count of tabs of w
-        repeat with i from 1 to tabCount
-          set t to tab i of w
-          try
-            set u to URL of t
-            if u contains ${JSON.stringify(key)} then
-              set tabMarker to execute t javascript "window.name"
-              if tabMarker is ${JSON.stringify(marker)} then
-                set active tab index of w to i
-                set index of w to 1
-                activate
-                return "ok"
-              end if
-            end if
-          end try
-        end repeat
+      if not (exists window id ${Number(activeGenerationWindowId)}) then return "not-found"
+      set w to window id ${Number(activeGenerationWindowId)}
+      set tabCount to count of tabs of w
+      repeat with i from 1 to tabCount
+        set t to tab i of w
+        if (id of t) is ${Number(activeGenerationTabId)} then
+          set active tab index of w to i
+          set index of w to 1
+          activate
+          return "ok"
+        end if
       end repeat
       return "not-found"
     end tell
@@ -190,28 +190,54 @@ function closeStaleGenerationTabs() {
 }
 
 function closeGenerationTab() {
-  if (!activeGenerationTabMarker) return;
-  const marker = activeGenerationTabMarker;
-  try {
-    runAppleScript(`
-      tell application "Google Chrome"
-        repeat with w in windows
+  let closed = false;
+  if (Number.isFinite(activeGenerationWindowId) && Number.isFinite(activeGenerationTabId)) {
+    try {
+      const out = runAppleScript(`
+        tell application "Google Chrome"
+          if not (exists window id ${Number(activeGenerationWindowId)}) then return "closed"
+          set w to window id ${Number(activeGenerationWindowId)}
           repeat with i from (count of tabs of w) to 1 by -1
             set t to tab i of w
-            try
-              set tabMarker to execute t javascript "window.name"
-              if tabMarker is ${JSON.stringify(marker)} then
-                close t
-                return "closed"
-              end if
-            end try
+            if (id of t) is ${Number(activeGenerationTabId)} then
+              close t
+              return "closed"
+            end if
           end repeat
-        end repeat
-        return "not-found"
-      end tell
-    `);
-  } catch {}
+          return "not-found"
+        end tell
+      `);
+      closed = out === "closed";
+    } catch {}
+  }
+
+  if (!closed && activeGenerationTabMarker) {
+    const marker = activeGenerationTabMarker;
+    try {
+      closed = runAppleScript(`
+        tell application "Google Chrome"
+          repeat with w in windows
+            repeat with i from (count of tabs of w) to 1 by -1
+              set t to tab i of w
+              try
+                set tabMarker to execute t javascript "window.name"
+                if tabMarker is ${JSON.stringify(marker)} then
+                  close t
+                  return "closed"
+                end if
+              end try
+            end repeat
+          end repeat
+          return "not-found"
+        end tell
+      `) === "closed";
+    } catch {}
+  }
+
   activeGenerationTabMarker = "";
+  activeGenerationWindowId = null;
+  activeGenerationTabId = null;
+  return closed;
 }
 
 function waitReadyActive(timeoutMs = 60_000) {
@@ -350,7 +376,7 @@ function normalizeText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
 }
 
-function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
+function waitForSubmittedUserTurn(text, baselineTurnCount = 0, timeoutMs = 12_000) {
   const expected = normalizeText(text);
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -358,6 +384,7 @@ function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
       const raw = generationChromeEval(`
         (() => {
           const expected = ${JSON.stringify(expected)};
+          const baselineTurnCount = ${Number(baselineTurnCount || 0)};
           const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim();
           const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
           for (let i = turns.length - 1; i >= 0; i -= 1) {
@@ -369,6 +396,10 @@ function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
               return turn.getAttribute('data-testid') || '__confirmed_user_turn__';
             }
           }
+          if (turns.length > baselineTurnCount) return '__confirmed_user_turn__';
+          const composer = ${composerExpression()};
+          const composerText = composer ? normalize(composer.innerText || composer.textContent || composer.value || '') : '';
+          if (!composerText) return '__submitted_without_turn_id__';
           return '';
         })()
       `);
@@ -376,7 +407,7 @@ function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
     } catch {}
     sleepSync(250);
   }
-  throw new Error("não consegui confirmar o turno atual enviado ao ChatGPT");
+  throw new Error("não consegui confirmar que o envio saiu do composer do ChatGPT");
 }
 
 function currentGenerationState({ baselineTurnCount, baselineImageKeys, submittedTurnId }) {
@@ -385,7 +416,7 @@ function currentGenerationState({ baselineTurnCount, baselineImageKeys, submitte
       (() => {
         const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
         const anchor = ${JSON.stringify(submittedTurnId)};
-        const anchorIndex = anchor && anchor !== '__confirmed_user_turn__' ? turns.findIndex(t => t.getAttribute('data-testid') === anchor) : -1;
+        const anchorIndex = anchor && !anchor.startsWith('__') ? turns.findIndex(t => t.getAttribute('data-testid') === anchor) : -1;
         const fresh = anchorIndex >= 0 ? turns.slice(anchorIndex + 1) : turns.slice(${Number(baselineTurnCount || 0)});
         const texts = [];
         const images = [];
@@ -506,10 +537,10 @@ export async function generateInChatGPT({ text, files = [], destDir, timeoutMs =
     sleepSync(350);
     pressEnter();
 
-    const submittedTurnId = waitForSubmittedUserTurn(text);
-    submitted = true;
     focusPreviousTab();
+    submitted = true;
     onSubmitted?.();
+    const submittedTurnId = waitForSubmittedUserTurn(text, baseline.turnCount || 0);
 
     const started = Date.now();
     let downloadPath = "";
