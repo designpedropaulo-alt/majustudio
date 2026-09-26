@@ -2,6 +2,12 @@ import type { VideoQuote } from "../shared/video";
 
 type JsonRecord = Record<string, unknown>;
 
+export const POYO_IMAGE_MODEL = "gpt-image-2.5-flare";
+export const POYO_IMAGE_QUALITY = "medium";
+export const POYO_IMAGE_RESOLUTION = "2K";
+export const POYO_IMAGE_SIZE = "9:16";
+export const POYO_IMAGE_ESTIMATED_CREDITS = 5.99;
+
 export type PoyoTask = {
   id: string;
   status: "queued" | "running" | "succeeded" | "failed";
@@ -133,6 +139,28 @@ export class PoyoProvider {
   async getBalance() {
     const payload = await this.request("/api/user/balance");
     return parsePoyoCredits(payload);
+  }
+
+  async submitImage(input: { prompt: string; imageUrls?: string[] }) {
+    const imageUrls = [...new Set((input.imageUrls ?? []).map((value) => value.trim()).filter(Boolean))];
+    if (imageUrls.length > 16) throw new Error("poyo_image_reference_limit_exceeded");
+    const providerInput: Record<string, unknown> = {
+      prompt: input.prompt,
+      size: POYO_IMAGE_SIZE,
+      resolution: POYO_IMAGE_RESOLUTION,
+      quality: POYO_IMAGE_QUALITY,
+      background: "auto",
+      output_format: "png",
+    };
+    if (imageUrls.length) providerInput.image_urls = imageUrls;
+
+    const payload = await this.request("/api/generate/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: POYO_IMAGE_MODEL, input: providerInput }),
+    });
+    const row = asRecord(payload);
+    return normalizeTask(row?.data ?? row ?? payload);
   }
 
   async submit(input: { quote: VideoQuote; prompt: string; anchorUrl: string; sourceVideoUrl?: string | null }) {
