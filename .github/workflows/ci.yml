@@ -55,6 +55,9 @@ jobs:
       - name: Deploy production
         run: npm run deploy
 
+      - name: Deploy public provider media worker
+        run: npx wrangler deploy -c wrangler.provider-media.toml
+
       - name: Verify production health
         run: |
           test -n "$CF_ACCESS_CLIENT_ID"
@@ -67,6 +70,18 @@ jobs:
             -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
             -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
             https://majustudio.designpedropaulo.workers.dev/api/health/infra
+
+      - name: Verify public provider media transport
+        run: |
+          curl --fail --silent --show-error \
+            https://majustudio-provider-media.designpedropaulo.workers.dev/health
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            'https://majustudio-provider-media.designpedropaulo.workers.dev/api/provider-media/test?exp=9999999999&sig=test')"
+          if [ "$status" != "403" ]; then
+            echo "::error::Expected signed-media rejection from main Worker, got HTTP $status"
+            exit 1
+          fi
+          echo "PASS: public provider-media proxy reaches HMAC-protected main route"
 
       - name: Verify PoYo worker secrets
         run: |

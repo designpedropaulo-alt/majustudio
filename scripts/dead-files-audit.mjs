@@ -9,6 +9,7 @@ const roots = ["src", "scripts/agent"];
 const entrypoints = [
   "src/client/main.tsx",
   "src/server/entry.ts",
+  "src/provider-media/entry.ts",
   "scripts/agent/boot.mjs",
   "scripts/agent/image-agent.mjs",
   "scripts/agent/macos-service.mjs",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePoyoCredits } from "../src/server/poyo";
+import { parsePoyoCredits, publicProviderMediaUrl, PROVIDER_MEDIA_PUBLIC_ORIGIN } from "../src/server/poyo";
 
 describe("PoYo balance parser", () => {
   it("reads direct credits", () => {
@@ -16,5 +16,17 @@ describe("PoYo balance parser", () => {
 
   it("reads alternate available balance envelopes", () => {
     expect(parsePoyoCredits({ result: { available_balance: "99" } })).toBe(99);
+  });
+});
+
+describe("PoYo provider-media transport", () => {
+  it("rewrites only signed provider-media URLs to the dedicated public worker", () => {
+    const signed = "https://majustudio.designpedropaulo.workers.dev/api/provider-media/asset-1?exp=123&sig=abc";
+    expect(publicProviderMediaUrl(signed)).toBe(`${PROVIDER_MEDIA_PUBLIC_ORIGIN}/api/provider-media/asset-1?exp=123&sig=abc`);
+  });
+
+  it("leaves unrelated URLs untouched", () => {
+    const url = "https://example.com/reference.png";
+    expect(publicProviderMediaUrl(url)).toBe(url);
   });
 });

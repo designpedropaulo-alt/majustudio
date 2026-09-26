@@ -8,18 +8,19 @@ describe("PoYo live schema contract", () => {
   it("uses GPT Image 2.5 Sunburst image_urls contract", () => {
     expect(provider).toContain('POYO_IMAGE_MODEL = "gpt-image-2.5-sunburst"');
     expect(provider).toContain("providerInput.image_urls = imageUrls");
+    expect(provider).toContain(".map(publicProviderMediaUrl)");
   });
 
   it("uses the required Kling motion-control fields", () => {
-    expect(provider).toContain("image_urls: [input.anchorUrl]");
-    expect(provider).toContain("video_urls: [input.sourceVideoUrl]");
+    expect(provider).toContain("image_urls: [anchorUrl]");
+    expect(provider).toContain("video_urls: [sourceVideoUrl]");
     expect(provider).toContain('character_orientation: "video"');
     expect(video).toContain("estimatedCredits: 8");
   });
 
   it("uses Seedance reference fields for motion replication", () => {
-    expect(provider).toContain("reference_image_urls: [input.anchorUrl]");
-    expect(provider).toContain("reference_video_urls: [input.sourceVideoUrl]");
+    expect(provider).toContain("reference_image_urls: [anchorUrl]");
+    expect(provider).toContain("reference_video_urls: [sourceVideoUrl]");
     expect(provider).toContain('aspect_ratio: "auto"');
   });
 

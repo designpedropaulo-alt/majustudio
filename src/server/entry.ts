@@ -17,6 +17,13 @@ type RootBindings = AccessBindings & {
 const root = new Hono<{ Bindings: RootBindings }>();
 
 root.use("/api/*", async (c, next) => {
+  // Provider media is already protected by a short-lived HMAC signature in generationRoutes.
+  // This exception is needed only for the dedicated public media proxy service binding;
+  // the main workers.dev hostname remains protected by Cloudflare Access at the edge.
+  if (c.req.path.startsWith("/api/provider-media/")) {
+    await next();
+    return;
+  }
   const denial = await requireStudioAccess(c.req.raw, c.env);
   if (denial) return denial;
   await next();
