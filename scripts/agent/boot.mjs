@@ -13,6 +13,7 @@ const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
 const IMAGE_AGENT_PATH = path.join(SCRIPT_DIR, "image-agent.mjs");
 const IMAGE_AGENT_LOCK_PATH = path.join(os.tmpdir(), "majustudio-image-agent.lock");
 const POLL_MS = 3000;
+const MAX_POLL_BACKOFF_MS = 30_000;
 const RESTART_BACKOFF_MS = 4000;
 const PROJECT_NAME = "MAJUSTUDIO";
 const PROJECT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project";
@@ -236,6 +237,8 @@ async function main() {
   console.log("Boot iniciado. O estado Ativo/Pausado vem do Studio.");
 
   await reclaimOrphanAgent();
+  let pollDelay = POLL_MS;
+  let lastLoggedError = "";
 
   for (;;) {
     try {
@@ -243,12 +246,16 @@ async function main() {
       await reconcile(control);
       const state = desiredState === "paused" ? "paused" : childAlive() ? "active" : lastError ? "recovering" : "starting";
       await bootHeartbeat(state);
+      pollDelay = POLL_MS;
+      lastLoggedError = "";
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
-      console.error("boot:", lastError);
+      if (lastError !== lastLoggedError) console.error("boot:", lastError);
+      lastLoggedError = lastError;
+      pollDelay = Math.min(MAX_POLL_BACKOFF_MS, Math.max(POLL_MS, pollDelay * 2));
       await bootHeartbeat("error").catch(() => {});
     }
-    await sleep(POLL_MS);
+    await sleep(pollDelay);
   }
 }
 

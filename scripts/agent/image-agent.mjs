@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -14,6 +14,7 @@ const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
 const TMP_DIR = path.join(os.tmpdir(), "majustudio-image-agent");
 const LOCK_PATH = path.join(os.tmpdir(), "majustudio-image-agent.lock");
 const POLL_MS = 4000;
+const MAX_POLL_BACKOFF_MS = 30_000;
 const READINESS_RETRY_MS = 30_000;
 const SESSION_STARTED_AT = new Date().toISOString();
 
@@ -125,9 +126,17 @@ async function fail(id, code, message) {
   }, "fail");
 }
 
+function mimeForImagePath(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".avif") return "image/avif";
+  return "image/png";
+}
+
 async function complete(id, filePath) {
   const form = new FormData();
-  form.append("file", new Blob([readFileSync(filePath)], { type: "image/png" }), path.basename(filePath));
+  form.append("file", new Blob([readFileSync(filePath)], { type: mimeForImagePath(filePath) }), path.basename(filePath));
   return api(`/api/generation-items/${id}/complete`, { method: "POST", headers: auth(), body: form }, "complete");
 }
 
@@ -255,6 +264,7 @@ async function processItem(item) {
   console.log(`\n=== Item ${item.ordinal + 1} · run ${item.runId} · ${item.request?.purpose || "output"} ===`);
   await claim(item.id);
   let live = { progress: 20, stage: "Agent assumiu" };
+  let preparedDir = "";
   const timer = setInterval(() => {
     void heartbeat("working", JSON.stringify({ itemId: item.id, runId: item.runId, ...live })).catch(() => {});
   }, 5000);
@@ -264,6 +274,7 @@ async function processItem(item) {
     live = { progress: 30, stage: item.request?.purpose === "video_anchor" ? "Extraindo frame do vídeo" : "Preparando referências" };
     await progress(item.id, live.progress, live.stage);
     const prepared = await prepare(item);
+    preparedDir = prepared.dir;
 
     live = { progress: 40, stage: "Enviando para geração" };
     await progress(item.id, live.progress, live.stage);
@@ -276,11 +287,19 @@ async function processItem(item) {
         live = { progress: 55, stage: item.request?.purpose === "video_anchor" ? "Criando âncora MAJU" : "Gerando imagem" };
         void progress(item.id, live.progress, live.stage).catch(() => {});
       },
+      onImageDetected: () => {
+        live = { progress: 70, stage: "Imagem pronta" };
+        void progress(item.id, live.progress, live.stage).catch(() => {});
+      },
+      onDownloadStarted: () => {
+        live = { progress: 78, stage: "Baixando resultado" };
+        void progress(item.id, live.progress, live.stage).catch(() => {});
+      },
     });
 
-    live = { progress: 80, stage: "Resultado recebido" };
+    live = { progress: 85, stage: "Resultado recebido" };
     await progress(item.id, live.progress, live.stage);
-    live = { progress: 90, stage: "Salvando resultado" };
+    live = { progress: 92, stage: "Salvando resultado" };
     await progress(item.id, live.progress, live.stage);
     await complete(item.id, resultPath);
     console.log("100% · Concluído");
@@ -290,15 +309,21 @@ async function processItem(item) {
     await fail(item.id, classified.code, classified.message).catch(() => {});
   } finally {
     clearInterval(timer);
+    if (preparedDir) {
+      try { rmSync(preparedDir, { recursive: true, force: true }); } catch {}
+    }
     await heartbeat("idle", null).catch(() => {});
   }
 }
 
 async function main() {
   lock();
+  try { rmSync(TMP_DIR, { recursive: true, force: true }); } catch {}
   mkdirSync(TMP_DIR, { recursive: true });
   let readiness = probeGenerationTarget();
   let nextReadinessAt = Date.now() + READINESS_RETRY_MS;
+  let pollDelay = POLL_MS;
+  let lastLoggedError = "";
   console.log("MAJUSTUDIO Image Agent V5");
   console.log(`Studio: ${BASE_URL}`);
   console.log(`Project: ${String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJUSTUDIO")}`);
@@ -319,11 +344,16 @@ async function main() {
         if (item) await processItem(item);
         else await heartbeat("idle", JSON.stringify({ browser: probeBrowser(), readiness, sessionStartedAt: SESSION_STARTED_AT }));
       }
+      pollDelay = POLL_MS;
+      lastLoggedError = "";
     } catch (error) {
-      console.error("agent:", error instanceof Error ? error.message : error);
-      await heartbeat("error", error instanceof Error ? error.message : String(error)).catch(() => {});
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== lastLoggedError) console.error("agent:", message);
+      lastLoggedError = message;
+      pollDelay = Math.min(MAX_POLL_BACKOFF_MS, Math.max(POLL_MS, pollDelay * 2));
+      await heartbeat("error", message).catch(() => {});
     }
-    await sleep(POLL_MS);
+    await sleep(pollDelay);
   }
 }
 
