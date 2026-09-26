@@ -86,3 +86,55 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) =>
     signedPath: await signedPath(secret, row.asset_id),
   });
 });
+
+providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/latest-generation", async (c) => {
+  const run = await c.env.DB.prepare(
+    `SELECT id,kind,engine,status,progress,stage,error_code,error_message,created_at,updated_at,completed_at
+     FROM generation_runs
+     ORDER BY created_at DESC
+     LIMIT 1`,
+  ).first<{
+    id: string; kind: string; engine: string; status: string; progress: number; stage: string;
+    error_code: string | null; error_message: string | null; created_at: string; updated_at: string; completed_at: string | null;
+  }>();
+  if (!run) return c.json({ error: "generation_run_not_found" }, 404);
+
+  const items = await c.env.DB.prepare(
+    `SELECT id,ordinal,status,progress,stage,provider_job_id,error_code,error_message,created_at,updated_at,completed_at
+     FROM generation_items
+     WHERE run_id=?1
+     ORDER BY ordinal ASC`,
+  ).bind(run.id).all<{
+    id: string; ordinal: number; status: string; progress: number; stage: string; provider_job_id: string | null;
+    error_code: string | null; error_message: string | null; created_at: string; updated_at: string; completed_at: string | null;
+  }>();
+
+  return c.json({
+    run: {
+      id: run.id,
+      kind: run.kind,
+      engine: run.engine,
+      status: run.status,
+      progress: run.progress,
+      stage: run.stage,
+      errorCode: run.error_code,
+      errorMessage: run.error_message,
+      createdAt: run.created_at,
+      updatedAt: run.updated_at,
+      completedAt: run.completed_at,
+    },
+    items: (items.results ?? []).map((item) => ({
+      id: item.id,
+      ordinal: item.ordinal,
+      status: item.status,
+      progress: item.progress,
+      stage: item.stage,
+      providerJobId: item.provider_job_id,
+      errorCode: item.error_code,
+      errorMessage: item.error_message,
+      createdAt: item.created_at,
+      updatedAt: item.updated_at,
+      completedAt: item.completed_at,
+    })),
+  });
+});
