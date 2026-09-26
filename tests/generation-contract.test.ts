@@ -97,7 +97,7 @@ describe("generation orchestration contract", () => {
     expect(built.items.every((item) => item.dna?.authorityAssetIds.identityBoard === "board-1")).toBe(true);
   });
 
-  it("creates an automatic ChatGPT anchor before motion transfer when no anchor is connected", () => {
+  it("creates an automatic PoYo image anchor before motion transfer when no anchor is connected", () => {
     const upload = { ...node("u", "upload"), assetId: "video-1" };
     const replicate = node("vr", "video_replicate", "Preservar o look do vídeo");
     replicate.videoEngine = "kling";
@@ -113,14 +113,14 @@ describe("generation orchestration contract", () => {
     expect(built.run.engine).toBe("poyo_kling");
     expect(built.items).toHaveLength(2);
     expect(built.items[0].purpose).toBe("video_anchor");
-    expect(built.items[0].engine).toBe("chatgpt");
+    expect(built.items[0].engine).toBe("poyo_image");
     expect(built.items[1].purpose).toBe("output");
     expect(built.items[1].dependsOnOrdinal).toBe(0);
     expect(built.items[1].video?.anchorMode).toBe("automatic");
     expect(built.items[1].video?.sourceVideoAssetId).toBe("video-1");
   });
 
-  it("uses a manually connected image as the motion anchor without creating a ChatGPT anchor item", () => {
+  it("uses a manually connected image as the motion anchor without creating an automatic anchor item", () => {
     const upload = { ...node("u", "upload"), assetId: "video-1" };
     const anchor = { ...node("ri", "result_image"), assetId: "image-1" };
     const replicate = node("vr", "video_replicate");
