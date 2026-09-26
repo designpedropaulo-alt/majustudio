@@ -5,6 +5,8 @@ const controls = readFileSync("src/server/agent-control-routes.ts", "utf8");
 const ui = readFileSync("src/client/AgentControl.tsx", "utf8");
 const canvas = readFileSync("src/shared/canvas.ts", "utf8");
 const migration = readFileSync("migrations/0014_generation_cancelled_status.sql", "utf8");
+const boot = readFileSync("scripts/agent/boot.mjs", "utf8");
+const browserCleanup = readFileSync("scripts/agent/browser-session-cleanup.mjs", "utf8");
 
 describe("Agent cancellation controls", () => {
   it("supports a real cancelled generation state in shared types and D1", () => {
@@ -31,6 +33,14 @@ describe("Agent cancellation controls", () => {
   it("stopping the Agent also cancels its active job before pausing", () => {
     expect(controls).toContain('if (action === "pause") await cancelActiveChatgptGenerations(c.env.DB);');
     expect(controls).toContain('action === "pause" ? "paused" : "active"');
+  });
+
+  it("closes only MAJUSTUDIO-owned generation tabs before stop, restart or orphan recovery", () => {
+    expect(boot).toContain('import { closeOwnedGenerationTabs } from "./browser-session-cleanup.mjs"');
+    expect(boot).toContain("closeOwnedGenerationTabs();");
+    expect(browserCleanup).toContain("majustudio-agent-generation-");
+    expect(browserCleanup).toContain("g-p-6ab6e8b686788191b485039067a403aa");
+    expect(browserCleanup).toContain("if marker starts with");
   });
 
   it("keeps cancel generation and stop Agent as separate user actions", () => {
