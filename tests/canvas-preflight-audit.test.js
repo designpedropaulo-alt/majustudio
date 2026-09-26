@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 const canvas = readFileSync("src/client/CanvasPage.tsx", "utf8");
 const dnaPreview = readFileSync("src/client/CanvasDnaPreview.tsx", "utf8");
 const upload = readFileSync("src/client/CanvasUploadControl.tsx", "utf8");
-const generation = readFileSync("src/shared/generation.ts", "utf8");
+const sharedCanvas = readFileSync("src/shared/canvas.ts", "utf8");
 
 describe("Canvas preflight audit", () => {
   it("does not store instructional copy as real Text node content", () => {
@@ -19,14 +19,15 @@ describe("Canvas preflight audit", () => {
     expect(dnaPreview).toContain("profile.identityBoard");
   });
 
-  it("makes the DNA edge authoritative for the generation snapshot", () => {
-    expect(generation).toContain("hasConnectedDna");
-    expect(generation).toContain('edge.role === "identity"');
-    expect(generation).toContain('identity: usesDna ? "maju" : "free"');
-    expect(generation).toContain("const dnaSnapshot = usesDna ? dna : null");
+  it("keeps DNA as the identity connection authority while Stage 6 is unconfigured", () => {
+    expect(sharedCanvas).toContain('dna: ["image", "video_replicate", "video_animate"]');
+    expect(sharedCanvas).toContain('if (source === "dna") return "identity"');
+    expect(canvas).toContain("Geração ainda não configurada. A Etapa 6 foi zerada para reconstrução.");
+    expect(canvas).not.toContain("/api/generation-runs");
+    expect(canvas).not.toContain("/api/video-quote");
   });
 
-  it("renders actual uploaded and generated media instead of fake video cards", () => {
+  it("renders actual uploaded and saved result media instead of fake video cards", () => {
     expect(upload).toContain('assetMediaKind: body.asset.mediaKind');
     expect(upload).toContain('<video className="canvasMediaPreview"');
     expect(canvas).toContain('<video className="canvasMediaPreview" src={`/api/assets/${replicateSource}/content`}');
