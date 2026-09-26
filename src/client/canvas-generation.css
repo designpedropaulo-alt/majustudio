@@ -4,7 +4,7 @@
 
 .canvasBatchList { display:flex; flex-direction:column; gap:7px; margin-top:10px; max-height:340px; overflow:auto; padding-right:2px; }
 .canvasBatchItem { display:grid; grid-template-columns:54px 1fr 26px; gap:8px; align-items:start; padding:7px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); }
-.canvasBatchItem img { width:54px; height:68px; object-fit:cover; border-radius:9px; background:var(--surface); }
+.canvasBatchItem img { width:54px; height:68px; object-fit:contain; border-radius:9px; background:var(--surface); }
 .canvasBatchItemContent { min-width:0; }
 .canvasBatchItemContent > strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:8px; }
 .canvasBatchItemContent textarea { width:100%; min-height:54px; margin-top:6px; resize:vertical; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); padding:7px; font-size:8px; line-height:1.35; user-select:text; }
@@ -17,7 +17,7 @@
 .canvasBatchRoleMenu button:hover,.canvasBatchRoleMenu button.active { background:var(--surface-2); }
 
 .canvasResultGrid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
-.canvasResultGrid img { width:100%; aspect-ratio:4/5; object-fit:cover; border-radius:9px; background:var(--surface-2); }
+.canvasResultGrid img { width:100%; aspect-ratio:4/5; object-fit:contain; border-radius:9px; background:var(--surface-2); }
 .canvasVideoCost { margin-top:10px; padding:9px; border:1px solid var(--line); border-radius:11px; background:var(--surface-2); }
 .canvasVideoCost strong,.canvasVideoCost span { display:block; }
 .canvasVideoCost strong { font-size:9px; }
