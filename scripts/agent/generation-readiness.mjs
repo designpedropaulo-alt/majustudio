@@ -3,13 +3,13 @@ import { probeBrowser } from "./chatgpt-project.mjs";
 export function probeGenerationTarget() {
   const browser = probeBrowser();
   return {
-    ok: true,
+    ok: browser.ok,
     deferred: true,
     project: false,
-    projectName: browser.projectName || "MAJU Generation",
+    projectName: browser.projectName || "MAJUSTUDIO",
     browser,
-    detail: browser.chrome
-      ? "Aguardando geração · ChatGPT abre somente quando um job real começar"
-      : "Aguardando geração · Chrome será validado somente quando um job real começar",
+    detail: browser.ok
+      ? "Aguardando geração · ChatGPT roda invisível em segundo plano"
+      : browser.detail || "Chrome invisível do MAJUSTUDIO indisponível",
   };
 }

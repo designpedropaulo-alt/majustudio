@@ -24,14 +24,15 @@ describe("Stage 6 grouped image batch flow", () => {
     expect(agent).toContain("Do not combine references into a collage, grid, contact sheet or one shared scene.");
   });
 
-  it("keeps one browser session open until every expected generated image is collected", () => {
+  it("keeps one invisible browser session open until every expected generated image is collected", () => {
     expect(browser).toContain("async function generateImagesInChatGPT");
-    expect(browser).toContain("const downloads = new Map()");
-    expect(browser).toContain("const completed = []");
-    expect(browser).toContain("const newImages = images.filter");
-    expect(browser).toContain("if (completed.length >= wanted)");
+    expect(browser).toContain("const browser = await startBackgroundChrome()");
+    expect(browser).toContain("page = await createProjectPage()");
+    expect(browser).toContain("const downloadedKeys = new Set()");
+    expect(browser).toContain("if (paths.length >= expectedCount)");
     expect(browser).toContain("export async function generateBatchInChatGPT");
-    expect(browser).toContain("expectedCount: wanted");
+    expect(browser).toContain("await closeProjectPage(page)");
+    expect(browser).toContain("await stopBackgroundChrome(browser)");
   });
 
   it("fails fast when the provider finishes with a blocked or failed generation", () => {

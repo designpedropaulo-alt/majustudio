@@ -6,9 +6,9 @@ const agent = readFileSync("scripts/agent/image-agent.mjs", "utf8");
 const boot = readFileSync("scripts/agent/boot.mjs", "utf8");
 
 describe("Stage 6 P1 hardening", () => {
-  it("uses the same broad image candidate rules for baseline and generated output", () => {
-    const snapshotStart = browser.indexOf("function generationSnapshot()");
-    const stateStart = browser.indexOf("function currentGenerationState");
+  it("uses broad image candidate rules for baseline and generated output", () => {
+    const snapshotStart = browser.indexOf("async function snapshot(cdp)");
+    const stateStart = browser.indexOf("async function generationState");
     expect(snapshotStart).toBeGreaterThan(-1);
     expect(stateStart).toBeGreaterThan(snapshotStart);
     const snapshot = browser.slice(snapshotStart, stateStart);
@@ -18,17 +18,16 @@ describe("Stage 6 P1 hardening", () => {
     expect(snapshot).toContain("data-message-author-role");
   });
 
-  it("tracks authenticated download success and failure instead of waiting blindly", () => {
-    expect(browser).toContain("window.__majustudioDownloads");
-    expect(browser).toContain("status: 'pending'");
-    expect(browser).toContain("status: 'success'");
-    expect(browser).toContain("status: 'error'");
-    expect(browser).toContain("authenticatedDownloadState(download.filename)");
-    expect(browser).toContain('downloadState.status !== "success"');
+  it("fetches generated images through the authenticated headless page instead of browser downloads", () => {
+    expect(browser).toContain("async function fetchImage(cdp, src)");
+    expect(browser).toContain("credentials:'include'");
+    expect(browser).toContain("await response.arrayBuffer()");
+    expect(browser).toContain("btoa(binary)");
+    expect(browser).toContain("writeFileSync(file, bytes)");
   });
 
   it("preserves the actual generated image type", () => {
-    expect(browser).toContain("function detectDownloadedImageType");
+    expect(browser).toContain("function detectImageType(bytes)");
     expect(browser).toContain('extension: ".webp"');
     expect(browser).toContain('extension: ".jpg"');
     expect(browser).toContain('extension: ".avif"');
@@ -41,11 +40,12 @@ describe("Stage 6 P1 hardening", () => {
     expect(browser).toContain('return "__submitted_unconfirmed__"');
   });
 
-  it("restores the previous Chrome tab by original location before URL fallback", () => {
-    expect(browser).toContain("function activeChromeTabLocation()");
-    expect(browser).toContain("previousTabLocation = activeChromeTabLocation()");
-    expect(browser).toContain("previous.windowIndex");
-    expect(browser).toContain("previous.tabIndex");
+  it("never needs to restore or focus the user's Chrome tab", () => {
+    expect(browser).not.toContain("activeChromeTabLocation");
+    expect(browser).not.toContain("previousTabLocation");
+    expect(browser).not.toContain("focusPreviousTab");
+    expect(browser).not.toContain("focusGenerationTab");
+    expect(browser).not.toContain("System Events");
   });
 
   it("reports meaningful generation stages and cleans job temp files", () => {
