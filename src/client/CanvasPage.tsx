@@ -81,6 +81,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [edges, setEdges] = useState<CanvasEdge[]>(initial.current.edges);
   const [viewport, setViewport] = useState(initial.current.viewport);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
   const [pan, setPan] = useState<PanState>(null);
   const [connecting, setConnecting] = useState<ConnectionState>(null);
@@ -249,17 +250,29 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const center = screenToWorld(rect.left + rect.width * .52, rect.top + rect.height * .46);
     setNodes((current) => [...current, makeNode(kind, center.x - NODE_W / 2, center.y - 80)]); setPaletteOpen(false);
   }, [screenToWorld]);
-  const deleteNode = useCallback((id: string) => { setNodes((current) => current.filter((node) => node.id !== id)); setEdges((current) => current.filter((edge) => edge.source !== id && edge.target !== id)); setSelectedNodeId((current) => current === id ? null : current); }, []);
+  const deleteEdge = useCallback((id: string) => {
+    setEdges((current) => current.filter((edge) => edge.id !== id));
+    setSelectedEdgeId((current) => current === id ? null : current);
+    setEdgeMenu((current) => current?.edgeId === id ? null : current);
+  }, []);
+  const deleteNode = useCallback((id: string) => {
+    setNodes((current) => current.filter((node) => node.id !== id));
+    setEdges((current) => current.filter((edge) => edge.source !== id && edge.target !== id));
+    setSelectedNodeId((current) => current === id ? null : current);
+    setSelectedEdgeId(null);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       const activeElement = document.activeElement as HTMLElement | null;
       if (activeElement && (activeElement.tagName === "TEXTAREA" || activeElement.tagName === "INPUT" || activeElement.isContentEditable)) return;
-      if (!selectedNodeId) return; event.preventDefault(); deleteNode(selectedNodeId); notify("Bloco excluído");
+      if (selectedEdgeId) { event.preventDefault(); deleteEdge(selectedEdgeId); notify("Ligação excluída"); return; }
+      if (!selectedNodeId) return;
+      event.preventDefault(); deleteNode(selectedNodeId); notify("Bloco excluído");
     };
     window.addEventListener("keydown", onKeyDown); return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteNode, notify, selectedNodeId]);
+  }, [deleteEdge, deleteNode, notify, selectedEdgeId, selectedNodeId]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
@@ -289,7 +302,12 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     if (!source || !target || source.id === target.id) return setConnecting(null);
     if (!canConnectCanvasNodes(source.kind, target.kind)) { notify("Essa ligação não é permitida"); return setConnecting(null); }
     if (edges.some((edge) => edge.source === source.id && edge.target === target.id)) { notify("Esses blocos já estão conectados"); return setConnecting(null); }
-    setEdges((current) => [...current, { id: crypto.randomUUID(), source: source.id, target: target.id, role: defaultCanvasEdgeRole(source.kind, target.kind) }]); setConnecting(null); notify("Ligação criada");
+    const edge: CanvasEdge = { id: crypto.randomUUID(), source: source.id, target: target.id, role: defaultCanvasEdgeRole(source.kind, target.kind) };
+    setEdges((current) => [...current, edge]);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(edge.id);
+    setConnecting(null);
+    notify("Ligação criada");
   }, [connecting, edges, nodeMap, notify]);
 
   const edgeGeometry = useCallback((edge: CanvasEdge) => {
@@ -301,10 +319,19 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   return <div className="canvasPage">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.edgeRoleButton")) return; setSelectedNodeId(null); setEdgeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.edgeRoleButton,.canvasEdgeHit")) return; setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
       <div className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
-          {edges.map((edge) => { const g = edgeGeometry(edge); if (!g) return null; return <g key={edge.id}><path d={`M ${g.x1} ${g.y1} C ${g.mid} ${g.y1}, ${g.mid} ${g.y2}, ${g.x2} ${g.y2}`} className="canvasEdgePath" /><foreignObject x={g.labelX - 55} y={g.labelY - 15} width="110" height="30"><button className="edgeRoleButton" type="button" onClick={(event) => { event.stopPropagation(); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }}>{ROLE_LABEL[edge.role]}</button></foreignObject></g>; })}
+          {edges.map((edge) => {
+            const g = edgeGeometry(edge); if (!g) return null;
+            const path = `M ${g.x1} ${g.y1} C ${g.mid} ${g.y1}, ${g.mid} ${g.y2}, ${g.x2} ${g.y2}`;
+            const selected = selectedEdgeId === edge.id;
+            return <g key={edge.id}>
+              <path d={path} className={`canvasEdgePath ${selected ? "selected" : ""}`} />
+              <path d={path} className="canvasEdgeHit" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu(null); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }} />
+              <foreignObject x={g.labelX - 55} y={g.labelY - 15} width="110" height="30"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject>
+            </g>;
+          })}
           {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const x1 = source.x + NODE_W; const y1 = source.y + NODE_HEIGHT[source.kind] / 2; const mid = (x1 + point.x) / 2; return <path d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${point.y}, ${point.x} ${point.y}`} className="canvasEdgePath canvasEdgeDraft" />; })()}
         </svg>
         {nodes.map((node) => {
@@ -314,9 +341,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           const dnaConnected = hasRole(node.id, "identity");
           const replicateSource = node.kind === "video_replicate" ? assetForRoles(node.id, ["source"]) : undefined;
           const animateSource = node.kind === "video_animate" ? assetForRoles(node.id, ["anchor", "source"]) : undefined;
-          return <article key={node.id} className={`canvasNode canvasNode-${node.kind} ${selectedNodeId === node.id ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setEdgeMenu(null); }}>
+          return <article key={node.id} className={`canvasNode canvasNode-${node.kind} ${selectedNodeId === node.id ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); }}>
             <button className="canvasPort canvasPortIn" type="button" aria-label="Entrada" onPointerUp={(event) => { event.stopPropagation(); connectTo(node.id); }} />
-            <button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
+            <button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
             <div className="canvasNodeHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); setDrag({ id: node.id, startX: event.clientX, startY: event.clientY, nodeX: node.x, nodeY: node.y }); }}><div className="canvasNodeHeading"><span className="canvasNodeIcon" /><div><strong>{node.title}</strong><span>{NODE_LABEL[node.kind]}</span></div></div><button className="canvasDeleteNode" type="button" onClick={() => deleteNode(node.id)} aria-label="Excluir bloco">×</button></div>
             <div className="canvasNodeBody">
               {node.kind === "text" && <textarea className="canvasTextarea" placeholder="Descreva aqui o que você quer criar..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} />}
@@ -337,7 +364,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">CRIAR BLOCO</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} type="button" onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
       <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={() => setViewport({ x: 0, y: 0, zoom: .8 })}>Ajustar</button></div>
     </div>
-    {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { setEdges((current) => current.map((item) => item.id === edge.id ? { ...item, role } : item)); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { setEdges((current) => current.filter((item) => item.id !== edge.id)); setEdgeMenu(null); }}>Remover ligação</button></div>; })()}
+    {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { setEdges((current) => current.map((item) => item.id === edge.id ? { ...item, role } : item)); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
     {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível.</div>}{toast && <div className="canvasToast">{toast}</div>}
   </div>;
 }

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const main = readFileSync("src/client/main.tsx", "utf8");
+const home = readFileSync("src/client/HomeWorkspace.tsx", "utf8");
 const canvas = readFileSync("src/client/CanvasPage.tsx", "utf8");
 const canvasCss = readFileSync("src/client/canvas.css", "utf8");
 const packageJson = readFileSync("package.json", "utf8");
@@ -16,13 +17,14 @@ describe("Studio structural integrity", () => {
   });
 
   it("uses real Home state instead of seeded fake counters and creation cards", () => {
-    expect(main).not.toContain("Beach editorial");
-    expect(main).not.toContain("Lifestyle indoor");
-    expect(main).not.toContain("TikTok Shop");
-    expect(main).not.toContain(">142<");
-    expect(main).toContain('fetch("/api/library")');
-    expect(main).toContain('fetch("/api/projects")');
-    expect(main).toContain('fetch("/api/dna/maju")');
+    const homeSources = `${main}\n${home}`;
+    expect(homeSources).not.toContain("Beach editorial");
+    expect(homeSources).not.toContain("Lifestyle indoor");
+    expect(homeSources).not.toContain("TikTok Shop");
+    expect(homeSources).not.toContain(">142<");
+    expect(main).toContain("HomeWorkspace");
+    expect(home).toContain('fetch("/api/library")');
+    expect(home).toContain('fetch("/api/projects")');
   });
 
   it("restores the active project after browser reload", () => {

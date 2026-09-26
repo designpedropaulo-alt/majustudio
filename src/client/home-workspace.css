@@ -1,0 +1,246 @@
+.homeWorkspace {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 72px 0 24px;
+  animation: fadeUp 420ms ease-out both;
+}
+
+.homeWorkspaceHero {
+  text-align: center;
+}
+
+.homeWorkspaceEyebrow {
+  margin: 0 0 10px;
+  color: var(--soft);
+  font-size: 10px;
+  letter-spacing: .18em;
+}
+
+.homeWorkspaceHero h1 {
+  margin: 0;
+  font-size: clamp(38px, 5.2vw, 68px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+
+.homeWorkspaceHero h1 em {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 500;
+}
+
+.homeModeSwitch {
+  width: max-content;
+  display: flex;
+  gap: 3px;
+  margin: 22px auto 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.homeModeSwitch button {
+  min-width: 86px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.homeModeSwitch button.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 6px 18px rgba(0,0,0,.08);
+}
+
+.homeCanvasSection {
+  margin-top: 52px;
+}
+
+.homeCanvasHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.homeCanvasHead button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.homeCanvasRail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 10px;
+}
+
+.homeCanvasCard {
+  min-width: 0;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.homeCanvasCard:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb,var(--text) 24%,var(--line));
+  box-shadow: 0 14px 28px rgba(0,0,0,.06);
+}
+
+.homeCanvasCard strong {
+  overflow: hidden;
+  margin-top: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.homeCanvasCard small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+.homeCanvasCardNew {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: var(--surface-2);
+}
+
+.homeCanvasPlus {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 18px;
+}
+
+.homeCanvasPreview {
+  position: relative;
+  width: 100%;
+  height: 108px;
+  display: block;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--surface-2);
+}
+
+.homeCanvasPreview i {
+  position: absolute;
+  inset: 18px;
+  border: 1px dashed color-mix(in srgb,var(--muted) 35%,transparent);
+  border-radius: 9px;
+}
+
+.homeCanvasPreview img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: var(--surface-2);
+}
+
+.homeCanvasPreview.tone1 { background: linear-gradient(135deg,var(--surface-2),color-mix(in srgb,var(--surface-2) 75%,#9aa3aa)); }
+.homeCanvasPreview.tone2 { background: linear-gradient(145deg,color-mix(in srgb,var(--surface-2) 70%,#b7a99a),var(--surface-2)); }
+.homeCanvasPreview.tone3 { background: linear-gradient(145deg,color-mix(in srgb,var(--surface-2) 80%,#929b8e),var(--surface-2)); }
+
+.homeCanvasEmpty {
+  min-height: 170px;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+.homeLaunchBar {
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 18px;
+  padding: 13px 14px 13px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 16px 38px rgba(0,0,0,.05);
+}
+
+.homeLaunchBar strong,
+.homeLaunchBar span { display: block; }
+.homeLaunchBar strong { font-size: 11px; }
+.homeLaunchBar span { margin-top: 4px; color: var(--muted); font-size: 9px; }
+.homeLaunchBar > button {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--button);
+  color: var(--button-text);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.homeQuickLinks {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.homeQuickLinks button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.homeQuickLinks span { margin-left: 5px; color: var(--soft); }
+
+@media (max-width: 820px) {
+  .homeWorkspace { padding-top: 48px; }
+  .homeCanvasRail { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
+@media (max-width: 520px) {
+  .homeWorkspace { padding-top: 36px; }
+  .homeWorkspaceHero h1 { font-size: 40px; }
+  .homeCanvasRail { grid-template-columns: 1fr 1fr; }
+  .homeCanvasCard { min-height: 148px; }
+  .homeCanvasPreview { height: 86px; }
+  .homeLaunchBar span { display:none; }
+}

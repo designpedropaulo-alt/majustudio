@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import ReactDOM from "react-dom/client";
-import type { LibraryAsset } from "../shared/library";
 import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
 import { CanvasPage } from "./CanvasPage";
 import { AgentControl } from "./AgentControl";
+import { HomeWorkspace } from "./HomeWorkspace";
 import "./styles.css";
 import "./projects.css";
 
@@ -13,10 +13,6 @@ type Theme = "light" | "dark";
 type Page = "home" | "projects" | "library" | "dna" | "canvas";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
 type ProjectFilter = "all" | "recent";
-type DnaSummary = {
-  authorities?: Record<string, LibraryAsset[]>;
-  identityBoard?: LibraryAsset | null;
-};
 type StoredNavigation = { page: Page; projectId: string | null };
 
 const NAVIGATION_KEY = "majustudio-navigation-v1";
@@ -99,12 +95,7 @@ function App() {
   if (page === "canvas" && activeProject) {
     return (
       <>
-        <CanvasPage
-          project={activeProject}
-          theme={theme}
-          onTheme={toggleTheme}
-          onExit={leaveCanvas}
-        />
+        <CanvasPage project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />
         <div className="canvasAgentControlMount"><AgentControl /></div>
       </>
     );
@@ -122,7 +113,14 @@ function App() {
         }}
       />
 
-      {page === "home" && <Home onProjects={() => setPage("projects")} onLibrary={() => setPage("library")} onDna={() => setPage("dna")} onOpenProject={openProject} />}
+      {page === "home" && (
+        <HomeWorkspace
+          onProjects={() => setPage("projects")}
+          onLibrary={() => setPage("library")}
+          onDna={() => setPage("dna")}
+          onOpenProject={openProject}
+        />
+      )}
       {page === "projects" && <ProjectsPage onOpen={openProject} />}
       {page === "library" && <LibraryPage />}
       {page === "dna" && <DNAPage />}
@@ -178,116 +176,6 @@ function Header({
         </div>
       </div>
     </header>
-  );
-}
-
-function Home({
-  onProjects,
-  onLibrary,
-  onDna,
-  onOpenProject,
-}: {
-  onProjects: () => void;
-  onLibrary: () => void;
-  onDna: () => void;
-  onOpenProject: (project: Project) => void;
-}) {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [assets, setAssets] = useState<LibraryAsset[]>([]);
-  const [dna, setDna] = useState<DnaSummary | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all([
-      fetch("/api/projects").then((response) => response.ok ? response.json() as Promise<{ projects: Project[] }> : Promise.reject()),
-      fetch("/api/library").then((response) => response.ok ? response.json() as Promise<{ assets: LibraryAsset[] }> : Promise.reject()),
-      fetch("/api/dna/maju").then((response) => response.ok ? response.json() as Promise<{ profile: DnaSummary }> : Promise.reject()),
-    ]).then(([projectData, libraryData, dnaData]) => {
-      if (cancelled) return;
-      setProjects(projectData.projects);
-      setAssets(libraryData.assets);
-      setDna(dnaData.profile);
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-
-  const latestProject = projects[0] ?? null;
-  const recentAssets = assets.filter((asset) => asset.kind === "generated_image" || asset.kind === "video").slice(0, 3);
-  const authorityCount = Object.values(dna?.authorities ?? {}).reduce((sum, group) => sum + group.length, 0) + (dna?.identityBoard ? 1 : 0);
-
-  return (
-    <main>
-      <section className="hero">
-        <div className="kicker"><span className="dot" /> CREATIVE AI STUDIO</div>
-        <h1>Crie com menos ruído. Controle mais.</h1>
-        <p>Um espaço visual para transformar referências em imagens, projetos e identidade — com a MAJU no centro do processo.</p>
-
-        <div className="composer">
-          <textarea aria-label="Criação pelo Canvas" readOnly value="A criação acontece dentro do Canvas do projeto, onde texto, referências e DNA ficam conectados ao fluxo oficial." />
-          <div className="composerFooter">
-            <div className="toolRow"><span className="pill">Canvas oficial</span><span className="pill">DNA Maju</span></div>
-            <button className="createBtn" type="button" onClick={() => latestProject ? onOpenProject(latestProject) : onProjects()}>{latestProject ? "Continuar no Canvas →" : "Criar projeto →"}</button>
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="sectionHead">
-          <div><div className="eyebrow">CONTINUE CRIANDO</div><h2>Seu trabalho recente</h2></div>
-          <button className="textLink" type="button" onClick={onProjects}>Ver todos →</button>
-        </div>
-
-        <div className="gridMain">
-          {latestProject ? (
-            <button className="card big homeActionCard" type="button" onClick={() => onOpenProject(latestProject)}>
-              <div><div className="cardTitle">{latestProject.name}</div><div className="cardSub">Projeto mais recente · atualizado {formatDate(latestProject.updatedAt)}</div></div>
-              <div className="projectPreview" aria-label={`Abrir ${latestProject.name}`} />
-            </button>
-          ) : (
-            <button className="card big homeActionCard" type="button" onClick={onProjects}>
-              <div><div className="cardTitle">Seu primeiro projeto</div><div className="cardSub">Crie um projeto para começar a montar o Canvas.</div></div>
-              <div className="projectPreview" aria-hidden="true" />
-            </button>
-          )}
-
-          <button className="card homeActionCard" type="button" onClick={onLibrary}>
-            <div><div className="cardTitle">Biblioteca</div><div className="cardSub">Imagens geradas, vídeos e identidade.</div></div>
-            <div><div className="stat">{assets.length}</div><div className="miniMeta"><span>{assets.length === 1 ? "asset" : "assets"}</span><span>Abrir</span></div></div>
-          </button>
-
-          <button className="card homeActionCard" type="button" onClick={onDna}>
-            <div><div className="cardTitle">DNA Maju</div><div className="cardSub">Identidade visual, rosto, corpo e autoridades.</div></div>
-            <div><div className="stat">{authorityCount}</div><div className="miniMeta"><span>autoridades visuais</span><span>Abrir</span></div></div>
-          </button>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="sectionHead">
-          <div><div className="eyebrow">RECENTES</div><h2>Últimas criações</h2></div>
-          <button className="textLink" type="button" onClick={onLibrary}>Abrir biblioteca →</button>
-        </div>
-
-        {recentAssets.length ? (
-          <div className="activity">
-            {recentAssets.map((asset) => (
-              <article className="activityCard" key={asset.id}>
-                {asset.kind === "video" ? (
-                  <video className="thumb" src={asset.url} muted playsInline preload="metadata" style={{ width: "100%", objectFit: "cover", display: "block" }} />
-                ) : (
-                  <img className="thumb" src={asset.url} alt="" style={{ width: "100%", objectFit: "cover", display: "block" }} />
-                )}
-                <span className="tag">{asset.kind === "video" ? "Vídeo" : "Imagem"}</span>
-                <h3>{asset.name}</h3>
-                <div className="cardSub">{formatDate(asset.createdAt)}</div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="libraryState"><strong>Nenhuma criação ainda.</strong><span>As gerações concluídas aparecerão aqui automaticamente.</span></div>
-        )}
-      </section>
-    </main>
   );
 }
 

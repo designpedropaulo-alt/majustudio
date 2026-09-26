@@ -45,15 +45,28 @@ html[data-theme="dark"] .canvasBrand { filter: invert(1) brightness(1.12); }
 .canvasViewport {
   position: relative;
   overflow: hidden;
-  cursor: grab;
+  cursor: default;
   background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--muted) 22%, transparent) 1px, transparent 0);
   background-size: 22px 22px;
 }
 .canvasViewport.panning { cursor: grabbing; }
 .canvasWorld { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
 .canvasEdges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
-.canvasEdgePath { fill: none; stroke: color-mix(in srgb, var(--text) 34%, transparent); stroke-width: 2.2; }
-.canvasEdgeDraft { stroke-dasharray: 7 6; }
+.canvasEdgePath {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 28%, transparent);
+  stroke-width: 2.1;
+  transition: stroke .14s ease, stroke-width .14s ease;
+}
+.canvasEdgePath.selected { stroke: var(--text); stroke-width: 3; }
+.canvasEdgeDraft { stroke: color-mix(in srgb, var(--text) 68%, transparent); stroke-width: 2.4; }
+.canvasEdgeHit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 18;
+  pointer-events: stroke;
+  cursor: pointer;
+}
 .edgeRoleButton {
   width: 100%;
   height: 28px;
@@ -63,6 +76,11 @@ html[data-theme="dark"] .canvasBrand { filter: invert(1) brightness(1.12); }
   color: var(--text);
   font-size: 9px;
   pointer-events: auto;
+  cursor: pointer;
+}
+.edgeRoleButton.selected {
+  border-color: color-mix(in srgb,var(--text) 48%,var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb,var(--text) 16%,transparent);
 }
 
 .canvasNode {
@@ -73,10 +91,15 @@ html[data-theme="dark"] .canvasBrand { filter: invert(1) brightness(1.12); }
   background: var(--surface);
   box-shadow: 0 18px 52px rgba(20,20,20,.12);
   user-select: none;
+  cursor: pointer;
+  transition: border-color .14s ease, box-shadow .14s ease;
 }
 html[data-theme="dark"] .canvasNode { box-shadow: 0 22px 60px rgba(0,0,0,.38); }
-.canvasNode.selected { box-shadow: 0 0 0 2px color-mix(in srgb,var(--text) 25%,transparent), 0 18px 52px rgba(20,20,20,.12); }
-.canvasNode.connectable .canvasPort { border-color: #6f8fab; box-shadow: 0 0 0 5px rgba(111,143,171,.18); }
+.canvasNode.selected {
+  border-color: color-mix(in srgb,var(--text) 45%,var(--line));
+  box-shadow: 0 0 0 2px color-mix(in srgb,var(--text) 22%,transparent), 0 18px 52px rgba(20,20,20,.12);
+}
+.canvasNode.connectable .canvasPortIn { border-color: #6f8fab; box-shadow: 0 0 0 6px rgba(111,143,171,.18); }
 .canvasNodeHeader {
   min-height: 44px;
   display: flex;
@@ -85,8 +108,9 @@ html[data-theme="dark"] .canvasNode { box-shadow: 0 22px 60px rgba(0,0,0,.38); }
   gap: 10px;
   padding: 7px 10px 7px 12px;
   border-bottom: 1px solid var(--line);
-  cursor: move;
+  cursor: grab;
 }
+.canvasNodeHeader:active { cursor: grabbing; }
 .canvasNodeHeading { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .canvasNodeHeading > div:last-child { min-width: 0; }
 .canvasNodeHeading strong,.canvasNodeHeading span { display:block; }
@@ -127,24 +151,26 @@ html[data-theme="dark"] .canvasNode { box-shadow: 0 22px 60px rgba(0,0,0,.38); }
   background: var(--text);
   box-shadow: -6px -6px 0 -2px var(--text), 6px -6px 0 -2px var(--text), -6px 6px 0 -2px var(--text), 6px 6px 0 -2px var(--text);
 }
-.canvasDeleteNode { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 16px; }
+.canvasDeleteNode { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 16px; cursor:pointer; }
 .canvasDeleteNode:hover { background: var(--surface-2); color: var(--text); }
-.canvasNodeBody { padding: 12px; }
+.canvasNodeBody { padding: 12px; cursor: default; }
 
 .canvasPort {
   position: absolute;
   z-index: 6;
   top: 50%;
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   transform: translateY(-50%);
   border: 2px solid var(--text);
   border-radius: 50%;
   background: var(--surface);
+  cursor: crosshair;
 }
-.canvasPortIn { left: -8px; }
-.canvasPortOut { right: -8px; }
+.canvasPort:hover { box-shadow: 0 0 0 5px color-mix(in srgb,var(--text) 12%,transparent); }
+.canvasPortIn { left: -10px; }
+.canvasPortOut { right: -10px; }
 
 .canvasTextarea {
   width: 100%;
