@@ -18,11 +18,11 @@ type RootBindings = AccessBindings & {
 const root = new Hono<{ Bindings: RootBindings }>();
 
 root.use("/api/*", async (c, next) => {
-  // Provider media and its read-only diagnostic are invoked only through the
-  // dedicated provider-media Worker service binding. The main public hostname
-  // remains protected by Cloudflare Access before requests reach this Worker.
+  // These routes are called only through the dedicated provider-media Worker
+  // service binding. The main workers.dev hostname remains Access-protected.
   if (
     c.req.path.startsWith("/api/provider-media/") ||
+    c.req.path.startsWith("/api/provider-media-authorize/") ||
     c.req.path === "/api/provider-media-diagnostic/dna"
   ) {
     await next();
