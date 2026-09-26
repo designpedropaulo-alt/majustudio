@@ -236,6 +236,8 @@ async function main() {
   console.log(`Project: ${PROJECT_NAME}`);
   console.log("Boot iniciado. O estado Ativo/Pausado vem do Studio.");
 
+  closeOwnedGenerationTabs();
+  await sleep(400);
   await reclaimOrphanAgent();
   let pollDelay = POLL_MS;
   let lastLoggedError = "";
