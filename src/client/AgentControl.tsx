@@ -12,6 +12,7 @@ type AgentControlStatus = {
   boot: { online: boolean; state: string; detail: string | null; lastSeenAt: string | null };
   agent: { online: boolean; state: string; detail: string | null; lastSeenAt: string | null };
 };
+type LiveGeneration = { progress: number | null; stage: string; runId: string; itemId: string };
 
 const LABEL: Record<AgentControlState, string> = {
   offline: "Agent offline",
@@ -50,6 +51,22 @@ function agentDetail(status: AgentControlStatus | null) {
   }
 }
 
+function liveGeneration(status: AgentControlStatus | null): LiveGeneration | null {
+  if (!status?.agent.detail) return null;
+  try {
+    const parsed = JSON.parse(status.agent.detail) as { progress?: unknown; stage?: unknown; runId?: unknown; itemId?: unknown };
+    const progress = Number(parsed.progress);
+    return {
+      progress: Number.isFinite(progress) ? progress : null,
+      stage: typeof parsed.stage === "string" ? parsed.stage : "",
+      runId: typeof parsed.runId === "string" ? parsed.runId : "",
+      itemId: typeof parsed.itemId === "string" ? parsed.itemId : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function AgentControl() {
   const [status, setStatus] = useState<AgentControlStatus | null>(null);
   const [open, setOpen] = useState(false);
@@ -72,7 +89,7 @@ export function AgentControl() {
 
   useEffect(() => {
     void loadStatus();
-    const timer = window.setInterval(() => void loadStatus(), 3000);
+    const timer = window.setInterval(() => void loadStatus(), 1500);
     return () => window.clearInterval(timer);
   }, [loadStatus]);
 
@@ -96,7 +113,7 @@ export function AgentControl() {
       const payload = await response.json() as AgentControlStatus & { error?: string };
       if (!response.ok) throw new Error(payload.error || "command_failed");
       setStatus(payload);
-      window.setTimeout(() => void loadStatus(), 800);
+      window.setTimeout(() => void loadStatus(), 500);
     } catch {
       setError("Não foi possível enviar o comando ao MAJU Boot.");
     } finally {
@@ -112,7 +129,7 @@ export function AgentControl() {
       const payload = await response.json() as AgentControlStatus & { error?: string };
       if (!response.ok) throw new Error(payload.error || "cancel_failed");
       setStatus(payload);
-      window.setTimeout(() => void loadStatus(), 800);
+      window.setTimeout(() => void loadStatus(), 500);
     } catch {
       setError("Não foi possível cancelar a geração atual.");
     } finally {
@@ -124,13 +141,15 @@ export function AgentControl() {
   const active = status?.desiredState === "active";
   const generating = state === "generating";
   const readinessDetail = state === "error" ? agentDetail(status) : "";
+  const live = generating ? liveGeneration(status) : null;
+  const pillLabel = generating && live?.progress != null ? `Gerando · ${live.progress}%` : LABEL[state];
 
   return (
     <div className="agentControl" ref={rootRef}>
       <div className="agentControlBar">
         <button className={`agentPill state-${state}`} type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open}>
           <span className="agentDot" aria-hidden="true" />
-          <span>{LABEL[state]}</span>
+          <span>{pillLabel}</span>
         </button>
         {generating && (
           <button className="agentCancelPill" type="button" disabled={busy} onClick={() => void cancelCurrent()}>
@@ -138,6 +157,14 @@ export function AgentControl() {
           </button>
         )}
       </div>
+
+      {(generating || error || readinessDetail) && (
+        <div className={`agentLiveStatus ${error || readinessDetail ? "error" : ""}`} role="status" aria-live="polite">
+          <strong>{error || readinessDetail ? "Falha no Agent" : live?.stage || "Geração em andamento"}</strong>
+          {!error && !readinessDetail && <span>{live?.progress != null ? `${live.progress}% · ` : ""}acompanhe aqui sem sair do Studio</span>}
+          {(error || readinessDetail) && <span>{error || readinessDetail}</span>}
+        </div>
+      )}
 
       {open && (
         <section className="agentPanel" aria-label="Controle do MAJU Agent">
@@ -152,7 +179,8 @@ export function AgentControl() {
             <dl>
               <dt>Boot</dt><dd>{status?.boot.online ? "Online" : "Offline"}</dd>
               <dt>Image Agent</dt><dd>{status?.agent.online ? (generating ? "Gerando" : state === "error" ? "Bloqueado" : "Online") : active ? "Iniciando" : "Parado"}</dd>
-              <dt>Chrome</dt><dd>Segundo plano</dd>
+              <dt>Chrome</dt><dd>Controlado pelo Agent</dd>
+              {generating && live?.stage && <><dt>Etapa atual</dt><dd>{live.stage}</dd></>}
               <dt>Última resposta</dt><dd>{latestSeen(status)}</dd>
             </dl>
           </div>

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CanvasNode, CanvasReferenceItem } from "../shared/canvas";
 import "./canvas-generation.css";
 
@@ -6,21 +6,29 @@ type Props = { projectId: string; node: CanvasNode; onChange: (patch: Partial<Ca
 type CanvasAsset = { id: string; url: string };
 
 const ROLE_OPTIONS: { value: CanvasReferenceItem["role"]; label: string }[] = [
-  { value: "reference", label: "Principal" },
-  { value: "composition", label: "Composição" },
+  { value: "reference", label: "Referência geral" },
+  { value: "composition", label: "Composição / pose" },
   { value: "clothes", label: "Roupa" },
   { value: "scene", label: "Cenário" },
   { value: "face", label: "Rosto" },
   { value: "body", label: "Corpo" },
-  { value: "other", label: "Outra" },
+  { value: "other", label: "Outra função" },
 ];
 
 export function CanvasBatchUploadControl({ projectId, node, onChange, onNotify }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [openRoleFor, setOpenRoleFor] = useState<string | null>(null);
   const items = node.referenceItems ?? [];
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const stopCanvasWheel = (event: WheelEvent) => event.stopPropagation();
+    list.addEventListener("wheel", stopCanvasWheel, { passive: true });
+    return () => list.removeEventListener("wheel", stopCanvasWheel);
+  }, []);
 
   const updateItem = (id: string, patch: Partial<CanvasReferenceItem>) => {
     onChange({ referenceItems: items.map((item) => item.id === id ? { ...item, ...patch } : item) });
@@ -72,22 +80,27 @@ export function CanvasBatchUploadControl({ projectId, node, onChange, onNotify }
     <button className="canvasActionButton" type="button" disabled={uploading} onClick={() => inputRef.current?.click()}>
       {uploading ? `${progress}%` : items.length ? "Adicionar mais imagens" : "Adicionar imagens"}
     </button>
-    <div className="canvasBatchList">
-      {items.map((item, index) => {
-        const roleLabel = ROLE_OPTIONS.find((option) => option.value === item.role)?.label ?? "Principal";
-        return <div className="canvasBatchItem" key={item.id}>
-          <img src={item.assetUrl} alt="" />
-          <div className="canvasBatchItemContent">
-            <strong>{String(index + 1).padStart(2, "0")} · {item.name}</strong>
-            <div className="canvasBatchRole">
-              <button type="button" onClick={() => setOpenRoleFor((current) => current === item.id ? null : item.id)}>{roleLabel}<span>⌄</span></button>
-              {openRoleFor === item.id && <div className="canvasBatchRoleMenu">{ROLE_OPTIONS.map((option) => <button key={option.value} type="button" className={option.value === item.role ? "active" : ""} onClick={() => { updateItem(item.id, { role: option.value }); setOpenRoleFor(null); }}>{option.label}</button>)}</div>}
-            </div>
-            <textarea placeholder="Instrução só para esta referência..." value={item.instruction} onChange={(event) => updateItem(item.id, { instruction: event.target.value })} />
-          </div>
-          <button className="canvasBatchRemove" type="button" aria-label="Remover referência" onClick={() => onChange({ referenceItems: items.filter((current) => current.id !== item.id) })}>×</button>
-        </div>;
-      })}
+    <div className="canvasBatchHelp">Cada imagem gera um resultado. Em “Usar como”, diga qual parte daquela referência deve ter prioridade.</div>
+    <div className="canvasBatchList" ref={listRef}>
+      {items.map((item, index) => <div className="canvasBatchItem" key={item.id}>
+        <img src={item.assetUrl} alt="" />
+        <div className="canvasBatchItemContent">
+          <strong>{String(index + 1).padStart(2, "0")} · {item.name}</strong>
+          <label className="canvasBatchRoleLabel">
+            <span>Usar esta referência como</span>
+            <select
+              className="canvasBatchRoleSelect"
+              aria-label={`Função da referência ${index + 1}`}
+              value={item.role}
+              onChange={(event) => updateItem(item.id, { role: event.target.value as CanvasReferenceItem["role"] })}
+            >
+              {ROLE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          <textarea placeholder="Instrução só para esta referência..." value={item.instruction} onChange={(event) => updateItem(item.id, { instruction: event.target.value })} />
+        </div>
+        <button className="canvasBatchRemove" type="button" aria-label="Remover referência" onClick={() => onChange({ referenceItems: items.filter((current) => current.id !== item.id) })}>×</button>
+      </div>)}
     </div>
     <div className="canvasStatus"><i /> {uploading ? `${progress}% · enviando lote` : `${items.length} referência(s)`}</div>
   </>;
