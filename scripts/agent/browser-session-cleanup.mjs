@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 
 const PROJECT_KEY = "/g/g-p-6ab6e8b686788191b485039067a403aa";
 const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-";
+const BACKGROUND_PROFILE_MARKER = "MAJUSTUDIO/ChromeAgent";
 
 function runAppleScript(source) {
   const result = spawnSync("osascript", ["-e", source], { encoding: "utf8" });
@@ -9,7 +10,12 @@ function runAppleScript(source) {
   return (result.stdout || "").trim();
 }
 
-export function closeOwnedGenerationTabs() {
+function stopBackgroundChrome() {
+  const result = spawnSync("pkill", ["-f", BACKGROUND_PROFILE_MARKER], { stdio: "ignore" });
+  return result.status === 0 || result.status === 1;
+}
+
+function closeLegacyGenerationTabs() {
   try {
     runAppleScript(`
       tell application "Google Chrome"
@@ -31,4 +37,10 @@ export function closeOwnedGenerationTabs() {
   } catch {
     return false;
   }
+}
+
+export function closeOwnedGenerationTabs() {
+  const background = stopBackgroundChrome();
+  const legacy = closeLegacyGenerationTabs();
+  return background || legacy;
 }
