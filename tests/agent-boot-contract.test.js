@@ -57,7 +57,7 @@ describe("MAJU Boot official architecture", () => {
     expect(readiness).toContain('import { probeBrowser } from "./chatgpt-project.mjs"');
     expect(readiness).toContain("deferred: true");
     expect(agent).toContain("const item = await nextItem()");
-    const generateStart = browser.indexOf("export async function generateInChatGPT");
+    const generateStart = browser.indexOf("async function generateImagesInChatGPT");
     const openFresh = browser.indexOf("openFreshGenerationChat();", generateStart);
     expect(generateStart).toBeGreaterThan(-1);
     expect(openFresh).toBeGreaterThan(generateStart);
@@ -129,11 +129,13 @@ describe("MAJU Boot official architecture", () => {
   });
 
   it("keeps the generated image return path back to the Studio pipeline", () => {
-    expect(browser).toContain("startAuthenticatedImageDownload(state.newImage.src, downloadFilename)");
-    expect(browser).toContain("copyFileSync(downloadPath, dest)");
-    expect(browser).toContain("return dest");
+    expect(browser).toContain("startAuthenticatedImageDownload(image.src, filename)");
+    expect(browser).toContain("copyFileSync(download.path, dest)");
+    expect(browser).toContain("return ordered");
     expect(agent).toContain("const resultPath = await generateInChatGPT");
     expect(agent).toContain("await complete(item.id, resultPath)");
+    expect(agent).toContain("const resultPaths = await generateBatchInChatGPT");
+    expect(agent).toContain("await complete(batchItems[index].id, resultPaths[index])");
   });
 
   it("keeps DNA above text above external references", () => {
