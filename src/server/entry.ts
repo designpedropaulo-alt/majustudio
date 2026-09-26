@@ -18,10 +18,13 @@ type RootBindings = AccessBindings & {
 const root = new Hono<{ Bindings: RootBindings }>();
 
 root.use("/api/*", async (c, next) => {
-  // Provider media is already protected by a short-lived HMAC signature in generationRoutes.
-  // This exception is needed only for the dedicated public media proxy service binding;
-  // the main workers.dev hostname remains protected by Cloudflare Access at the edge.
-  if (c.req.path.startsWith("/api/provider-media/")) {
+  // Provider media and its read-only diagnostic are invoked only through the
+  // dedicated provider-media Worker service binding. The main public hostname
+  // remains protected by Cloudflare Access before requests reach this Worker.
+  if (
+    c.req.path.startsWith("/api/provider-media/") ||
+    c.req.path === "/api/provider-media-diagnostic/dna"
+  ) {
     await next();
     return;
   }
