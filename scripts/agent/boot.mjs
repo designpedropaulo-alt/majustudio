@@ -95,16 +95,12 @@ async function reclaimOrphanAgent() {
 
   console.log(`Image Agent órfão detectado · PID ${pid} · encerrando antes de iniciar nova sessão`);
   try { process.kill(pid, "SIGTERM"); } catch {}
-  let deadline = Date.now() + 5000;
+  const deadline = Date.now() + 5000;
   while (processAlive(pid) && Date.now() < deadline) await sleep(150);
 
   if (processAlive(pid)) {
-    try { process.kill(pid, "SIGKILL"); } catch {}
-    deadline = Date.now() + 2500;
-    while (processAlive(pid) && Date.now() < deadline) await sleep(100);
+    throw new Error(`Image Agent órfão PID ${pid} não encerrou após SIGTERM; novo Agent não será iniciado`);
   }
-
-  if (processAlive(pid)) throw new Error(`Não foi possível encerrar o Image Agent órfão PID ${pid}`);
   removeStaleAgentLock(pid);
   console.log(`Image Agent órfão encerrado · PID ${pid}`);
 }
