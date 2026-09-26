@@ -167,7 +167,7 @@ function buildPrompt(request, labels) {
     return [
       "PRIORITY ORDER: MAJU DNA identity > user text direction > external visual references.",
       request.prompt,
-      dna ? "MAJU IDENTITY AUTHORITIES are attached after the source frame and are absolute authority for who MAJU is." : "",
+      dna ? "MAJU IDENTITY AUTHORITY is the attached Identity Board after the source frame and is absolute authority for who MAJU is." : "",
       dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "",
       rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "",
       labels.length ? `ATTACHMENTS IN ORDER:\n${labels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "",
@@ -197,15 +197,8 @@ function buildPrompt(request, labels) {
 }
 
 function dnaAttachments(dna) {
-  const ids = dna?.authorityAssetIds;
-  if (!ids) return [];
-  const result = [];
-  if (ids.identityBoard) result.push([ids.identityBoard, "MAJU IDENTITY BOARD — canonical visual overview"]);
-  for (const id of (ids.faceClose || []).slice(0, 2)) result.push([id, "MAJU FACE / CLOSE — highest facial identity authority"]);
-  for (const id of (ids.expressionAngle || []).slice(0, 1)) result.push([id, "MAJU EXPRESSION / ANGLE — canonical facial variation"]);
-  for (const id of (ids.fullBody || []).slice(0, 1)) result.push([id, "MAJU FULL BODY — canonical body and proportion authority"]);
-  for (const id of (ids.back || []).slice(0, 1)) result.push([id, "MAJU BACK — canonical rear hair and proportion authority"]);
-  return result;
+  const identityBoard = dna?.authorityAssetIds?.identityBoard;
+  return identityBoard ? [[identityBoard, "MAJU IDENTITY BOARD — sole canonical visual identity authority"]] : [];
 }
 
 async function prepare(item) {
@@ -306,9 +299,9 @@ async function main() {
   mkdirSync(TMP_DIR, { recursive: true });
   let readiness = probeGenerationTarget();
   let nextReadinessAt = Date.now() + READINESS_RETRY_MS;
-  console.log("MAJUSTUDIO Image Agent V4");
+  console.log("MAJUSTUDIO Image Agent V5");
   console.log(`Studio: ${BASE_URL}`);
-  console.log(`Project: ${String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation")}`);
+  console.log(`Project: ${String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJUSTUDIO")}`);
   console.log(`Session: ${SESSION_STARTED_AT}`);
   console.log(`Generation target: ${readiness.detail}`);
   await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness, sessionStartedAt: SESSION_STARTED_AT }));
