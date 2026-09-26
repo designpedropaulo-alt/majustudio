@@ -8,6 +8,7 @@ type Props = {
   onLibrary: () => void;
   onDna: () => void;
   onOpenProject: (project: Project) => void;
+  onNewCanvas: () => Promise<void>;
 };
 
 function formatDate(value: string) {
@@ -16,9 +17,11 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short" }).format(date);
 }
 
-export function HomeWorkspace({ onProjects, onLibrary, onDna, onOpenProject }: Props) {
+export function HomeWorkspace({ onProjects, onLibrary, onDna, onOpenProject, onNewCanvas }: Props) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -40,15 +43,37 @@ export function HomeWorkspace({ onProjects, onLibrary, onDna, onOpenProject }: P
   );
   const latestProject = recentProjects[0] ?? null;
 
+  async function startNewCanvas() {
+    if (creating) return;
+    setCreating(true);
+    setActionError("");
+    try {
+      await onNewCanvas();
+    } catch {
+      setActionError("Não foi possível criar uma nova tela.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  function startGenerating() {
+    if (latestProject) {
+      onOpenProject(latestProject);
+      return;
+    }
+    void startNewCanvas();
+  }
+
   return (
     <main className="homeWorkspace">
       <section className="homeWorkspaceHero">
         <p className="homeWorkspaceEyebrow">MAJUSTUDIO</p>
         <h1>Sua criatividade, <em>seu espaço de trabalho.</em></h1>
         <div className="homeModeSwitch" aria-label="Modo da home">
-          <button type="button" onClick={onLibrary}>Gerar</button>
+          <button type="button" onClick={startGenerating}>Gerar</button>
           <button className="active" type="button" onClick={onProjects}>Tela</button>
         </div>
+        {actionError && <div className="errorBanner">{actionError}</div>}
       </section>
 
       <section className="homeCanvasSection" aria-label="Telas recentes">
@@ -57,9 +82,9 @@ export function HomeWorkspace({ onProjects, onLibrary, onDna, onOpenProject }: P
           <button type="button" onClick={onProjects}>Ver todas</button>
         </div>
         <div className="homeCanvasRail">
-          <button className="homeCanvasCard homeCanvasCardNew" type="button" onClick={onProjects}>
+          <button className="homeCanvasCard homeCanvasCardNew" type="button" onClick={() => void startNewCanvas()} disabled={creating}>
             <span className="homeCanvasPlus">＋</span>
-            <strong>Nova tela</strong>
+            <strong>{creating ? "Criando..." : "Nova tela"}</strong>
             <small>Comece em branco</small>
           </button>
 
@@ -84,7 +109,7 @@ export function HomeWorkspace({ onProjects, onLibrary, onDna, onOpenProject }: P
           <strong>Comece com uma ideia.</strong>
           <span>Abra uma tela e conecte texto, referências e DNA no Canvas.</span>
         </div>
-        <button type="button" aria-label="Abrir Canvas" onClick={() => latestProject ? onOpenProject(latestProject) : onProjects()}>→</button>
+        <button type="button" aria-label="Abrir Canvas" onClick={() => latestProject ? onOpenProject(latestProject) : void startNewCanvas()}>→</button>
       </section>
 
       <div className="homeQuickLinks">
