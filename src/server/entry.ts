@@ -4,6 +4,7 @@ import { canvasMediaRoutes } from "./canvas-media-routes";
 import { poyoImageRoutes } from "./poyo-image-routes";
 import { generationRoutes } from "./generation-routes";
 import { agentControlRoutes } from "./agent-control-routes";
+import { providerMediaDiagnosticRoutes } from "./provider-media-diagnostic-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -34,5 +35,6 @@ root.route("/api", canvasMediaRoutes);
 root.route("/api", poyoImageRoutes);
 root.route("/api", generationRoutes);
 root.route("/api", agentControlRoutes);
+root.route("/api", providerMediaDiagnosticRoutes);
 
 export default root;
