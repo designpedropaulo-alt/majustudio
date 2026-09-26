@@ -12,6 +12,7 @@ const entrypoints = [
   "scripts/agent/boot.mjs",
   "scripts/agent/image-agent.mjs",
   "scripts/agent/macos-service.mjs",
+  "scripts/agent/chatgpt-login.mjs",
 ];
 const exempt = new Set(["src/vite-env.d.ts"]);
 
