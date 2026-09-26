@@ -47,14 +47,14 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) =>
   const url = await publicSignedUrl(secret, row.asset_id);
   const [head, get] = await Promise.all([
     fetch(url, { method: "HEAD", redirect: "manual" }),
-    fetch(url, { method: "GET", redirect: "manual", headers: { Range: "bytes=0-0" } }),
+    fetch(url, { method: "GET", redirect: "manual" }),
   ]);
+  if (get.body) await get.body.cancel();
 
   return c.json({
     assetId: row.asset_id,
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
-    signedUrl: url,
     head: {
       status: head.status,
       contentType: head.headers.get("content-type"),
@@ -65,7 +65,6 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) =>
       status: get.status,
       contentType: get.headers.get("content-type"),
       contentLength: get.headers.get("content-length"),
-      contentRange: get.headers.get("content-range"),
       location: get.headers.get("location"),
     },
   });

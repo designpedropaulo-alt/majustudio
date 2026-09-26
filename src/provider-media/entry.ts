@@ -13,6 +13,12 @@ export default {
       return Response.json({ ok: true, service: "majustudio-provider-media" });
     }
 
+    if (request.method === "GET" && url.pathname === "/diagnostic/dna") {
+      return env.MAJUSTUDIO.fetch(new Request("https://majustudio.internal/api/provider-media-diagnostic/dna", {
+        method: "GET",
+      }));
+    }
+
     if (!["GET", "HEAD"].includes(request.method) || !url.pathname.startsWith(PROVIDER_MEDIA_PREFIX)) {
       return new Response("Not found", { status: 404 });
     }
