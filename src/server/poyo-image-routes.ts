@@ -374,7 +374,7 @@ async function syncImageItems(context: RouteContext, runId: string) {
 }
 
 poyoImageRoutes.post("/generation-runs", async (c, next) => {
-  const body: { projectId?: unknown; sourceNodeId?: unknown } = await c.req.raw.clone().json().catch(() => ({}));
+  const body = await c.req.raw.clone().json().catch(() => ({})) as { projectId?: unknown; sourceNodeId?: unknown };
   const projectId = typeof body.projectId === "string" ? body.projectId.trim() : "";
   const sourceNodeId = typeof body.sourceNodeId === "string" ? body.sourceNodeId.trim() : "";
   if (!projectId || !sourceNodeId) return next();
