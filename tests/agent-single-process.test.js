@@ -8,7 +8,7 @@ describe("MAJUSTUDIO single Image Agent process", () => {
     expect(boot).toContain('const IMAGE_AGENT_LOCK_PATH = path.join(os.tmpdir(), "majustudio-image-agent.lock")');
     expect(boot).toContain("async function reclaimOrphanAgent()");
     expect(boot).toContain('process.kill(pid, "SIGTERM")');
-    expect(boot).toContain('process.kill(pid, "SIGKILL")');
+    expect(boot).toContain("novo Agent não será iniciado");
     expect(boot).toContain("await reclaimOrphanAgent()");
   });
 
