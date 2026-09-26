@@ -1,0 +1,7 @@
+name = "majustudio-provider-media"
+main = "src/provider-media/entry.ts"
+compatibility_date = "2026-09-24"
+
+[[services]]
+binding = "MAJUSTUDIO"
+service = "majustudio"
