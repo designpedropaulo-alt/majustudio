@@ -71,6 +71,17 @@ describe("MAJU Boot official architecture", () => {
     expect(openFresh).toBeGreaterThan(generateStart);
   });
 
+  it("expires pending jobs from an older Agent session before they can open ChatGPT", () => {
+    expect(agent).toContain("const SESSION_STARTED_AT = new Date().toISOString()");
+    expect(agent).toContain("createdAt < sessionStartedAt");
+    expect(agent).toContain('"agent_session_expired"');
+    expect(agent).toContain("continue;");
+    const expiry = agent.indexOf('"agent_session_expired"');
+    const generation = agent.indexOf("await processItem(item)");
+    expect(expiry).toBeGreaterThan(-1);
+    expect(generation).toBeGreaterThan(expiry);
+  });
+
   it("recovers and reuses one marked background tab across Agent restarts", () => {
     expect(browser).toContain('const AGENT_TAB_MARKER = "__MAJUSTUDIO_GENERATION_TAB_V1__"');
     expect(browser).toContain("function recoverGenerationTab()");
@@ -81,6 +92,18 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).toContain("set active tab index of w to previousIndex");
     expect(browser).not.toContain("make new window");
     expect(browser).not.toContain("close window id");
+  });
+
+  it("injects attachments without localhost transport and verifies the composer before sending", () => {
+    expect(browser).not.toContain('http://127.0.0.1');
+    expect(browser).not.toContain("ensureShareServer");
+    expect(browser).toContain('readFileSync(filePath).toString("base64")');
+    expect(browser).toContain("const BASE64_CHUNK_SIZE = 24_000");
+    expect(browser).toContain("input.files = transfer.files");
+    expect(browser).toContain("function attachmentReady(fileName, before)");
+    expect(browser).toContain("function composerText()");
+    expect(browser).toContain('throw new Error("prompt não apareceu no composer do ChatGPT")');
+    expect(browser).toContain("confirmSubmittedTurn(text)");
   });
 
   it("never takes over the visible Chrome session", () => {
