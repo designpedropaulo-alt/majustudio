@@ -5,7 +5,10 @@ const provider = readFileSync("src/server/poyo.ts", "utf8");
 const routes = readFileSync("src/server/poyo-image-routes.ts", "utf8");
 const entry = readFileSync("src/server/entry.ts", "utf8");
 const generation = readFileSync("src/shared/generation.ts", "utf8");
+const mediaRoutes = readFileSync("src/server/canvas-media-routes.ts", "utf8");
+const upload = readFileSync("src/client/CanvasUploadControl.tsx", "utf8");
 const migration = readFileSync("migrations/0015_poyo_image_engine.sql", "utf8");
+const frameMigration = readFileSync("migrations/0016_video_source_frames.sql", "utf8");
 
 describe("PoYo image generation flow", () => {
   it("uses GPT Image 2.5 Sunburst with the selected 2K medium profile", () => {
@@ -36,7 +39,20 @@ describe("PoYo image generation flow", () => {
   it("does balance preflight and persists real provider credits", () => {
     expect(routes).toContain("provider.getBalance()");
     expect(routes).toContain("poyo_insufficient_credits");
-    expect(routes).toContain("actual_credits=?2");
+    expect(routes).toContain("actual_credits=?4");
     expect(routes).toContain("task.creditsAmount");
+  });
+
+  it("uses PoYo for automatic motion anchors and persists a source frame for uploaded videos", () => {
+    expect(generation).toContain('purpose: "video_anchor"');
+    expect(generation).toContain('engine: "poyo_image"');
+    expect(routes).toContain('request.purpose !== "video_anchor"');
+    expect(routes).toContain("video_source_frame_required");
+    expect(routes).toContain("result_input_asset_id");
+    expect(frameMigration).toContain("canvas_asset_frames");
+    expect(mediaRoutes).toContain('form.get("frame")');
+    expect(mediaRoutes).toContain("canvas_asset_frames");
+    expect(upload).toContain("videoFrame(file)");
+    expect(upload).toContain('form.append("frame", frame)');
   });
 });

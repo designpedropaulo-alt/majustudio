@@ -15,6 +15,7 @@ type InputRow = {
   created_at: string;
 };
 type LibraryMediaRow = { r2_key: string; mime_type: string };
+type FrameRow = { frame_asset_id: string; r2_key: string };
 
 export const canvasMediaRoutes = new Hono<{ Bindings: Bindings }>();
 
@@ -62,30 +63,68 @@ canvasMediaRoutes.post("/canvas-assets", async (c) => {
   const mediaKind: InputRow["media_kind"] = isImage ? "image" : "video";
   let durationSeconds: number | null = null;
   let mimeType = file.type || "application/octet-stream";
+  let frame: File | null = null;
+  let frameBuffer: ArrayBuffer | null = null;
+
   if (mediaKind === "video") {
     mimeType = videoMime!;
     if (!looksLikeIsoBaseMedia(buffer)) return c.json({ error: "invalid_video_content" }, 415);
     durationSeconds = extractIsoDurationSeconds(buffer);
     if (durationSeconds == null) return c.json({ error: "video_duration_unavailable" }, 422);
+    const candidate = form.get("frame");
+    if (!(candidate instanceof File)) return c.json({ error: "video_source_frame_required" }, 422);
+    if (!candidate.type.startsWith("image/") || candidate.size <= 0 || candidate.size > 10 * 1024 * 1024) {
+      return c.json({ error: "invalid_video_source_frame" }, 422);
+    }
+    frame = candidate;
+    frameBuffer = await frame.arrayBuffer();
   }
 
   const id = crypto.randomUUID();
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_") || id;
   const key = `canvas-input/${projectId}/${id}-${safeName}`;
   const now = new Date().toISOString();
+  const frameId = frame ? crypto.randomUUID() : null;
+  const frameName = frame?.name.replace(/[^a-zA-Z0-9._-]/g, "_") || `${id}-source-frame.jpg`;
+  const frameKey = frameId ? `canvas-input/${projectId}/${frameId}-${frameName}` : null;
+
   await c.env.MEDIA.put(key, buffer, { httpMetadata: { contentType: mimeType } });
+  if (frame && frameBuffer && frameKey) {
+    await c.env.MEDIA.put(frameKey, frameBuffer, { httpMetadata: { contentType: frame.type || "image/jpeg" } });
+  }
+
   try {
-    await c.env.DB.prepare(
-      `INSERT INTO canvas_input_assets(id,project_id,name,media_kind,mime_type,size_bytes,r2_key,duration_seconds,created_at)
-       VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
-    ).bind(id, projectId, file.name || safeName, mediaKind, mimeType, file.size, key, durationSeconds, now).run();
+    const statements = [
+      c.env.DB.prepare(
+        `INSERT INTO canvas_input_assets(id,project_id,name,media_kind,mime_type,size_bytes,r2_key,duration_seconds,created_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
+      ).bind(id, projectId, file.name || safeName, mediaKind, mimeType, file.size, key, durationSeconds, now),
+    ];
+    if (frame && frameId && frameKey) {
+      statements.push(
+        c.env.DB.prepare(
+          `INSERT INTO canvas_input_assets(id,project_id,name,media_kind,mime_type,size_bytes,r2_key,duration_seconds,created_at)
+           VALUES(?1,?2,?3,'image',?4,?5,?6,NULL,?7)`,
+        ).bind(frameId, projectId, frame.name || frameName, frame.type || "image/jpeg", frame.size, frameKey, now),
+      );
+      statements.push(
+        c.env.DB.prepare(
+          `INSERT INTO canvas_asset_frames(video_asset_id,frame_asset_id,created_at) VALUES(?1,?2,?3)`,
+        ).bind(id, frameId, now),
+      );
+    }
+    await c.env.DB.batch(statements);
   } catch (error) {
     await c.env.MEDIA.delete(key);
+    if (frameKey) await c.env.MEDIA.delete(frameKey);
     throw error;
   }
 
   const row = await c.env.DB.prepare("SELECT * FROM canvas_input_assets WHERE id=?1").bind(id).first<InputRow>();
-  return c.json({ asset: row ? toAsset(row) : null }, 201);
+  return c.json({
+    asset: row ? toAsset(row) : null,
+    frameAsset: frameId ? { id: frameId, url: `/api/assets/${frameId}/content` } : null,
+  }, 201);
 });
 
 canvasMediaRoutes.get("/canvas-assets/:id", async (c) => {
@@ -97,12 +136,20 @@ canvasMediaRoutes.get("/canvas-assets/:id", async (c) => {
 canvasMediaRoutes.delete("/canvas-assets/:id", async (c) => {
   const row = await c.env.DB.prepare("SELECT * FROM canvas_input_assets WHERE id=?1").bind(c.req.param("id")).first<InputRow>();
   if (!row) return c.json({ error: "canvas_asset_not_found" }, 404);
+  const frame = row.media_kind === "video"
+    ? await c.env.DB.prepare(
+      `SELECT f.frame_asset_id,a.r2_key FROM canvas_asset_frames f JOIN canvas_input_assets a ON a.id=f.frame_asset_id WHERE f.video_asset_id=?1`,
+    ).bind(row.id).first<FrameRow>()
+    : null;
 
   const now = new Date().toISOString();
-  await c.env.DB.batch([
-    queueStorageCleanup(c.env.DB, row.r2_key, now),
-    c.env.DB.prepare("DELETE FROM canvas_input_assets WHERE id=?1").bind(row.id),
-  ]);
+  const statements = [queueStorageCleanup(c.env.DB, row.r2_key, now)];
+  if (frame) {
+    statements.push(queueStorageCleanup(c.env.DB, frame.r2_key, now));
+    statements.push(c.env.DB.prepare("DELETE FROM canvas_input_assets WHERE id=?1").bind(frame.frame_asset_id));
+  }
+  statements.push(c.env.DB.prepare("DELETE FROM canvas_input_assets WHERE id=?1").bind(row.id));
+  await c.env.DB.batch(statements);
   await drainStorageCleanupQueue(c.env);
   return c.json({ ok: true });
 });

@@ -298,7 +298,7 @@ export function buildGenerationRequests(input: {
       purpose: "video_anchor",
       dependsOnOrdinal: null,
       kind: "image_single",
-      engine: "chatgpt",
+      engine: "poyo_image",
       prompt: buildAutomaticVideoAnchorPrompt(globalPrompt),
       controls: { composition: "preserve", clothes: "preserve", scene: "preserve", identity: usesDna ? "maju" : "free" },
       references: [sourceVideo],
@@ -386,7 +386,7 @@ export function buildGenerationRequests(input: {
 
   return {
     run: {
-      version: 2 as const,
+      version: 2,
       projectId,
       sourceNodeId: sourceNode.id,
       kind,
