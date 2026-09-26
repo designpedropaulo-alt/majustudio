@@ -1,5 +1,4 @@
-import http from "node:http";
-import { copyFileSync, createReadStream, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -8,9 +7,7 @@ const DOWNLOADS_DIR = path.join(os.homedir(), "Downloads");
 const MIN_IMAGE_BYTES = 40 * 1024;
 const DEFAULT_PROJECT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project";
 const AGENT_TAB_MARKER = "__MAJUSTUDIO_GENERATION_TAB_V1__";
-const sharedFiles = new Map();
-let shareServer = null;
-let shareServerPort = 0;
+const BASE64_CHUNK_SIZE = 24_000;
 let generationWindowId = null;
 let generationTabId = null;
 
@@ -36,12 +33,8 @@ function projectUrl() {
   } catch {
     throw new Error("CHATGPT_MAJU_PROJECT_URL inválida");
   }
-  if (parsed.protocol !== "https:" || parsed.hostname !== "chatgpt.com") {
-    throw new Error("CHATGPT_MAJU_PROJECT_URL deve apontar para https://chatgpt.com");
-  }
-  if (!/\/g\/g-p-[a-z0-9]+\/project\/?$/i.test(parsed.pathname)) {
-    throw new Error("CHATGPT_MAJU_PROJECT_URL deve ser o link direto do Project");
-  }
+  if (parsed.protocol !== "https:" || parsed.hostname !== "chatgpt.com") throw new Error("CHATGPT_MAJU_PROJECT_URL deve apontar para https://chatgpt.com");
+  if (!/\/g\/g-p-[a-z0-9]+\/project\/?$/i.test(parsed.pathname)) throw new Error("CHATGPT_MAJU_PROJECT_URL deve ser o link direto do Project");
   parsed.search = "";
   parsed.hash = "";
   return parsed.toString().replace(/\/$/, "");
@@ -60,55 +53,6 @@ function mimeForFile(filePath) {
   if (ext === ".avif") return "image/avif";
   if (ext === ".gif") return "image/gif";
   return "image/png";
-}
-
-async function ensureShareServer() {
-  if (shareServer && shareServerPort) return shareServerPort;
-  shareServer = http.createServer((req, res) => {
-    const origin = String(req.headers.origin || "");
-    res.setHeader("Access-Control-Allow-Origin", origin === "https://chatgpt.com" ? origin : "https://chatgpt.com");
-    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    res.setHeader("Access-Control-Allow-Private-Network", "true");
-    res.setHeader("Cache-Control", "no-store");
-    if (req.method === "OPTIONS") {
-      res.statusCode = 204;
-      res.end();
-      return;
-    }
-    const match = String(req.url || "").match(/^\/asset\/([a-f0-9-]+)$/i);
-    const entry = match ? sharedFiles.get(match[1]) : null;
-    if (!entry || !existsSync(entry.filePath)) {
-      res.statusCode = 404;
-      res.end("not found");
-      return;
-    }
-    res.setHeader("Content-Type", entry.mimeType);
-    createReadStream(entry.filePath).pipe(res);
-  });
-  await new Promise((resolve, reject) => {
-    shareServer.once("error", reject);
-    shareServer.listen(0, "127.0.0.1", () => {
-      shareServer.off("error", reject);
-      resolve();
-    });
-  });
-  shareServerPort = Number(shareServer.address()?.port || 0);
-  if (!shareServerPort) throw new Error("não foi possível iniciar o transporte local de anexos");
-  shareServer.unref?.();
-  return shareServerPort;
-}
-
-async function shareFile(filePath) {
-  const port = await ensureShareServer();
-  const token = crypto.randomUUID();
-  sharedFiles.set(token, { filePath, mimeType: mimeForFile(filePath), name: path.basename(filePath) });
-  return {
-    url: `http://127.0.0.1:${port}/asset/${token}`,
-    name: path.basename(filePath),
-    mimeType: mimeForFile(filePath),
-    release: () => sharedFiles.delete(token),
-  };
 }
 
 function chromeRunning() {
@@ -139,7 +83,6 @@ function recoverGenerationTab() {
   generationWindowId = null;
   generationTabId = null;
   if (!chromeRunning()) return false;
-
   try {
     const raw = runAppleScript(`
       tell application "Google Chrome"
@@ -214,9 +157,7 @@ function createGenerationTab(url) {
     end tell
   `);
   const [windowId, tabId] = raw.split(":").map(Number);
-  if (!Number.isFinite(windowId) || !Number.isFinite(tabId)) {
-    throw new Error("não foi possível criar a aba MAJU do Agent");
-  }
+  if (!Number.isFinite(windowId) || !Number.isFinite(tabId)) throw new Error("não foi possível criar a aba MAJU do Agent");
   generationWindowId = windowId;
   generationTabId = tabId;
   waitReady();
@@ -247,9 +188,13 @@ function navigate(url) {
   return href;
 }
 
+function composerExpression() {
+  return `document.querySelector('#prompt-textarea') || document.querySelector('div.ProseMirror[contenteditable="true"]') || document.querySelector('div[contenteditable="true"][data-lexical-editor="true"]') || document.querySelector('textarea') || document.querySelector('div[contenteditable="true"]')`;
+}
+
 function composerExists() {
   try {
-    return generationChromeEval(`Boolean(document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea'))`) === "true";
+    return generationChromeEval(`Boolean(${composerExpression()})`) === "true";
   } catch {
     return false;
   }
@@ -258,9 +203,7 @@ function composerExists() {
 function waitForComposer(timeoutMs = 30_000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
-    try {
-      if (composerExists()) return;
-    } catch {}
+    if (composerExists()) return;
     sleepSync(400);
   }
   throw new Error("composer do ChatGPT não apareceu dentro do Project MAJU");
@@ -268,9 +211,7 @@ function waitForComposer(timeoutMs = 30_000) {
 
 function ensureProjectContext() {
   const href = generationChromeEval("location.href");
-  if (!href.includes(projectKey())) {
-    throw new Error(`project_url_not_active:${projectName()}`);
-  }
+  if (!href.includes(projectKey())) throw new Error(`project_url_not_active:${projectName()}`);
   return href;
 }
 
@@ -285,10 +226,10 @@ function attachmentCount() {
   try {
     const raw = generationChromeEval(`
       (() => {
-        const composer = document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea');
+        const composer = ${composerExpression()};
         const area = composer ? (composer.closest('form') || composer.parentElement) : document.body;
         if (!area) return '0';
-        return String(area.querySelectorAll('img, [data-testid*="attachment"], [class*="attachment"], [class*="thumbnail"]').length);
+        return String(area.querySelectorAll('[data-testid*="attachment"], [data-testid*="file"], [class*="attachment"], [class*="thumbnail"], img').length);
       })()
     `);
     const value = Number(raw);
@@ -300,12 +241,12 @@ function attachmentCount() {
 
 function ensureFileInput() {
   const started = Date.now();
-  while (Date.now() - started < 10_000) {
+  while (Date.now() - started < 12_000) {
     const state = generationChromeEval(`
       (() => {
         if (document.querySelector('input[type="file"]')) return 'ready';
-        const controls = [...document.querySelectorAll('button, [role="button"]')];
-        const trigger = controls.find(button => /attach|upload|arquivo|adicionar|anex/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
+        const controls = [...document.querySelectorAll('button, [role="button"], [role="menuitem"]')];
+        const trigger = controls.find(button => /attach|upload|arquivo|adicionar|anex|photos?|files?/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
         if (trigger) { trigger.click(); return 'clicked'; }
         return 'missing';
       })()
@@ -316,90 +257,145 @@ function ensureFileInput() {
   throw new Error("controle de anexo do ChatGPT não apareceu");
 }
 
+function attachmentReady(fileName, before) {
+  try {
+    const raw = generationChromeEval(`
+      (() => {
+        const name = ${JSON.stringify(fileName)};
+        const composer = ${composerExpression()};
+        const area = composer ? (composer.closest('form') || composer.parentElement) : document.body;
+        if (!area) return 'false';
+        const count = area.querySelectorAll('[data-testid*="attachment"], [data-testid*="file"], [class*="attachment"], [class*="thumbnail"], img').length;
+        const text = area.innerText || '';
+        return String(count > ${Number(before)} || text.includes(name));
+      })()
+    `);
+    return raw === "true";
+  } catch {
+    return false;
+  }
+}
+
 async function attachFile(filePath) {
   if (!existsSync(filePath)) throw new Error(`referência não encontrada: ${filePath}`);
   ensureFileInput();
   const before = attachmentCount();
-  const shared = await shareFile(filePath);
-  const statusKey = `__majuUpload_${crypto.randomUUID().replace(/-/g, "")}`;
+  const fileName = path.basename(filePath);
+  const mimeType = mimeForFile(filePath);
+  const encoded = readFileSync(filePath).toString("base64");
+  const dataKey = `__majuFile_${crypto.randomUUID().replace(/-/g, "")}`;
   try {
-    generationChromeEval(`
+    generationChromeEval(`window[${JSON.stringify(dataKey)}] = ''; 'ok'`);
+    for (let offset = 0; offset < encoded.length; offset += BASE64_CHUNK_SIZE) {
+      const chunk = encoded.slice(offset, offset + BASE64_CHUNK_SIZE);
+      const result = generationChromeEval(`window[${JSON.stringify(dataKey)}] += ${JSON.stringify(chunk)}; 'ok'`);
+      if (result !== "ok") throw new Error(`falha ao preparar anexo ${fileName}`);
+    }
+
+    const result = generationChromeEval(`
       (() => {
-        window[${JSON.stringify(statusKey)}] = 'pending';
-        (async () => {
-          try {
-            const input = document.querySelector('input[type="file"]');
-            if (!input) throw new Error('file-input-missing');
-            const response = await fetch(${JSON.stringify(shared.url)}, { cache: 'no-store' });
-            if (!response.ok) throw new Error('local-file-http-' + response.status);
-            const blob = await response.blob();
-            const file = new File([blob], ${JSON.stringify(shared.name)}, { type: ${JSON.stringify(shared.mimeType)} });
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
-            input.files = transfer.files;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-            window[${JSON.stringify(statusKey)}] = 'ok';
-          } catch (error) {
-            window[${JSON.stringify(statusKey)}] = 'error:' + (error?.message || String(error));
-          }
-        })();
-        return 'started';
+        try {
+          const input = document.querySelector('input[type="file"]');
+          if (!input) return 'error:file-input-missing';
+          const binary = atob(window[${JSON.stringify(dataKey)}] || '');
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+          const file = new File([bytes], ${JSON.stringify(fileName)}, { type: ${JSON.stringify(mimeType)} });
+          const transfer = new DataTransfer();
+          transfer.items.add(file);
+          input.files = transfer.files;
+          input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+          return 'ok:' + String(input.files?.length || 0);
+        } catch (error) {
+          return 'error:' + (error?.message || String(error));
+        }
       })()
     `);
+    if (!result.startsWith("ok:1")) throw new Error(`falha ao anexar ${fileName}: ${result.replace(/^error:/, "")}`);
 
     const started = Date.now();
-    let completed = false;
-    while (Date.now() - started < 20_000) {
-      sleepSync(400);
-      const status = generationChromeEval(`String(window[${JSON.stringify(statusKey)}] || '')`);
-      if (status === "ok") { completed = true; break; }
-      if (status.startsWith("error:")) throw new Error(`falha ao anexar ${path.basename(filePath)}: ${status.slice(6)}`);
-    }
-    if (!completed) throw new Error(`timeout ao anexar ${path.basename(filePath)}`);
-
-    const waitAttachment = Date.now();
-    while (Date.now() - waitAttachment < 15_000) {
-      if (attachmentCount() > before) return;
+    while (Date.now() - started < 30_000) {
+      if (attachmentReady(fileName, before)) return;
       sleepSync(400);
     }
-    throw new Error(`anexo não apareceu no ChatGPT: ${path.basename(filePath)}`);
+    throw new Error(`anexo não apareceu no ChatGPT: ${fileName}`);
   } finally {
-    shared.release();
-    try { generationChromeEval(`delete window[${JSON.stringify(statusKey)}]; 'ok'`); } catch {}
+    try { generationChromeEval(`delete window[${JSON.stringify(dataKey)}]; 'ok'`); } catch {}
+  }
+}
+
+function normalizeText(value) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
+function composerText() {
+  try {
+    return generationChromeEval(`
+      (() => {
+        const el = ${composerExpression()};
+        if (!el) return '';
+        if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value || '';
+        return el.innerText || el.textContent || '';
+      })()
+    `);
+  } catch {
+    return "";
   }
 }
 
 function setComposerText(text) {
   const result = generationChromeEval(`
     (() => {
-      const el = document.querySelector('#prompt-textarea') || document.querySelector("div[contenteditable='true']") || document.querySelector('textarea');
+      const el = ${composerExpression()};
       if (!el) return 'no-composer';
-      el.focus();
       const value = ${JSON.stringify(text)};
+      el.focus();
       if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
-        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+        const proto = Object.getPrototypeOf(el);
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
         if (setter) setter.call(el, value); else el.value = value;
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
       } else {
-        el.innerHTML = '';
-        el.textContent = value;
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        let inserted = false;
+        try { inserted = document.execCommand('insertText', false, value); } catch {}
+        if (!inserted) {
+          el.replaceChildren(document.createTextNode(value));
+          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+        }
+        el.dispatchEvent(new Event('change', { bubbles: true }));
       }
-      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
       return 'ok';
     })()
   `);
   if (result !== "ok") throw new Error("não foi possível preencher o prompt em segundo plano");
+
+  const expected = normalizeText(text);
+  const started = Date.now();
+  while (Date.now() - started < 8_000) {
+    const actual = normalizeText(composerText());
+    if (actual === expected || (actual.length > 80 && expected.startsWith(actual)) || (expected.length > 80 && actual.startsWith(expected.slice(0, 80)))) return;
+    sleepSync(200);
+  }
+  throw new Error("prompt não apareceu no composer do ChatGPT");
 }
 
 function submitComposer() {
   const started = Date.now();
-  while (Date.now() - started < 15_000) {
+  while (Date.now() - started < 20_000) {
     const result = generationChromeEval(`
       (() => {
-        const buttons = [...document.querySelectorAll('button')];
-        const send = document.querySelector('button[data-testid="send-button"]') || buttons.find(button => /send|enviar/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
-        if (!send || send.disabled) return 'waiting';
+        const composer = ${composerExpression()};
+        const form = composer?.closest('form') || document;
+        const buttons = [...form.querySelectorAll('button')];
+        const send = form.querySelector('button[data-testid="send-button"]') || buttons.find(button => /send|enviar/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
+        if (!send || send.disabled || send.getAttribute('aria-disabled') === 'true') return 'waiting';
         send.click();
         return 'sent';
       })()
@@ -431,23 +427,25 @@ function snapshot() {
   }
 }
 
-function confirmSubmittedTurn(text, timeoutMs = 20_000) {
-  const expected = String(text).replace(/\s+/g, " ").trim();
+function confirmSubmittedTurn(text, timeoutMs = 25_000) {
+  const expected = normalizeText(text);
+  const expectedPrefix = expected.slice(0, 180);
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     try {
       const raw = generationChromeEval(`
         (() => {
           const expected = ${JSON.stringify(expected)};
+          const prefix = ${JSON.stringify(expectedPrefix)};
           const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim();
-          const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
-          for (let i = turns.length - 1; i >= 0; i--) {
-            const turn = turns[i];
-            const user = turn.matches?.('[data-message-author-role="user"]') ? turn : turn.querySelector?.('[data-message-author-role="user"]');
-            if (!user) continue;
-            const actual = normalize(user.innerText);
-            if (actual !== expected && !actual.includes(expected) && !expected.includes(actual)) continue;
-            return turn.getAttribute('data-testid') || '';
+          const users = [...document.querySelectorAll('[data-message-author-role="user"]')];
+          for (let i = users.length - 1; i >= 0; i -= 1) {
+            const user = users[i];
+            const actual = normalize(user.innerText || user.textContent || '');
+            if (actual === expected || actual.includes(prefix) || expected.includes(actual)) {
+              const turn = user.closest('[data-testid^="conversation-turn-"]');
+              return turn?.getAttribute('data-testid') || '__confirmed_user_turn__';
+            }
           }
           return '';
         })()
@@ -465,7 +463,7 @@ function currentState({ baselineTurnCount, baselineImageKeys, submittedTurnId })
       (() => {
         const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
         const anchor = ${JSON.stringify(submittedTurnId)};
-        const anchorIndex = anchor ? turns.findIndex(t => t.getAttribute('data-testid') === anchor) : -1;
+        const anchorIndex = anchor && anchor !== '__confirmed_user_turn__' ? turns.findIndex(t => t.getAttribute('data-testid') === anchor) : -1;
         const fresh = anchorIndex >= 0 ? turns.slice(anchorIndex + 1) : turns.slice(${baselineTurnCount});
         const texts = [];
         const images = [];
@@ -538,16 +536,17 @@ export function probeBrowser() {
 }
 
 export function probeGenerationTarget() {
-  try {
-    if (!chromeRunning()) return { ok: false, project: false, projectName: projectName(), detail: "Google Chrome não está aberto" };
-    ensureGenerationTab(projectUrl());
-    navigate(projectUrl());
-    waitForComposer();
-    ensureProjectContext();
-    return { ok: true, project: true, projectName: projectName(), detail: `Project fixo ${projectName()} pronto na aba MAJU do Agent` };
-  } catch (error) {
-    return { ok: false, project: false, projectName: projectName(), detail: error instanceof Error ? error.message : String(error) };
-  }
+  const browser = probeBrowser();
+  return {
+    ok: true,
+    deferred: true,
+    project: false,
+    projectName: browser.projectName || projectName(),
+    browser,
+    detail: browser.chrome
+      ? "Aguardando geração · ChatGPT abre somente quando um job real começar"
+      : "Aguardando geração · Chrome será validado somente quando um job real começar",
+  };
 }
 
 export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted }) {
@@ -557,11 +556,11 @@ export async function generateInChatGPT({ text, files = [], destDir, timeoutMs =
 
   for (const file of files) {
     await attachFile(file);
-    sleepSync(350);
+    sleepSync(450);
   }
 
   setComposerText(text);
-  sleepSync(250);
+  sleepSync(300);
   submitComposer();
   const submittedTurnId = confirmSubmittedTurn(text);
   onSubmitted?.();
