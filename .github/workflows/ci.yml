@@ -55,33 +55,6 @@ jobs:
       - name: Deploy production
         run: npm run deploy
 
-      - name: Remove retired Stage 6 secrets
-        run: |
-          for key in POYO_API_KEY MAJUSTUDIO_PROVIDER_MEDIA_SECRET MAJUSTUDIO_AGENT_TOKEN; do
-            if npx wrangler secret list | grep -q "\"$key\""; then
-              printf 'y\n' | npx wrangler secret delete "$key"
-            fi
-          done
-          secrets="$(npx wrangler secret list)"
-          for key in POYO_API_KEY MAJUSTUDIO_PROVIDER_MEDIA_SECRET MAJUSTUDIO_AGENT_TOKEN; do
-            if printf '%s\n' "$secrets" | grep -q "\"$key\""; then
-              echo "::error::Retired secret still present: $key"
-              exit 1
-            fi
-          done
-          echo "PASS: retired Stage 6 secrets removed"
-
-      - name: Remove retired provider media Worker
-        run: |
-          printf 'y\n' | npx wrangler delete --name majustudio-provider-media || true
-          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            https://majustudio-provider-media.designpedropaulo.workers.dev/health)"
-          if [ "$status" = "200" ]; then
-            echo "::error::Retired provider media Worker is still reachable"
-            exit 1
-          fi
-          echo "PASS: retired provider media Worker removed"
-
       - name: Verify Access edge
         run: |
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
