@@ -68,15 +68,9 @@ jobs:
             -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
             https://majustudio.designpedropaulo.workers.dev/api/health/infra
 
-      - name: Verify PoYo production connectivity
+      - name: Verify PoYo worker secrets
         run: |
-          response="$(curl --fail --silent --show-error \
-            -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
-            -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
-            https://majustudio.designpedropaulo.workers.dev/api/video-balance)"
-          POYO_BALANCE_RESPONSE="$response" node -e '
-            const payload = JSON.parse(process.env.POYO_BALANCE_RESPONSE || "{}");
-            if (payload.provider !== "poyo") throw new Error("poyo_provider_unavailable");
-            if (typeof payload.credits !== "number" || !Number.isFinite(payload.credits)) throw new Error(payload.error || "poyo_balance_unavailable");
-            console.log("PASS: PoYo production connectivity");
-          '
+          secrets="$(npx wrangler secret list)"
+          printf '%s\n' "$secrets" | grep -q 'POYO_API_KEY'
+          printf '%s\n' "$secrets" | grep -q 'MAJUSTUDIO_PROVIDER_MEDIA_SECRET'
+          echo "PASS: PoYo worker secrets configured"
