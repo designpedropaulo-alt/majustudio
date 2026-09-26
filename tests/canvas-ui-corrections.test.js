@@ -33,12 +33,12 @@ describe("Canvas correction package", () => {
     expect(canvas).not.toContain("NODE_HEIGHT");
   });
 
-  it("treats cancelled runs as terminal and retries transient polling failures", () => {
-    expect(canvas).toContain('"cancelled"');
-    expect(canvas).toContain("isTerminalRunStatus");
-    expect(canvas).toContain("failures += 1");
-    expect(canvas).toContain("Math.min(1500 * (2 ** Math.min(failures, 4)), 15000)");
-    expect(canvas).not.toContain("catch { trackedRuns.current.delete(runId); return; }");
+  it("keeps generation visibly unconfigured after the Stage 6 reset", () => {
+    expect(canvas).toContain("A Etapa 6 foi zerada para reconstrução");
+    expect(canvas).not.toContain("/api/generation-runs");
+    expect(canvas).not.toContain("/api/video-quote");
+    expect(canvas).not.toContain("PoYo");
+    expect(canvas).not.toContain("Geração no ChatGPT");
   });
 
   it("keeps DNA limited to generation consumers and uses identity role", () => {
