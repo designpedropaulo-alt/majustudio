@@ -15,6 +15,7 @@ const TMP_DIR = path.join(os.tmpdir(), "majustudio-image-agent");
 const LOCK_PATH = path.join(os.tmpdir(), "majustudio-image-agent.lock");
 const POLL_MS = 4000;
 const READINESS_RETRY_MS = 30_000;
+const SESSION_STARTED_AT = new Date().toISOString();
 
 function loadEnv(filePath) {
   if (!existsSync(filePath)) return;
@@ -86,7 +87,18 @@ async function heartbeat(state = "idle", detail = null) {
 }
 
 async function nextItem() {
-  return (await api("/api/generation-agent/next-item", { headers: auth() }, "next item")).item || null;
+  for (;;) {
+    const item = (await api("/api/generation-agent/next-item", { headers: auth() }, "next item")).item || null;
+    if (!item) return null;
+    const createdAt = Date.parse(String(item.createdAt || ""));
+    const sessionStartedAt = Date.parse(SESSION_STARTED_AT);
+    if (Number.isFinite(createdAt) && Number.isFinite(sessionStartedAt) && createdAt < sessionStartedAt) {
+      console.log(`Ignorando job antigo ${item.id} criado antes desta sessão do Agent.`);
+      await fail(item.id, "agent_session_expired", "Geração antiga encerrada ao iniciar uma nova sessão do Image Agent. Clique em Gerar imagem novamente se ainda quiser executar este job.");
+      continue;
+    }
+    return item;
+  }
 }
 
 async function claim(id) {
@@ -143,9 +155,7 @@ function extractVideoFrame(videoPath, outputPath) {
   const probe = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" });
   if (probe.error || probe.status !== 0) throw new Error("ffmpeg não encontrado no Mac; necessário para extrair o frame automático do vídeo.");
   const result = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", "0.5", "-i", videoPath, "-frames:v", "1", "-q:v", "2", outputPath], { encoding: "utf8" });
-  if (result.error || result.status !== 0 || !existsSync(outputPath)) {
-    throw new Error(`Falha ao extrair frame do vídeo: ${result.stderr || result.error?.message || "ffmpeg"}`);
-  }
+  if (result.error || result.status !== 0 || !existsSync(outputPath)) throw new Error(`Falha ao extrair frame do vídeo: ${result.stderr || result.error?.message || "ffmpeg"}`);
   return outputPath;
 }
 
@@ -238,7 +248,9 @@ async function prepare(item) {
 
 function classify(error) {
   const message = error instanceof Error ? error.message : String(error);
-  if (/project_not_found/i.test(message)) return { code: "chatgpt_project_not_found", message };
+  if (/project_not_found|project_url_not_active/i.test(message)) return { code: "chatgpt_project_not_found", message };
+  if (/anex|upload|arquivo/i.test(message)) return { code: "chatgpt_attachment", message };
+  if (/composer|prompt|botão de envio|envio do ChatGPT/i.test(message)) return { code: "chatgpt_composer", message };
   if (/timeout|tempo esgotado/i.test(message)) return { code: "timeout", message };
   if (/fetch failed|ECONN|ENOTFOUND|network|DNS/i.test(message)) return { code: "network", message };
   if (/ffmpeg|extrair frame/i.test(message)) return { code: "frame_extract", message };
@@ -294,11 +306,12 @@ async function main() {
   mkdirSync(TMP_DIR, { recursive: true });
   let readiness = probeGenerationTarget();
   let nextReadinessAt = Date.now() + READINESS_RETRY_MS;
-  console.log("MAJUSTUDIO Image Agent V3");
+  console.log("MAJUSTUDIO Image Agent V4");
   console.log(`Studio: ${BASE_URL}`);
   console.log(`Project: ${String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation")}`);
+  console.log(`Session: ${SESSION_STARTED_AT}`);
   console.log(`Generation target: ${readiness.detail}`);
-  await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness }));
+  await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness, sessionStartedAt: SESSION_STARTED_AT }));
 
   for (;;) {
     try {
@@ -307,11 +320,11 @@ async function main() {
           readiness = probeGenerationTarget();
           nextReadinessAt = Date.now() + READINESS_RETRY_MS;
         }
-        await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness }));
+        await heartbeat(readiness.ok ? "idle" : "error", JSON.stringify({ browser: probeBrowser(), readiness, sessionStartedAt: SESSION_STARTED_AT }));
       } else {
         const item = await nextItem();
         if (item) await processItem(item);
-        else await heartbeat("idle", JSON.stringify({ browser: probeBrowser(), readiness }));
+        else await heartbeat("idle", JSON.stringify({ browser: probeBrowser(), readiness, sessionStartedAt: SESSION_STARTED_AT }));
       }
     } catch (error) {
       console.error("agent:", error instanceof Error ? error.message : error);
