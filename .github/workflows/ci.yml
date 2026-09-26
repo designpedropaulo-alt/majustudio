@@ -83,6 +83,26 @@ jobs:
           fi
           echo "PASS: public provider-media proxy reaches HMAC-protected main route"
 
+      - name: Verify real signed DNA media externally
+        run: |
+          json="$(curl --fail --silent --show-error \
+            -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+            -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+            https://majustudio.designpedropaulo.workers.dev/api/provider-media-diagnostic/dna)"
+          url="$(printf '%s' "$json" | jq -r '.signedUrl')"
+          head_status="$(curl --head --silent --output /dev/null --write-out '%{http_code}' "$url")"
+          get_status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$url")"
+          content_type="$(curl --head --silent "$url" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-type" {print $2; exit}')"
+          if [ "$head_status" != "200" ] || [ "$get_status" != "200" ]; then
+            echo "::error::Real signed DNA media is not externally readable (HEAD=$head_status GET=$get_status)"
+            exit 1
+          fi
+          case "$content_type" in
+            image/*) ;;
+            *) echo "::error::Unexpected signed DNA content type: $content_type"; exit 1 ;;
+          esac
+          echo "PASS: real signed DNA media is externally readable by URL"
+
       - name: Verify PoYo worker secrets
         run: |
           secrets="$(npx wrangler secret list)"
