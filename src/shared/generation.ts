@@ -10,7 +10,7 @@ import type {
 } from "./canvas";
 
 export type GenerationKind = "image_single" | "image_batch" | "video_replicate" | "video_animate";
-export type GenerationEngine = "chatgpt" | "poyo_kling" | "poyo_seed";
+export type GenerationEngine = "chatgpt" | "poyo_image" | "poyo_kling" | "poyo_seed";
 export type GenerationStatus = CanvasRunStatus;
 export type GenerationItemPurpose = "output" | "video_anchor";
 
@@ -196,7 +196,7 @@ function batchItemsForImage(sourceNode: CanvasNode, board: CanvasBoard) {
 }
 
 function engineForNode(sourceNode: CanvasNode): GenerationEngine {
-  if (sourceNode.kind === "image") return "chatgpt";
+  if (sourceNode.kind === "image") return "poyo_image";
   return sourceNode.videoEngine === "seed" ? "poyo_seed" : "poyo_kling";
 }
 
