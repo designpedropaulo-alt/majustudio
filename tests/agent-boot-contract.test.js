@@ -114,6 +114,20 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).not.toContain("rememberGenerationTabIdentity()");
   });
 
+  it("never marks or closes an unverified non-generation tab", () => {
+    expect(browser).toContain("function waitReadyActiveGeneration");
+    expect(browser).toContain("if (href.includes(key) && ready === \"complete\") return href;");
+    expect(browser).toContain("if (!href.includes(generationChatKey())) throw new Error(`Project MAJUSTUDIO incorreto: ${href}`)");
+    const staleStart = browser.indexOf("function closeStaleGenerationTabs()");
+    const closeStart = browser.indexOf("function closeGenerationTab()");
+    const waitStart = browser.indexOf("function waitReadyActiveGeneration");
+    expect(staleStart).toBeGreaterThan(-1);
+    expect(closeStart).toBeGreaterThan(staleStart);
+    expect(waitStart).toBeGreaterThan(closeStart);
+    expect(browser.slice(staleStart, closeStart)).toContain("if u contains");
+    expect(browser.slice(closeStart, waitStart)).toContain("if u contains");
+  });
+
   it("keeps the generated image return path back to the Studio pipeline", () => {
     expect(browser).toContain("startAuthenticatedImageDownload(state.newImage.src, filename)");
     expect(browser).toContain("copyFileSync(downloadPath, dest)");
