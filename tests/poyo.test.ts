@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePoyoCredits, publicProviderMediaUrl, PROVIDER_MEDIA_PUBLIC_ORIGIN } from "../src/server/poyo";
+import { parsePoyoCredits, poyoImagePrompt, publicProviderMediaUrl, PROVIDER_MEDIA_PUBLIC_ORIGIN } from "../src/server/poyo";
 
 describe("PoYo balance parser", () => {
   it("reads direct credits", () => {
@@ -28,5 +28,14 @@ describe("PoYo provider-media transport", () => {
   it("leaves unrelated URLs untouched", () => {
     const url = "https://example.com/reference.png";
     expect(publicProviderMediaUrl(url)).toBe(url);
+  });
+});
+
+describe("PoYo image prompt", () => {
+  it("clarifies MAJU is a fictional adult and preserves the user direction", () => {
+    const prompt = poyoImagePrompt("maju em frente ao espelho");
+    expect(prompt).toContain("original fictional adult AI influencer");
+    expect(prompt).toContain("safe, non-sexual, fully clothed");
+    expect(prompt).toContain("maju em frente ao espelho");
   });
 });
