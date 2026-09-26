@@ -24,7 +24,6 @@ type Bindings = {
   POYO_API_KEY?: string;
   MAJUSTUDIO_PROVIDER_MEDIA_SECRET?: string;
 };
-
 type CanvasRow = { board_json: string };
 type DnaRow = { traits_json: string; rules_json: string; identity_board_asset_id: string | null };
 type DnaAuthorityIdRow = { group_key: "face_close" | "expression_angle" | "full_body" | "back"; asset_id: string };
@@ -40,12 +39,10 @@ type ItemRow = {
   estimated_credits: number | null; actual_credits: number | null; error_code: string | null; error_message: string | null;
   created_at: string; updated_at: string; completed_at: string | null;
 };
-type MediaRow = { id: string; r2_key: string; mime_type: string; media_kind: "image" | "video"; duration_seconds: number | null };
-
+type MediaRow = { id: string; project_id: string | null; r2_key: string; mime_type: string; media_kind: "image" | "video"; duration_seconds: number | null };
 type RouteContext = { env: Bindings; req: { url: string } };
 
 const PROVIDER_MEDIA_TTL_SECONDS = 2 * 60 * 60;
-
 export const poyoImageRoutes = new Hono<{ Bindings: Bindings }>();
 
 async function projectExists(db: D1Database, projectId: string) {
@@ -87,11 +84,11 @@ async function readDnaSnapshot(db: D1Database): Promise<GenerationDnaSnapshot | 
 
 async function findMedia(db: D1Database, id: string): Promise<MediaRow | null> {
   const input = await db.prepare(
-    `SELECT id,r2_key,mime_type,media_kind,duration_seconds FROM canvas_input_assets WHERE id=?1`,
+    `SELECT id,project_id,r2_key,mime_type,media_kind,duration_seconds FROM canvas_input_assets WHERE id=?1`,
   ).bind(id).first<MediaRow>();
   if (input) return input;
   return await db.prepare(
-    `SELECT id,r2_key,mime_type,CASE WHEN kind='video' THEN 'video' ELSE 'image' END AS media_kind,NULL AS duration_seconds
+    `SELECT id,NULL AS project_id,r2_key,mime_type,CASE WHEN kind='video' THEN 'video' ELSE 'image' END AS media_kind,NULL AS duration_seconds
      FROM library_assets WHERE id=?1`,
   ).bind(id).first<MediaRow>() ?? null;
 }
@@ -119,18 +116,18 @@ async function loadRun(db: D1Database, runId: string): Promise<GenerationRun | n
   };
 }
 
-async function refreshImageRun(db: D1Database, runId: string) {
+async function refreshRun(db: D1Database, runId: string) {
   const result = await db.prepare("SELECT * FROM generation_items WHERE run_id=?1 ORDER BY ordinal ASC").bind(runId).all<ItemRow>();
   const items = result.results ?? [];
   if (!items.length) return;
   const completed = items.filter((item) => item.status === "completed").length;
   const failed = items.filter((item) => item.status === "failed").length;
-  const active = items.filter((item) => item.status === "running").length;
+  const active = items.filter((item) => ["claimed", "running"].includes(item.status)).length;
   const pending = items.filter((item) => item.status === "pending").length;
   const terminal = completed + failed === items.length;
   const progress = Math.round(items.reduce((sum, item) => sum + item.progress, 0) / items.length);
   let status: GenerationStatus = pending === items.length ? "pending" : active > 0 || pending > 0 ? "running" : "failed";
-  let stage = pending === items.length ? "Na fila" : `${completed + failed}/${items.length} imagens concluídas`;
+  let stage = pending === items.length ? "Na fila" : `${completed + failed}/${items.length} etapas concluídas`;
   let completedAt: string | null = null;
   if (terminal) {
     status = failed === 0 ? "completed" : completed > 0 ? "partial" : "failed";
@@ -163,7 +160,7 @@ async function failItem(db: D1Database, itemId: string, code: string, message: s
   await db.prepare(
     `UPDATE generation_items SET status='failed',progress=0,stage='Falhou',error_code=?1,error_message=?2,updated_at=?3,completed_at=?3 WHERE id=?4`,
   ).bind(code.slice(0, 120), message.slice(0, 2000), now, itemId).run();
-  await refreshImageRun(db, row.run_id);
+  await refreshRun(db, row.run_id);
 }
 
 function base64Url(bytes: ArrayBuffer) {
@@ -183,12 +180,27 @@ async function signedMediaUrl(requestUrl: string, secret: string, assetId: strin
   return `${new URL(requestUrl).origin}/api/provider-media/${encodeURIComponent(assetId)}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
 }
 
-function imageAssetIds(request: GenerationItemRequest) {
-  const ids: string[] = [];
+async function resolveImageAssetIds(db: D1Database, request: GenerationItemRequest) {
+  const rawIds: string[] = [];
   const identityBoard = request.dna?.authorityAssetIds.identityBoard;
-  if (identityBoard) ids.push(identityBoard);
-  for (const reference of request.references) if (reference.assetId && !ids.includes(reference.assetId)) ids.push(reference.assetId);
-  return ids;
+  if (identityBoard) rawIds.push(identityBoard);
+  for (const reference of request.references) if (reference.assetId && !rawIds.includes(reference.assetId)) rawIds.push(reference.assetId);
+
+  const imageIds: string[] = [];
+  for (const assetId of rawIds) {
+    const media = await findMedia(db, assetId);
+    if (!media) throw new Error(`poyo_image_reference_missing:${assetId}`);
+    if (media.media_kind === "image") {
+      if (!imageIds.includes(assetId)) imageIds.push(assetId);
+      continue;
+    }
+    if (request.purpose !== "video_anchor") throw new Error(`poyo_image_reference_invalid:${assetId}`);
+    const frame = await db.prepare("SELECT frame_asset_id FROM canvas_asset_frames WHERE video_asset_id=?1")
+      .bind(assetId).first<{ frame_asset_id: string }>();
+    if (!frame?.frame_asset_id) throw new Error("video_source_frame_required");
+    if (!imageIds.includes(frame.frame_asset_id)) imageIds.push(frame.frame_asset_id);
+  }
+  return imageIds;
 }
 
 function imagePrompt(request: GenerationItemRequest) {
@@ -198,10 +210,10 @@ function imagePrompt(request: GenerationItemRequest) {
   if (dna?.authorityAssetIds.identityBoard) labels.push("MAJU IDENTITY BOARD — sole canonical visual identity authority");
   for (const reference of request.references) {
     if (!reference.assetId) continue;
-    labels.push(`External reference — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`);
+    labels.push(`${request.purpose === "video_anchor" && reference.role === "source" ? "SOURCE VIDEO FRAME" : "External reference"} — ${reference.role}${reference.name ? ` — ${reference.name}` : ""}`);
   }
   return [
-    "Create one photorealistic image for MAJUSTUDIO.",
+    request.purpose === "video_anchor" ? "Create one photorealistic MAJU anchor frame for motion transfer." : "Create one photorealistic image for MAJUSTUDIO.",
     "PRIORITY ORDER — MUST FOLLOW:",
     "1. MAJU DNA is the highest authority for identity, face, body, skin, hair identity and canonical proportions.",
     "2. USER TEXT is the authority for requested changes, exceptions and explicit instructions.",
@@ -217,7 +229,9 @@ function imagePrompt(request: GenerationItemRequest) {
     dna ? `Canonical traits: ${JSON.stringify(dna.traits)}` : "",
     rules.length ? `Canonical rules:\n- ${rules.join("\n- ")}` : "",
     labels.length ? `REFERENCE IMAGES IN ORDER:\n${labels.map((label, index) => `${index + 1}. ${label}`).join("\n")}` : "REFERENCE IMAGES: none",
-    "Per-item instructions override only the explicitly requested visual element. Return only the generated image.",
+    request.purpose === "video_anchor"
+      ? "Preserve the source frame framing, crop, camera distance, perspective, pose geometry, body orientation, clothing, environment, lighting and visible objects. Replace only the woman with MAJU. Return only the final anchor image."
+      : "Per-item instructions override only the explicitly requested visual element. Return only the generated image.",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -228,8 +242,10 @@ function extensionForImage(contentType: string) {
   return "png";
 }
 
-async function saveProviderImage(env: Bindings, item: ItemRow, fileUrl: string) {
-  if (item.result_asset_id) return item.result_asset_id;
+async function saveProviderImage(env: Bindings, item: ItemRow, request: GenerationItemRequest, fileUrl: string) {
+  if (request.purpose === "video_anchor" && item.result_input_asset_id) return { inputAssetId: item.result_input_asset_id, libraryAssetId: null };
+  if (request.purpose === "output" && item.result_asset_id) return { inputAssetId: null, libraryAssetId: item.result_asset_id };
+
   const response = await fetch(fileUrl);
   if (!response.ok) throw new Error(`provider_result_download_failed:${response.status}`);
   const buffer = await response.arrayBuffer();
@@ -237,8 +253,25 @@ async function saveProviderImage(env: Bindings, item: ItemRow, fileUrl: string) 
   const mimeType = response.headers.get("content-type")?.split(";", 1)[0] || "image/png";
   if (!mimeType.startsWith("image/")) throw new Error(`provider_result_not_image:${mimeType}`);
   const assetId = crypto.randomUUID();
-  const key = `library/generated_image/${assetId}.${extensionForImage(mimeType)}`;
+  const extension = extensionForImage(mimeType);
   const now = new Date().toISOString();
+
+  if (request.purpose === "video_anchor") {
+    const key = `canvas-input/${request.projectId}/${assetId}-motion-anchor.${extension}`;
+    await env.MEDIA.put(key, buffer, { httpMetadata: { contentType: mimeType } });
+    try {
+      await env.DB.prepare(
+        `INSERT INTO canvas_input_assets(id,project_id,name,media_kind,mime_type,size_bytes,r2_key,duration_seconds,created_at)
+         VALUES(?1,?2,'MAJU motion anchor','image',?3,?4,?5,NULL,?6)`,
+      ).bind(assetId, request.projectId, mimeType, buffer.byteLength, key, now).run();
+    } catch (error) {
+      await env.MEDIA.delete(key);
+      throw error;
+    }
+    return { inputAssetId: assetId, libraryAssetId: null };
+  }
+
+  const key = `library/generated_image/${assetId}.${extension}`;
   await env.MEDIA.put(key, buffer, { httpMetadata: { contentType: mimeType } });
   try {
     await env.DB.prepare(
@@ -249,7 +282,7 @@ async function saveProviderImage(env: Bindings, item: ItemRow, fileUrl: string) 
     await env.MEDIA.delete(key);
     throw error;
   }
-  return assetId;
+  return { inputAssetId: null, libraryAssetId: assetId };
 }
 
 async function syncImageItems(context: RouteContext, runId: string) {
@@ -258,11 +291,12 @@ async function syncImageItems(context: RouteContext, runId: string) {
   const secret = env.MAJUSTUDIO_PROVIDER_MEDIA_SECRET;
   if (!secret) throw new Error("provider_media_secret_not_configured");
   const result = await env.DB.prepare("SELECT * FROM generation_items WHERE run_id=?1 ORDER BY ordinal ASC").bind(runId).all<ItemRow>();
+
   for (const original of result.results ?? []) {
     let item = await env.DB.prepare("SELECT * FROM generation_items WHERE id=?1").bind(original.id).first<ItemRow>();
     if (!item) continue;
     const request = JSON.parse(item.request_json) as GenerationItemRequest;
-    if (request.engine !== "poyo_image" || request.video != null || request.purpose !== "output") continue;
+    if (request.engine !== "poyo_image" || request.video != null || !["output", "video_anchor"].includes(request.purpose)) continue;
 
     if (item.status === "pending" && !item.provider_job_id) {
       const claimed = await env.DB.prepare(
@@ -270,19 +304,24 @@ async function syncImageItems(context: RouteContext, runId: string) {
       ).bind(new Date().toISOString(), item.id).run();
       if (!claimed.meta.changes) continue;
       try {
-        const assetIds = imageAssetIds(request);
+        const assetIds = await resolveImageAssetIds(env.DB, request);
         if (assetIds.length > 16) throw new Error("poyo_image_reference_limit_exceeded");
-        const imageUrls: string[] = [];
-        for (const assetId of assetIds) {
-          const media = await findMedia(env.DB, assetId);
-          if (!media || media.media_kind !== "image") throw new Error(`poyo_image_reference_invalid:${assetId}`);
-          imageUrls.push(await signedMediaUrl(context.req.url, secret, assetId));
-        }
+        const imageUrls = await Promise.all(assetIds.map((assetId) => signedMediaUrl(context.req.url, secret, assetId)));
+        const balance = await provider.getBalance();
+        if (balance == null) throw new Error("poyo_balance_unavailable");
+        if (balance < POYO_IMAGE_ESTIMATED_CREDITS) throw new Error(`poyo_insufficient_credits:${balance}:${POYO_IMAGE_ESTIMATED_CREDITS}`);
         const task = await provider.submitImage({ prompt: imagePrompt(request), imageUrls });
         if (!task.id) throw new Error("poyo_task_id_missing");
         await env.DB.prepare(
-          `UPDATE generation_items SET provider_job_id=?1,progress=?2,stage='Gerando imagem na PoYo',estimated_credits=?3,updated_at=?4 WHERE id=?5`,
-        ).bind(task.id, Math.max(40, task.progress), POYO_IMAGE_ESTIMATED_CREDITS, new Date().toISOString(), item.id).run();
+          `UPDATE generation_items SET provider_job_id=?1,progress=?2,stage=?3,estimated_credits=?4,updated_at=?5 WHERE id=?6`,
+        ).bind(
+          task.id,
+          Math.max(40, task.progress),
+          request.purpose === "video_anchor" ? "Gerando âncora na PoYo" : "Gerando imagem na PoYo",
+          POYO_IMAGE_ESTIMATED_CREDITS,
+          new Date().toISOString(),
+          item.id,
+        ).run();
       } catch (error) {
         await failItem(env.DB, item.id, "poyo_image_submit_failed", error instanceof Error ? error.message : "Falha ao enviar imagem para a PoYo.");
         continue;
@@ -301,15 +340,28 @@ async function syncImageItems(context: RouteContext, runId: string) {
         if (task.status === "succeeded") {
           const imageFile = task.files.find((file) => !file.type || file.type.includes("image")) ?? task.files[0];
           if (!imageFile) throw new Error("poyo_image_result_missing");
-          const assetId = await saveProviderImage(env, item, imageFile.url);
+          const saved = await saveProviderImage(env, item, request, imageFile.url);
           const now = new Date().toISOString();
           await env.DB.prepare(
-            `UPDATE generation_items SET status='completed',progress=100,stage='Concluído',result_asset_id=?1,actual_credits=?2,error_code=NULL,error_message=NULL,updated_at=?3,completed_at=?3 WHERE id=?4`,
-          ).bind(assetId, task.creditsAmount, now, item.id).run();
+            `UPDATE generation_items SET status='completed',progress=100,stage=?1,result_asset_id=?2,result_input_asset_id=?3,actual_credits=?4,error_code=NULL,error_message=NULL,updated_at=?5,completed_at=?5 WHERE id=?6`,
+          ).bind(
+            request.purpose === "video_anchor" ? "Âncora pronta" : "Concluído",
+            saved.libraryAssetId,
+            saved.inputAssetId,
+            task.creditsAmount,
+            now,
+            item.id,
+          ).run();
         } else {
           await env.DB.prepare(
-            `UPDATE generation_items SET progress=?1,stage='Gerando imagem na PoYo',actual_credits=COALESCE(?2,actual_credits),updated_at=?3 WHERE id=?4`,
-          ).bind(Math.max(40, Math.min(95, task.progress)), task.creditsAmount, new Date().toISOString(), item.id).run();
+            `UPDATE generation_items SET progress=?1,stage=?2,actual_credits=COALESCE(?3,actual_credits),updated_at=?4 WHERE id=?5`,
+          ).bind(
+            Math.max(40, Math.min(95, task.progress)),
+            request.purpose === "video_anchor" ? "Gerando âncora na PoYo" : "Gerando imagem na PoYo",
+            task.creditsAmount,
+            new Date().toISOString(),
+            item.id,
+          ).run();
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "Falha ao consultar a PoYo.";
@@ -318,11 +370,11 @@ async function syncImageItems(context: RouteContext, runId: string) {
       }
     }
   }
-  await refreshImageRun(env.DB, runId);
+  await refreshRun(env.DB, runId);
 }
 
 poyoImageRoutes.post("/generation-runs", async (c, next) => {
-  const body: { projectId?: unknown; sourceNodeId?: unknown } = await c.req.json().catch(() => ({}));
+  const body: { projectId?: unknown; sourceNodeId?: unknown } = await c.req.raw.clone().json().catch(() => ({}));
   const projectId = typeof body.projectId === "string" ? body.projectId.trim() : "";
   const sourceNodeId = typeof body.sourceNodeId === "string" ? body.sourceNodeId.trim() : "";
   if (!projectId || !sourceNodeId) return next();
@@ -345,12 +397,13 @@ poyoImageRoutes.post("/generation-runs", async (c, next) => {
   }
   if (!built.items.length) return c.json({ error: "generation_has_no_items" }, 400);
   for (const request of built.items) {
-    const refs = imageAssetIds(request);
+    const refs = await resolveImageAssetIds(c.env.DB, request).catch(() => [] as string[]);
     if (refs.length > 16) return c.json({ error: "poyo_image_reference_limit_exceeded" }, 422);
   }
 
-  const provider = new PoyoProvider(c.env.POYO_API_KEY);
-  const balance = await provider.getBalance();
+  let balance: number | null;
+  try { balance = await new PoyoProvider(c.env.POYO_API_KEY).getBalance(); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : "poyo_balance_unavailable" }, 502); }
   if (balance == null) return c.json({ error: "poyo_balance_unavailable" }, 502);
   const estimatedCredits = Number((built.items.length * POYO_IMAGE_ESTIMATED_CREDITS).toFixed(2));
   if (balance < estimatedCredits) return c.json({ error: "poyo_insufficient_credits", credits: balance, requiredCredits: estimatedCredits }, 402);
@@ -378,22 +431,20 @@ poyoImageRoutes.post("/generation-runs", async (c, next) => {
   return c.json({
     run: await loadRun(c.env.DB, runId),
     preflight: {
-      provider: "poyo",
-      model: POYO_IMAGE_MODEL,
-      quality: POYO_IMAGE_QUALITY,
-      resolution: POYO_IMAGE_RESOLUTION,
-      size: POYO_IMAGE_SIZE,
-      estimatedCredits,
-      balanceCredits: balance,
-      remainingCredits: balance - estimatedCredits,
+      provider: "poyo", model: POYO_IMAGE_MODEL, quality: POYO_IMAGE_QUALITY, resolution: POYO_IMAGE_RESOLUTION,
+      size: POYO_IMAGE_SIZE, estimatedCredits, balanceCredits: balance, remainingCredits: balance - estimatedCredits,
     },
   }, 201);
 });
 
 poyoImageRoutes.get("/generation-runs/:id", async (c, next) => {
   const run = await loadRun(c.env.DB, c.req.param("id"));
-  if (!run || run.engine !== "poyo_image") return next();
+  if (!run) return next();
+  const hasPoyoImageItem = run.items.some((item) => item.request.engine === "poyo_image" && item.status !== "cancelled");
+  if (!hasPoyoImageItem) return next();
   try { await syncImageItems(c, run.id); }
   catch (error) { console.error("poyo image sync", run.id, error); }
-  return c.json({ run: await loadRun(c.env.DB, run.id) });
+  const updated = await loadRun(c.env.DB, run.id);
+  if (updated?.engine === "poyo_image") return c.json({ run: updated });
+  return next();
 });
