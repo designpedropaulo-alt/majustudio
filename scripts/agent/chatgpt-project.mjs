@@ -392,6 +392,24 @@ function currentGenerationState({ baselineTurnCount, baselineImageKeys, submitte
         const fresh = anchorIndex >= 0 ? turns.slice(anchorIndex + 1) : turns.slice(${Number(baselineTurnCount || 0)});
         const texts = [];
         const images = [];
+        const seen = new Set();
+        const addImage = img => {
+          const src = img.currentSrc || img.src || '';
+          if (!src || seen.has(src)) return;
+          const naturalWidth = img.naturalWidth || img.width || 0;
+          const naturalHeight = img.naturalHeight || img.height || 0;
+          const rect = img.getBoundingClientRect?.() || { width: 0, height: 0 };
+          const alt = img.alt || '';
+          const generatedAlt = /^(Imagem gerada:|Generated image)/i.test(alt);
+          const renderedLarge = rect.width >= 280 && rect.height >= 280 && rect.width * rect.height >= 100000;
+          const naturalLarge = naturalWidth >= 512 && naturalHeight >= 512 && naturalWidth * naturalHeight >= 250000;
+          if (!generatedAlt && !(renderedLarge && naturalLarge)) return;
+          let key = src;
+          try { const u = new URL(src, location.href); key = u.searchParams.get('id') || src; } catch {}
+          seen.add(src);
+          images.push({ src, key, area: Math.max(rect.width * rect.height, naturalWidth * naturalHeight), generatedAlt });
+        };
+
         for (const turn of fresh) {
           const user = turn.matches?.('[data-message-author-role="user"]') ? turn : turn.querySelector?.('[data-message-author-role="user"]');
           if (user) continue;
@@ -399,18 +417,26 @@ function currentGenerationState({ baselineTurnCount, baselineImageKeys, submitte
           const root = assistant || turn;
           const text = (root.innerText || '').trim();
           if (text) texts.push(text);
-          const candidates = [...root.querySelectorAll('img')].sort((a, b) => ((b.naturalWidth || b.width || 0) * (b.naturalHeight || b.height || 0)) - ((a.naturalWidth || a.width || 0) * (a.naturalHeight || a.height || 0)));
+          for (const img of root.querySelectorAll('img')) addImage(img);
+        }
+
+        if (!images.length) {
+          const composer = ${composerExpression()};
+          const composerArea = composer ? (composer.closest('form') || composer.parentElement) : null;
+          const candidates = [...document.querySelectorAll('main img, [role="main"] img, article img, img')];
           for (const img of candidates) {
-            const src = img.currentSrc || img.src || '';
-            const width = img.naturalWidth || img.width || 0;
-            const height = img.naturalHeight || img.height || 0;
-            if (!src) continue;
-            if (!/^(Imagem gerada:|Generated image)/i.test(img.alt || '') && !(width >= 256 && height >= 256 && width * height >= 120000)) continue;
-            let key = src;
-            try { const u = new URL(src, location.href); key = u.searchParams.get('id') || src; } catch {}
-            images.push({ src, key });
+            if (composerArea?.contains(img)) continue;
+            if (img.closest('[data-message-author-role="user"]')) continue;
+            const turn = img.closest('[data-testid^="conversation-turn-"]');
+            if (turn) {
+              const user = turn.matches?.('[data-message-author-role="user"]') ? turn : turn.querySelector?.('[data-message-author-role="user"]');
+              if (user) continue;
+            }
+            addImage(img);
           }
         }
+
+        images.sort((a, b) => (Number(b.generatedAlt) - Number(a.generatedAlt)) || (b.area - a.area));
         const baseline = ${JSON.stringify(baselineImageKeys || [])};
         const newImage = images.find(img => !baseline.includes(img.key)) || null;
         return JSON.stringify({ freshTurnCount: fresh.length, assistantText: texts.join('\\n'), newImage });

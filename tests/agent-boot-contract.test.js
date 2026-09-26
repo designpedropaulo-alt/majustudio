@@ -95,6 +95,14 @@ describe("MAJU Boot official architecture", () => {
     expect(returnStudio).toBeGreaterThan(submitted);
   });
 
+  it("detects generated images rendered by Work outside legacy conversation turns", () => {
+    expect(browser).toContain("renderedLarge");
+    expect(browser).toContain("naturalLarge");
+    expect(browser).toContain("main img, [role=\"main\"] img, article img, img");
+    expect(browser).toContain("composerArea?.contains(img)");
+    expect(browser).toContain("img.closest('[data-message-author-role=\"user\"]')");
+  });
+
   it("uses one isolated marked generation tab per real job and removes stale agent tabs", () => {
     expect(browser).toContain('const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-"');
     expect(browser).toContain("window.name");
