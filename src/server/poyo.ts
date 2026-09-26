@@ -2,7 +2,7 @@ import type { VideoQuote } from "../shared/video";
 
 type JsonRecord = Record<string, unknown>;
 
-export const POYO_IMAGE_MODEL = "gpt-image-2.5-flare";
+export const POYO_IMAGE_MODEL = "gpt-image-2.5-sunburst";
 export const POYO_IMAGE_QUALITY = "medium";
 export const POYO_IMAGE_RESOLUTION = "2K";
 export const POYO_IMAGE_SIZE = "9:16";
