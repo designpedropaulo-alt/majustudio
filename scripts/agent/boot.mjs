@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +10,7 @@ import { accessHeaders } from "./access-client.mjs";
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
 const IMAGE_AGENT_PATH = path.join(SCRIPT_DIR, "image-agent.mjs");
+const IMAGE_AGENT_LOCK_PATH = path.join(os.tmpdir(), "majustudio-image-agent.lock");
 const POLL_MS = 3000;
 const RESTART_BACKOFF_MS = 4000;
 
@@ -50,6 +51,64 @@ async function api(pathname, init = {}, label = "request") {
   return data;
 }
 
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readLockedAgentPid() {
+  if (!existsSync(IMAGE_AGENT_LOCK_PATH)) return 0;
+  try {
+    const pid = Number(readFileSync(IMAGE_AGENT_LOCK_PATH, "utf8").trim());
+    return Number.isInteger(pid) && pid > 0 ? pid : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function removeStaleAgentLock(expectedPid = null) {
+  try {
+    if (!existsSync(IMAGE_AGENT_LOCK_PATH)) return;
+    if (expectedPid != null) {
+      const current = readLockedAgentPid();
+      if (current && current !== expectedPid) return;
+    }
+    unlinkSync(IMAGE_AGENT_LOCK_PATH);
+  } catch {}
+}
+
+async function reclaimOrphanAgent() {
+  const pid = readLockedAgentPid();
+  if (!pid) {
+    removeStaleAgentLock();
+    return;
+  }
+  if (!processAlive(pid)) {
+    removeStaleAgentLock(pid);
+    return;
+  }
+
+  console.log(`Image Agent órfão detectado · PID ${pid} · encerrando antes de iniciar nova sessão`);
+  try { process.kill(pid, "SIGTERM"); } catch {}
+  let deadline = Date.now() + 5000;
+  while (processAlive(pid) && Date.now() < deadline) await sleep(150);
+
+  if (processAlive(pid)) {
+    try { process.kill(pid, "SIGKILL"); } catch {}
+    deadline = Date.now() + 2500;
+    while (processAlive(pid) && Date.now() < deadline) await sleep(100);
+  }
+
+  if (processAlive(pid)) throw new Error(`Não foi possível encerrar o Image Agent órfão PID ${pid}`);
+  removeStaleAgentLock(pid);
+  console.log(`Image Agent órfão encerrado · PID ${pid}`);
+}
+
 function childAlive() {
   return !!child && child.exitCode == null && !child.killed;
 }
@@ -87,6 +146,14 @@ async function ack(commandSeq) {
 function startAgent() {
   if (childAlive()) return;
   if (Date.now() < nextRestartAt) return;
+
+  const lockedPid = readLockedAgentPid();
+  if (lockedPid && processAlive(lockedPid)) {
+    lastError = `Image Agent externo ainda ativo (PID ${lockedPid})`;
+    nextRestartAt = Date.now() + RESTART_BACKOFF_MS;
+    return;
+  }
+  if (lockedPid && !processAlive(lockedPid)) removeStaleAgentLock(lockedPid);
 
   lastError = null;
   child = spawn(process.execPath, [IMAGE_AGENT_PATH], {
@@ -128,6 +195,7 @@ async function stopAgent() {
 
 async function restartAgent() {
   await stopAgent();
+  await reclaimOrphanAgent();
   nextRestartAt = 0;
   startAgent();
 }
@@ -164,6 +232,8 @@ async function main() {
   console.log(`Studio: ${BASE_URL}`);
   console.log(`Project: ${PROJECT_NAME}`);
   console.log("Boot iniciado. O estado Ativo/Pausado vem do Studio.");
+
+  await reclaimOrphanAgent();
 
   for (;;) {
     try {
