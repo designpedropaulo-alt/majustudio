@@ -127,18 +127,17 @@ function focusGenerationTab() {
   const out = runAppleScript(`
     tell application "Google Chrome"
       if not (exists window id ${Number(activeGenerationWindowId)}) then return "not-found"
-      tell window id ${Number(activeGenerationWindowId)}
-        set tabCount to count of tabs
-        repeat with i from 1 to tabCount
-          set t to tab i
-          if (id of t) is ${Number(activeGenerationTabId)} then
-            set active tab index to i
-            set index of window id ${Number(activeGenerationWindowId)} to 1
-            activate
-            return "ok"
-          end if
-        end repeat
-      end tell
+      set w to window id ${Number(activeGenerationWindowId)}
+      set tabCount to count of tabs of w
+      repeat with i from 1 to tabCount
+        set t to tab i of w
+        if (id of t) is ${Number(activeGenerationTabId)} then
+          set active tab index of w to i
+          set index of w to 1
+          activate
+          return "ok"
+        end if
+      end repeat
       return "not-found"
     end tell
   `);
@@ -197,15 +196,14 @@ function closeGenerationTab() {
       const out = runAppleScript(`
         tell application "Google Chrome"
           if not (exists window id ${Number(activeGenerationWindowId)}) then return "closed"
-          tell window id ${Number(activeGenerationWindowId)}
-            repeat with i from (count of tabs) to 1 by -1
-              set t to tab i
-              if (id of t) is ${Number(activeGenerationTabId)} then
-                close t
-                return "closed"
-              end if
-            end repeat
-          end tell
+          set w to window id ${Number(activeGenerationWindowId)}
+          repeat with i from (count of tabs of w) to 1 by -1
+            set t to tab i of w
+            if (id of t) is ${Number(activeGenerationTabId)} then
+              close t
+              return "closed"
+            end if
+          end repeat
           return "not-found"
         end tell
       `);
@@ -401,7 +399,7 @@ function waitForSubmittedUserTurn(text, baselineTurnCount = 0, timeoutMs = 12_00
           if (turns.length > baselineTurnCount) return '__confirmed_user_turn__';
           const composer = ${composerExpression()};
           const composerText = composer ? normalize(composer.innerText || composer.textContent || composer.value || '') : '';
-          if (!composerText && Date.now() - ${Number(Date.now())} > 800) return '__submitted_without_turn_id__';
+          if (!composerText) return '__submitted_without_turn_id__';
           return '';
         })()
       `);
