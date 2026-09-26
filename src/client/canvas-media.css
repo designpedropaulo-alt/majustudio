@@ -1,6 +1,7 @@
 .canvasMediaPreview {
   width: 100%;
-  height: clamp(180px, 30vh, 300px);
+  height: auto;
+  max-height: none;
   display: block;
   object-fit: contain;
   border: 1px solid color-mix(in srgb,var(--line) 60%,transparent);
