@@ -75,25 +75,22 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).toContain('spawnSync("pbcopy"');
     expect(browser).toContain("key code 36");
     expect(browser).toContain("composerAttachmentCount()");
-    expect(browser).toContain("waitForSubmittedUserTurn(text, baseline.turnCount || 0)");
+    expect(browser).toContain("waitForSubmittedUserTurn(text)");
     expect(browser).not.toContain("DataTransfer");
     expect(browser).not.toContain("input.files =");
     expect(browser).not.toContain("BASE64_CHUNK_SIZE");
     expect(browser).not.toContain('http://127.0.0.1');
   });
 
-  it("tracks the isolated generation tab by Chrome IDs and returns focus immediately after submit", () => {
-    expect(browser).toContain("activeGenerationWindowId");
-    expect(browser).toContain("activeGenerationTabId");
-    expect(browser).toContain("rememberGenerationTabIdentity()");
+  it("uses one isolated marked generation tab per real job and removes stale agent tabs", () => {
+    expect(browser).toContain('const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-"');
+    expect(browser).toContain("window.name");
     expect(browser).toContain("closeStaleGenerationTabs()");
     expect(browser).toContain("closeGenerationTab()");
-    const enter = browser.indexOf("pressEnter();");
-    const returnStudio = browser.indexOf("focusPreviousTab();", enter);
-    const confirm = browser.indexOf("waitForSubmittedUserTurn", returnStudio);
-    expect(enter).toBeGreaterThan(-1);
-    expect(returnStudio).toBeGreaterThan(enter);
-    expect(confirm).toBeGreaterThan(returnStudio);
+    expect(browser).toContain("focusPreviousTab()");
+    expect(browser).not.toContain("activeGenerationWindowId");
+    expect(browser).not.toContain("activeGenerationTabId");
+    expect(browser).not.toContain("rememberGenerationTabIdentity()");
   });
 
   it("keeps the generated image return path back to the Studio pipeline", () => {
