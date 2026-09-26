@@ -20,7 +20,7 @@ const dna = {
 };
 
 describe("generation orchestration contract", () => {
-  it("builds one ChatGPT item for normal image generation with connected DNA and multiple references", () => {
+  it("builds one PoYo image item for normal image generation with connected DNA and multiple references", () => {
     const text = node("t", "text", "Troque a roupa");
     const identity = node("dna", "dna");
     const refA = { ...node("r1", "upload"), assetId: "a1" };
@@ -39,7 +39,7 @@ describe("generation orchestration contract", () => {
     };
     const built = buildGenerationRequests({ projectId: "p", sourceNode: image, board, dna, now: "2026-09-25T10:00:00.000Z" });
     expect(built.run.kind).toBe("image_single");
-    expect(built.run.engine).toBe("chatgpt");
+    expect(built.run.engine).toBe("poyo_image");
     expect(built.items).toHaveLength(1);
     expect(built.items[0].purpose).toBe("output");
     expect(built.items[0].references.map((r) => r.role)).toEqual(["composition", "clothes"]);
@@ -60,11 +60,12 @@ describe("generation orchestration contract", () => {
       edges: [{ id: "e1", source: text.id, target: image.id, role: "prompt" }],
     };
     const built = buildGenerationRequests({ projectId: "p", sourceNode: image, board, dna });
+    expect(built.items[0].engine).toBe("poyo_image");
     expect(built.items[0].controls.identity).toBe("free");
     expect(built.items[0].dna).toBeNull();
   });
 
-  it("maps ten batch references to ten independent ChatGPT items", () => {
+  it("maps ten batch references to ten independent PoYo image items", () => {
     const batch = node("batch", "reference_batch");
     batch.referenceItems = Array.from({ length: 10 }, (_, index) => ({
       id: `item-${index + 1}`,
@@ -92,7 +93,7 @@ describe("generation orchestration contract", () => {
     expect(built.run.itemCount).toBe(10);
     expect(built.items).toHaveLength(10);
     expect(built.items[1].prompt).toContain("trocar a roupa");
-    expect(built.items.every((item) => item.engine === "chatgpt")).toBe(true);
+    expect(built.items.every((item) => item.engine === "poyo_image")).toBe(true);
     expect(built.items.every((item) => item.dna?.authorityAssetIds.identityBoard === "board-1")).toBe(true);
   });
 
