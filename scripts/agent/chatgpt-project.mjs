@@ -1,19 +1,25 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const DOWNLOADS_DIR = path.join(os.homedir(), "Downloads");
 const MIN_IMAGE_BYTES = 40 * 1024;
-const DEFAULT_PROJECT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project";
-const AGENT_TAB_MARKER = "__MAJUSTUDIO_GENERATION_TAB_V1__";
-const BASE64_CHUNK_SIZE = 24_000;
-let generationWindowId = null;
-let generationTabId = null;
+const DEFAULT_GENERATION_ROOT_URL = "https://chatgpt.com/g/g-p-6ab5df7f3fc88191a9d6822a52640ad0-majustudio";
+const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-";
+
+let activeGenerationTabMarker = "";
+let previousTabUrl = "";
 
 function runAppleScript(source) {
   const result = spawnSync("osascript", ["-e", source], { encoding: "utf8" });
   if (result.status !== 0) throw new Error((result.stderr || result.stdout || "osascript falhou").trim());
+  return (result.stdout || "").trim();
+}
+
+function runJxa(source) {
+  const result = spawnSync("osascript", ["-l", "JavaScript", "-e", source], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error((result.stderr || result.stdout || "osascript JXA falhou").trim());
   return (result.stdout || "").trim();
 }
 
@@ -22,393 +28,234 @@ function sleepSync(ms) {
 }
 
 function projectName() {
-  return String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation").trim() || "MAJU Generation";
+  return String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJUSTUDIO").trim() || "MAJUSTUDIO";
 }
 
-function projectUrl() {
-  const raw = String(process.env.CHATGPT_MAJU_PROJECT_URL || DEFAULT_PROJECT_URL).trim() || DEFAULT_PROJECT_URL;
+function generationRootUrl() {
+  const raw = String(process.env.CHATGPT_MAJU_GENERATION_ROOT_URL || DEFAULT_GENERATION_ROOT_URL).trim() || DEFAULT_GENERATION_ROOT_URL;
   let parsed;
   try {
     parsed = new URL(raw);
   } catch {
-    throw new Error("CHATGPT_MAJU_PROJECT_URL inválida");
+    throw new Error("CHATGPT_MAJU_GENERATION_ROOT_URL inválida");
   }
-  if (parsed.protocol !== "https:" || parsed.hostname !== "chatgpt.com") throw new Error("CHATGPT_MAJU_PROJECT_URL deve apontar para https://chatgpt.com");
-  if (!/\/g\/g-p-[a-z0-9]+\/project\/?$/i.test(parsed.pathname)) throw new Error("CHATGPT_MAJU_PROJECT_URL deve ser o link direto do Project");
+  if (parsed.protocol !== "https:" || parsed.hostname !== "chatgpt.com") {
+    throw new Error("CHATGPT_MAJU_GENERATION_ROOT_URL deve apontar para https://chatgpt.com");
+  }
+  parsed.pathname = parsed.pathname.replace(/\/c\/[^/]+\/?$/, "").replace(/\/+$/, "");
   parsed.search = "";
   parsed.hash = "";
+  if (!/^\/g\/g-p-[a-z0-9-]+$/i.test(parsed.pathname)) {
+    throw new Error("CHATGPT_MAJU_GENERATION_ROOT_URL deve apontar para a raiz do Project/GPT MAJUSTUDIO");
+  }
   return parsed.toString().replace(/\/$/, "");
 }
 
-function projectKey() {
-  const match = projectUrl().match(/\/g\/(g-p-[a-z0-9]+)\/project$/i);
-  if (!match) throw new Error("não foi possível extrair o ID do Project");
-  return match[1];
-}
-
-function mimeForFile(filePath) {
-  const ext = path.extname(filePath).toLowerCase();
-  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
-  if (ext === ".webp") return "image/webp";
-  if (ext === ".avif") return "image/avif";
-  if (ext === ".gif") return "image/gif";
-  return "image/png";
+function generationChatKey() {
+  return new URL(generationRootUrl()).pathname;
 }
 
 function chromeRunning() {
   return runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
 }
 
-function chromeGenerationTabExists() {
-  if (!generationWindowId || !generationTabId) return false;
+function activeChromeTabUrl() {
   try {
-    return runAppleScript(`
-      tell application "Google Chrome"
-        if not (exists window id ${Number(generationWindowId)}) then return false
-        tell window id ${Number(generationWindowId)}
-          repeat with t in tabs
-            if (id of t) is ${Number(generationTabId)} then return true
-          end repeat
-        end tell
-        return false
-      end tell
-    `) === "true";
+    return runAppleScript(`tell application "Google Chrome" to return URL of active tab of front window`);
   } catch {
-    return false;
+    return "";
   }
 }
 
-function recoverGenerationTab() {
-  if (chromeGenerationTabExists()) return true;
-  generationWindowId = null;
-  generationTabId = null;
-  if (!chromeRunning()) return false;
-  try {
-    const raw = runAppleScript(`
-      tell application "Google Chrome"
-        repeat with w in windows
-          repeat with t in tabs of w
-            try
-              set marker to execute t javascript ${JSON.stringify(`sessionStorage.getItem(${JSON.stringify(AGENT_TAB_MARKER)}) || ''`)}
-              if marker is "1" then return (id of w as text) & ":" & (id of t as text)
-            end try
-          end repeat
-        end repeat
-        return ""
-      end tell
-    `);
-    if (!raw) return false;
-    const [windowId, tabId] = raw.split(":").map(Number);
-    if (!Number.isFinite(windowId) || !Number.isFinite(tabId)) return false;
-    generationWindowId = windowId;
-    generationTabId = tabId;
-    return true;
-  } catch {
-    return false;
-  }
+function openChromeTab(url) {
+  const out = runJxa(`
+    const chrome = Application("Google Chrome");
+    chrome.activate();
+    const win = chrome.windows[0] || chrome.Window().make();
+    const tab = chrome.Tab({ url: ${JSON.stringify(url)} });
+    win.tabs.push(tab);
+    win.activeTabIndex = win.tabs.length;
+    "ok:" + win.tabs.length;
+  `);
+  if (!out.startsWith("ok:")) throw new Error("não abriu aba no Chrome: " + out);
+}
+
+function activeChromeEval(js) {
+  return runAppleScript(`
+    tell application "Google Chrome"
+      return execute active tab of front window javascript ${JSON.stringify(js)}
+    end tell
+  `);
 }
 
 function generationChromeEval(js) {
-  if (!recoverGenerationTab()) throw new Error("aba MAJU do Agent não encontrada");
-  return runAppleScript(`
+  if (!activeGenerationTabMarker) throw new Error("aba isolada de geração ainda não foi marcada");
+  const key = generationChatKey();
+  const marker = activeGenerationTabMarker;
+  const out = runAppleScript(`
     tell application "Google Chrome"
-      tell window id ${Number(generationWindowId)}
-        repeat with t in tabs
-          if (id of t) is ${Number(generationTabId)} then
-            return execute t javascript ${JSON.stringify(js)}
-          end if
+      repeat with w in windows
+        repeat with t in tabs of w
+          try
+            set u to URL of t
+            if u contains ${JSON.stringify(key)} then
+              set tabMarker to execute t javascript "window.name"
+              if tabMarker is ${JSON.stringify(marker)} then
+                return execute t javascript ${JSON.stringify(js)}
+              end if
+            end if
+          end try
         end repeat
-      end tell
-      error "aba MAJU do Agent não encontrada"
+      end repeat
+      return "__MAJUSTUDIO_GENERATION_CHAT_NOT_FOUND__"
     end tell
   `);
+  if (out === "__MAJUSTUDIO_GENERATION_CHAT_NOT_FOUND__") throw new Error("aba isolada de geração do ChatGPT não encontrada");
+  return out;
 }
 
-function waitReady(timeoutMs = 60_000) {
+function focusGenerationTab() {
+  if (!activeGenerationTabMarker) throw new Error("aba isolada de geração ainda não foi marcada");
+  const key = generationChatKey();
+  const marker = activeGenerationTabMarker;
+  const out = runAppleScript(`
+    tell application "Google Chrome"
+      repeat with w in windows
+        set tabCount to count of tabs of w
+        repeat with i from 1 to tabCount
+          set t to tab i of w
+          try
+            set u to URL of t
+            if u contains ${JSON.stringify(key)} then
+              set tabMarker to execute t javascript "window.name"
+              if tabMarker is ${JSON.stringify(marker)} then
+                set active tab index of w to i
+                set index of w to 1
+                activate
+                return "ok"
+              end if
+            end if
+          end try
+        end repeat
+      end repeat
+      return "not-found"
+    end tell
+  `);
+  if (out !== "ok") throw new Error("não consegui focar a aba isolada de geração");
+}
+
+function focusPreviousTab() {
+  if (!previousTabUrl) return false;
+  try {
+    return runAppleScript(`
+      tell application "Google Chrome"
+        repeat with w in windows
+          set tabCount to count of tabs of w
+          repeat with i from 1 to tabCount
+            set t to tab i of w
+            try
+              if URL of t is ${JSON.stringify(previousTabUrl)} then
+                set active tab index of w to i
+                set index of w to 1
+                activate
+                return "ok"
+              end if
+            end try
+          end repeat
+        end repeat
+        return "not-found"
+      end tell
+    `) === "ok";
+  } catch {
+    return false;
+  }
+}
+
+function closeStaleGenerationTabs() {
+  try {
+    runAppleScript(`
+      tell application "Google Chrome"
+        repeat with w in windows
+          repeat with i from (count of tabs of w) to 1 by -1
+            set t to tab i of w
+            try
+              set marker to execute t javascript "window.name"
+              if marker starts with ${JSON.stringify(GENERATION_MARKER_PREFIX)} then close t
+            end try
+          end repeat
+        end repeat
+      end tell
+    `);
+  } catch {}
+}
+
+function closeGenerationTab() {
+  if (!activeGenerationTabMarker) return;
+  const marker = activeGenerationTabMarker;
+  try {
+    runAppleScript(`
+      tell application "Google Chrome"
+        repeat with w in windows
+          repeat with i from (count of tabs of w) to 1 by -1
+            set t to tab i of w
+            try
+              set tabMarker to execute t javascript "window.name"
+              if tabMarker is ${JSON.stringify(marker)} then
+                close t
+                return "closed"
+              end if
+            end try
+          end repeat
+        end repeat
+        return "not-found"
+      end tell
+    `);
+  } catch {}
+  activeGenerationTabMarker = "";
+}
+
+function waitReadyActive(timeoutMs = 60_000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     try {
-      const href = generationChromeEval("location.href");
-      const ready = generationChromeEval("document.readyState");
+      const href = activeChromeEval("location.href");
+      const ready = activeChromeEval("document.readyState");
       if (href.includes("chatgpt.com") && ready === "complete") return href;
     } catch {}
-    sleepSync(700);
+    sleepSync(800);
   }
-  throw new Error("ChatGPT não carregou na aba MAJU do Agent");
-}
-
-function markGenerationTab() {
-  generationChromeEval(`sessionStorage.setItem(${JSON.stringify(AGENT_TAB_MARKER)}, '1'); 'ok'`);
-}
-
-function createGenerationTab(url) {
-  if (!chromeRunning()) throw new Error("Google Chrome precisa estar aberto e autenticado");
-  const raw = runAppleScript(`
-    tell application "Google Chrome"
-      if not (exists window 1) then error "Google Chrome precisa estar aberto e autenticado"
-      set w to window 1
-      set previousIndex to active tab index of w
-      set t to make new tab at end of tabs of w with properties {URL:${JSON.stringify(url)}}
-      set createdId to id of t
-      try
-        set active tab index of w to previousIndex
-      end try
-      return (id of w as text) & ":" & (createdId as text)
-    end tell
-  `);
-  const [windowId, tabId] = raw.split(":").map(Number);
-  if (!Number.isFinite(windowId) || !Number.isFinite(tabId)) throw new Error("não foi possível criar a aba MAJU do Agent");
-  generationWindowId = windowId;
-  generationTabId = tabId;
-  waitReady();
-  markGenerationTab();
-}
-
-function ensureGenerationTab(url = projectUrl()) {
-  if (!recoverGenerationTab()) {
-    createGenerationTab(url);
-    return;
-  }
-  const current = generationChromeEval("location.href");
-  if (!current.includes(projectKey())) {
-    generationChromeEval(`location.href = ${JSON.stringify(url)}; 'ok'`);
-    waitReady();
-  }
-  markGenerationTab();
-}
-
-function navigate(url) {
-  ensureGenerationTab(url);
-  const current = generationChromeEval("location.href");
-  if (current === url || current === `${url}/`) return current;
-  generationChromeEval(`location.href = ${JSON.stringify(url)}; 'ok'`);
-  sleepSync(500);
-  const href = waitReady();
-  markGenerationTab();
-  return href;
+  throw new Error("ChatGPT não carregou no Chrome");
 }
 
 function composerExpression() {
   return `document.querySelector('#prompt-textarea') || document.querySelector('div.ProseMirror[contenteditable="true"]') || document.querySelector('div[contenteditable="true"][data-lexical-editor="true"]') || document.querySelector('textarea') || document.querySelector('div[contenteditable="true"]')`;
 }
 
-function composerExists() {
-  try {
-    return generationChromeEval(`Boolean(${composerExpression()})`) === "true";
-  } catch {
-    return false;
-  }
+function focusComposer() {
+  return generationChromeEval(`
+    (() => {
+      const el = ${composerExpression()};
+      if (!el) return 'no-composer';
+      el.focus();
+      return 'ok';
+    })()
+  `);
 }
 
 function waitForComposer(timeoutMs = 30_000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
-    if (composerExists()) return;
-    sleepSync(400);
+    try {
+      if (focusComposer() === "ok") return;
+    } catch {}
+    sleepSync(500);
   }
-  throw new Error("composer do ChatGPT não apareceu dentro do Project MAJU");
+  throw new Error("composer do ChatGPT não apareceu em até 30 segundos");
 }
 
-function ensureProjectContext() {
-  const href = generationChromeEval("location.href");
-  if (!href.includes(projectKey())) throw new Error(`project_url_not_active:${projectName()}`);
-  return href;
-}
-
-function openFreshProjectChat() {
-  ensureGenerationTab(projectUrl());
-  navigate(projectUrl());
-  waitForComposer();
-  return ensureProjectContext();
-}
-
-function attachmentCount() {
+function generationSnapshot() {
   try {
     const raw = generationChromeEval(`
-      (() => {
-        const composer = ${composerExpression()};
-        const area = composer ? (composer.closest('form') || composer.parentElement) : document.body;
-        if (!area) return '0';
-        return String(area.querySelectorAll('[data-testid*="attachment"], [data-testid*="file"], [class*="attachment"], [class*="thumbnail"], img').length);
-      })()
-    `);
-    const value = Number(raw);
-    return Number.isFinite(value) ? value : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function ensureFileInput() {
-  const started = Date.now();
-  while (Date.now() - started < 12_000) {
-    const state = generationChromeEval(`
-      (() => {
-        if (document.querySelector('input[type="file"]')) return 'ready';
-        const controls = [...document.querySelectorAll('button, [role="button"], [role="menuitem"]')];
-        const trigger = controls.find(button => /attach|upload|arquivo|adicionar|anex|photos?|files?/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
-        if (trigger) { trigger.click(); return 'clicked'; }
-        return 'missing';
-      })()
-    `);
-    if (state === "ready") return;
-    sleepSync(350);
-  }
-  throw new Error("controle de anexo do ChatGPT não apareceu");
-}
-
-function attachmentReady(fileName, before) {
-  try {
-    const raw = generationChromeEval(`
-      (() => {
-        const name = ${JSON.stringify(fileName)};
-        const composer = ${composerExpression()};
-        const area = composer ? (composer.closest('form') || composer.parentElement) : document.body;
-        if (!area) return 'false';
-        const count = area.querySelectorAll('[data-testid*="attachment"], [data-testid*="file"], [class*="attachment"], [class*="thumbnail"], img').length;
-        const text = area.innerText || '';
-        return String(count > ${Number(before)} || text.includes(name));
-      })()
-    `);
-    return raw === "true";
-  } catch {
-    return false;
-  }
-}
-
-async function attachFile(filePath) {
-  if (!existsSync(filePath)) throw new Error(`referência não encontrada: ${filePath}`);
-  ensureFileInput();
-  const before = attachmentCount();
-  const fileName = path.basename(filePath);
-  const mimeType = mimeForFile(filePath);
-  const encoded = readFileSync(filePath).toString("base64");
-  const dataKey = `__majuFile_${crypto.randomUUID().replace(/-/g, "")}`;
-  try {
-    generationChromeEval(`window[${JSON.stringify(dataKey)}] = ''; 'ok'`);
-    for (let offset = 0; offset < encoded.length; offset += BASE64_CHUNK_SIZE) {
-      const chunk = encoded.slice(offset, offset + BASE64_CHUNK_SIZE);
-      const result = generationChromeEval(`window[${JSON.stringify(dataKey)}] += ${JSON.stringify(chunk)}; 'ok'`);
-      if (result !== "ok") throw new Error(`falha ao preparar anexo ${fileName}`);
-    }
-
-    const result = generationChromeEval(`
-      (() => {
-        try {
-          const input = document.querySelector('input[type="file"]');
-          if (!input) return 'error:file-input-missing';
-          const binary = atob(window[${JSON.stringify(dataKey)}] || '');
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-          const file = new File([bytes], ${JSON.stringify(fileName)}, { type: ${JSON.stringify(mimeType)} });
-          const transfer = new DataTransfer();
-          transfer.items.add(file);
-          input.files = transfer.files;
-          input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-          input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
-          return 'ok:' + String(input.files?.length || 0);
-        } catch (error) {
-          return 'error:' + (error?.message || String(error));
-        }
-      })()
-    `);
-    if (!result.startsWith("ok:1")) throw new Error(`falha ao anexar ${fileName}: ${result.replace(/^error:/, "")}`);
-
-    const started = Date.now();
-    while (Date.now() - started < 30_000) {
-      if (attachmentReady(fileName, before)) return;
-      sleepSync(400);
-    }
-    throw new Error(`anexo não apareceu no ChatGPT: ${fileName}`);
-  } finally {
-    try { generationChromeEval(`delete window[${JSON.stringify(dataKey)}]; 'ok'`); } catch {}
-  }
-}
-
-function normalizeText(value) {
-  return String(value || "").replace(/\s+/g, " ").trim();
-}
-
-function composerText() {
-  try {
-    return generationChromeEval(`
-      (() => {
-        const el = ${composerExpression()};
-        if (!el) return '';
-        if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value || '';
-        return el.innerText || el.textContent || '';
-      })()
-    `);
-  } catch {
-    return "";
-  }
-}
-
-function setComposerText(text) {
-  const result = generationChromeEval(`
-    (() => {
-      const el = ${composerExpression()};
-      if (!el) return 'no-composer';
-      const value = ${JSON.stringify(text)};
-      el.focus();
-      if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
-        const proto = Object.getPrototypeOf(el);
-        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-        if (setter) setter.call(el, value); else el.value = value;
-        el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      } else {
-        const selection = window.getSelection();
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        selection.removeAllRanges();
-        selection.addRange(range);
-        let inserted = false;
-        try { inserted = document.execCommand('insertText', false, value); } catch {}
-        if (!inserted) {
-          el.replaceChildren(document.createTextNode(value));
-          el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
-        }
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      return 'ok';
-    })()
-  `);
-  if (result !== "ok") throw new Error("não foi possível preencher o prompt em segundo plano");
-
-  const expected = normalizeText(text);
-  const started = Date.now();
-  while (Date.now() - started < 8_000) {
-    const actual = normalizeText(composerText());
-    if (actual === expected || (actual.length > 80 && expected.startsWith(actual)) || (expected.length > 80 && actual.startsWith(expected.slice(0, 80)))) return;
-    sleepSync(200);
-  }
-  throw new Error("prompt não apareceu no composer do ChatGPT");
-}
-
-function submitComposer() {
-  const started = Date.now();
-  while (Date.now() - started < 20_000) {
-    const result = generationChromeEval(`
-      (() => {
-        const composer = ${composerExpression()};
-        const form = composer?.closest('form') || document;
-        const buttons = [...form.querySelectorAll('button')];
-        const send = form.querySelector('button[data-testid="send-button"]') || buttons.find(button => /send|enviar/i.test((button.getAttribute('aria-label') || '') + ' ' + (button.innerText || '')));
-        if (!send || send.disabled || send.getAttribute('aria-disabled') === 'true') return 'waiting';
-        send.click();
-        return 'sent';
-      })()
-    `);
-    if (result === "sent") return;
-    sleepSync(300);
-  }
-  throw new Error("botão de envio do ChatGPT não ficou disponível");
-}
-
-function snapshot() {
-  try {
-    return JSON.parse(generationChromeEval(`
       (() => {
         const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
         const imageKeys = [];
@@ -421,30 +268,105 @@ function snapshot() {
         }
         return JSON.stringify({ turnCount: turns.length, imageKeys });
       })()
-    `));
+    `);
+    const parsed = JSON.parse(raw);
+    return {
+      turnCount: Number.isFinite(parsed?.turnCount) ? parsed.turnCount : 0,
+      imageKeys: Array.isArray(parsed?.imageKeys) ? parsed.imageKeys : [],
+    };
   } catch {
     return { turnCount: 0, imageKeys: [] };
   }
 }
 
-function confirmSubmittedTurn(text, timeoutMs = 25_000) {
+function setClipboardText(text) {
+  const copied = spawnSync("pbcopy", [], {
+    input: text,
+    encoding: "utf8",
+    env: { ...process.env, LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8", LC_CTYPE: "UTF-8" },
+  });
+  if (copied.status !== 0) throw new Error((copied.stderr || "falha ao copiar texto para o clipboard").trim());
+}
+
+function pasteClipboard() {
+  focusGenerationTab();
+  runAppleScript(`
+    tell application "System Events"
+      tell process "Google Chrome"
+        set frontmost to true
+        keystroke "v" using {command down}
+      end tell
+    end tell
+  `);
+}
+
+function pressEnter() {
+  focusGenerationTab();
+  runAppleScript(`
+    tell application "System Events"
+      tell process "Google Chrome"
+        set frontmost to true
+        key code 36
+      end tell
+    end tell
+  `);
+}
+
+function composerAttachmentCount() {
+  try {
+    const raw = generationChromeEval(`
+      (() => {
+        const el = ${composerExpression()};
+        const area = el ? (el.closest('form') || el.parentElement) : document.body;
+        if (!area) return '0';
+        return String(area.querySelectorAll('img, [data-testid*="attachment"], [class*="attachment"], [class*="thumbnail"]').length);
+      })()
+    `);
+    const count = Number(raw);
+    return Number.isFinite(count) ? count : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function attachFileViaClipboard(filePath) {
+  if (!existsSync(filePath)) throw new Error(`referência não encontrada: ${filePath}`);
+  focusGenerationTab();
+  if (focusComposer() !== "ok") throw new Error("composer indisponível antes de anexar referência");
+  const before = composerAttachmentCount();
+  const escaped = filePath.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  runAppleScript(`set theFile to POSIX file "${escaped}"\nset the clipboard to theFile`);
+  sleepSync(350);
+  pasteClipboard();
+  const started = Date.now();
+  while (Date.now() - started < 15_000) {
+    sleepSync(500);
+    if (composerAttachmentCount() > before) return;
+  }
+  throw new Error(`anexo não apareceu no composer: ${path.basename(filePath)}`);
+}
+
+function normalizeText(value) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
+function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
   const expected = normalizeText(text);
-  const expectedPrefix = expected.slice(0, 180);
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     try {
       const raw = generationChromeEval(`
         (() => {
           const expected = ${JSON.stringify(expected)};
-          const prefix = ${JSON.stringify(expectedPrefix)};
           const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim();
-          const users = [...document.querySelectorAll('[data-message-author-role="user"]')];
-          for (let i = users.length - 1; i >= 0; i -= 1) {
-            const user = users[i];
+          const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
+          for (let i = turns.length - 1; i >= 0; i -= 1) {
+            const turn = turns[i];
+            const user = turn.matches?.('[data-message-author-role="user"]') ? turn : turn.querySelector?.('[data-message-author-role="user"]');
+            if (!user) continue;
             const actual = normalize(user.innerText || user.textContent || '');
-            if (actual === expected || actual.includes(prefix) || expected.includes(actual)) {
-              const turn = user.closest('[data-testid^="conversation-turn-"]');
-              return turn?.getAttribute('data-testid') || '__confirmed_user_turn__';
+            if (actual === expected || actual.includes(expected) || expected.includes(actual)) {
+              return turn.getAttribute('data-testid') || '__confirmed_user_turn__';
             }
           }
           return '';
@@ -454,17 +376,17 @@ function confirmSubmittedTurn(text, timeoutMs = 25_000) {
     } catch {}
     sleepSync(250);
   }
-  throw new Error("não consegui confirmar o prompt enviado ao ChatGPT");
+  throw new Error("não consegui confirmar o turno atual enviado ao ChatGPT");
 }
 
-function currentState({ baselineTurnCount, baselineImageKeys, submittedTurnId }) {
+function currentGenerationState({ baselineTurnCount, baselineImageKeys, submittedTurnId }) {
   try {
     return JSON.parse(generationChromeEval(`
       (() => {
         const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
         const anchor = ${JSON.stringify(submittedTurnId)};
         const anchorIndex = anchor && anchor !== '__confirmed_user_turn__' ? turns.findIndex(t => t.getAttribute('data-testid') === anchor) : -1;
-        const fresh = anchorIndex >= 0 ? turns.slice(anchorIndex + 1) : turns.slice(${baselineTurnCount});
+        const fresh = anchorIndex >= 0 ? turns.slice(anchorIndex + 1) : turns.slice(${Number(baselineTurnCount || 0)});
         const texts = [];
         const images = [];
         for (const turn of fresh) {
@@ -474,7 +396,8 @@ function currentState({ baselineTurnCount, baselineImageKeys, submittedTurnId })
           const root = assistant || turn;
           const text = (root.innerText || '').trim();
           if (text) texts.push(text);
-          for (const img of root.querySelectorAll('img')) {
+          const candidates = [...root.querySelectorAll('img')].sort((a, b) => ((b.naturalWidth || b.width || 0) * (b.naturalHeight || b.height || 0)) - ((a.naturalWidth || a.width || 0) * (a.naturalHeight || a.height || 0)));
+          for (const img of candidates) {
             const src = img.currentSrc || img.src || '';
             const width = img.naturalWidth || img.width || 0;
             const height = img.naturalHeight || img.height || 0;
@@ -485,7 +408,7 @@ function currentState({ baselineTurnCount, baselineImageKeys, submittedTurnId })
             images.push({ src, key });
           }
         }
-        const baseline = ${JSON.stringify(baselineImageKeys)};
+        const baseline = ${JSON.stringify(baselineImageKeys || [])};
         const newImage = images.find(img => !baseline.includes(img.key)) || null;
         return JSON.stringify({ freshTurnCount: fresh.length, assistantText: texts.join('\\n'), newImage });
       })()
@@ -499,7 +422,7 @@ function isRefusal(text) {
   return /(?:não\s+(?:posso|consigo)|nao\s+(?:posso|consigo)|não foi possível|nao foi possivel|falha ao gerar|sistema de segurança|safety|policy|bloquead[oa]|não posso ajudar|nao posso ajudar)/i.test(String(text || ""));
 }
 
-function startDownload(src, filename) {
+function startAuthenticatedImageDownload(src, filename) {
   return generationChromeEval(`
     (() => {
       fetch(${JSON.stringify(src)}, { credentials: 'include' })
@@ -514,9 +437,23 @@ function startDownload(src, filename) {
           a.remove();
           setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
         });
-      return '__STARTED__';
+      return '__DOWNLOAD_STARTED__';
     })()
   `);
+}
+
+function openFreshGenerationChat() {
+  if (!chromeRunning()) throw new Error("Google Chrome precisa estar aberto e autenticado");
+  closeStaleGenerationTabs();
+  previousTabUrl = activeChromeTabUrl();
+  activeGenerationTabMarker = `${GENERATION_MARKER_PREFIX}${process.pid}-${Date.now()}`;
+  openChromeTab(generationRootUrl());
+  const href = waitReadyActive();
+  const markerResult = activeChromeEval(`window.name = ${JSON.stringify(activeGenerationTabMarker)}; window.name`);
+  if (markerResult !== activeGenerationTabMarker) throw new Error("não consegui marcar a nova aba isolada de geração");
+  if (!href.includes(generationChatKey())) throw new Error(`Project/GPT MAJUSTUDIO incorreto: ${href}`);
+  waitForComposer();
+  return href;
 }
 
 export function probeBrowser() {
@@ -527,8 +464,8 @@ export function probeBrowser() {
       chrome,
       background: true,
       projectName: projectName(),
-      projectUrl: projectUrl(),
-      detail: chrome ? `Chrome disponível · Project fixo ${projectName()}` : "Google Chrome não está aberto",
+      projectUrl: generationRootUrl(),
+      detail: chrome ? `Chrome disponível · ${projectName()}` : "Google Chrome não está aberto",
     };
   } catch (error) {
     return { ok: false, chrome: false, background: true, projectName: projectName(), projectUrl: null, detail: error instanceof Error ? error.message : String(error) };
@@ -551,47 +488,70 @@ export function probeGenerationTarget() {
 
 export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted }) {
   mkdirSync(destDir, { recursive: true });
-  openFreshProjectChat();
-  const baseline = snapshot();
+  let submitted = false;
+  try {
+    openFreshGenerationChat();
+    const baseline = generationSnapshot();
 
-  for (const file of files) {
-    await attachFile(file);
-    sleepSync(450);
-  }
+    for (const file of files) {
+      attachFileViaClipboard(file);
+      sleepSync(500);
+    }
 
-  setComposerText(text);
-  sleepSync(300);
-  submitComposer();
-  const submittedTurnId = confirmSubmittedTurn(text);
-  onSubmitted?.();
+    focusGenerationTab();
+    if (focusComposer() !== "ok") throw new Error("composer indisponível antes do prompt");
+    setClipboardText(text);
+    sleepSync(200);
+    pasteClipboard();
+    sleepSync(350);
+    pressEnter();
 
-  const started = Date.now();
-  let downloadPath = "";
-  let detectedKey = "";
+    const submittedTurnId = waitForSubmittedUserTurn(text);
+    submitted = true;
+    focusPreviousTab();
+    onSubmitted?.();
 
-  while (Date.now() - started < timeoutMs) {
-    if (downloadPath && existsSync(downloadPath)) {
-      try {
-        if (statSync(downloadPath).size >= MIN_IMAGE_BYTES) {
-          const dest = path.join(destDir, `maju-${Date.now()}.png`);
-          copyFileSync(downloadPath, dest);
-          try { unlinkSync(downloadPath); } catch {}
-          return dest;
+    const started = Date.now();
+    let downloadPath = "";
+    let detectedKey = "";
+
+    while (Date.now() - started < timeoutMs) {
+      if (downloadPath && existsSync(downloadPath)) {
+        try {
+          if (statSync(downloadPath).size >= MIN_IMAGE_BYTES) {
+            const dest = path.join(destDir, `maju-${Date.now()}.png`);
+            copyFileSync(downloadPath, dest);
+            try { unlinkSync(downloadPath); } catch {}
+            closeGenerationTab();
+            focusPreviousTab();
+            return dest;
+          }
+        } catch {}
+      }
+
+      const state = currentGenerationState({
+        baselineTurnCount: baseline.turnCount || 0,
+        baselineImageKeys: baseline.imageKeys || [],
+        submittedTurnId,
+      });
+
+      if (state.newImage?.src && state.newImage.key && state.newImage.key !== detectedKey) {
+        detectedKey = state.newImage.key;
+        const filename = `majustudio-agent-${Date.now()}.png`;
+        downloadPath = path.join(DOWNLOADS_DIR, filename);
+        if (startAuthenticatedImageDownload(state.newImage.src, filename) !== "__DOWNLOAD_STARTED__") {
+          throw new Error("falha ao iniciar download da imagem");
         }
-      } catch {}
+      } else if (state.freshTurnCount > 0 && isRefusal(state.assistantText)) {
+        throw new Error(`provider_refusal: ${String(state.assistantText).replace(/\s+/g, " ").slice(0, 500)}`);
+      }
+      await new Promise(resolve => setTimeout(resolve, 1500));
     }
 
-    const state = currentState({ baselineTurnCount: baseline.turnCount || 0, baselineImageKeys: baseline.imageKeys || [], submittedTurnId });
-    if (state.newImage?.src && state.newImage.key && state.newImage.key !== detectedKey) {
-      detectedKey = state.newImage.key;
-      const filename = `majustudio-agent-${Date.now()}.png`;
-      downloadPath = path.join(DOWNLOADS_DIR, filename);
-      if (startDownload(state.newImage.src, filename) !== "__STARTED__") throw new Error("falha ao iniciar download da imagem");
-    } else if (state.freshTurnCount > 0 && isRefusal(state.assistantText)) {
-      throw new Error(`provider_refusal: ${String(state.assistantText).replace(/\s+/g, " ").slice(0, 500)}`);
-    }
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    throw new Error("timeout: tempo esgotado esperando a imagem gerada");
+  } finally {
+    if (!submitted) focusPreviousTab();
+    closeGenerationTab();
+    focusPreviousTab();
   }
-
-  throw new Error("timeout: tempo esgotado esperando a imagem gerada");
 }
