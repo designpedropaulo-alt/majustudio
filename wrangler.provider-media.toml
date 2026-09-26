@@ -5,3 +5,7 @@ compatibility_date = "2026-09-24"
 [[services]]
 binding = "MAJUSTUDIO"
 service = "majustudio"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "majustudio-assets"
