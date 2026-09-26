@@ -100,13 +100,13 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/latest-generation"
   if (!run) return c.json({ error: "generation_run_not_found" }, 404);
 
   const items = await c.env.DB.prepare(
-    `SELECT id,ordinal,status,progress,stage,provider_job_id,error_code,error_message,created_at,updated_at,completed_at
+    `SELECT id,ordinal,status,progress,stage,provider_job_id,error_code,error_message,request_json,created_at,updated_at,completed_at
      FROM generation_items
      WHERE run_id=?1
      ORDER BY ordinal ASC`,
   ).bind(run.id).all<{
     id: string; ordinal: number; status: string; progress: number; stage: string; provider_job_id: string | null;
-    error_code: string | null; error_message: string | null; created_at: string; updated_at: string; completed_at: string | null;
+    error_code: string | null; error_message: string | null; request_json: string; created_at: string; updated_at: string; completed_at: string | null;
   }>();
 
   return c.json({
@@ -123,18 +123,26 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/latest-generation"
       updatedAt: run.updated_at,
       completedAt: run.completed_at,
     },
-    items: (items.results ?? []).map((item) => ({
-      id: item.id,
-      ordinal: item.ordinal,
-      status: item.status,
-      progress: item.progress,
-      stage: item.stage,
-      providerJobId: item.provider_job_id,
-      errorCode: item.error_code,
-      errorMessage: item.error_message,
-      createdAt: item.created_at,
-      updatedAt: item.updated_at,
-      completedAt: item.completed_at,
-    })),
+    items: (items.results ?? []).map((item) => {
+      let request: any = {};
+      try { request = JSON.parse(item.request_json); } catch {}
+      return {
+        id: item.id,
+        ordinal: item.ordinal,
+        status: item.status,
+        progress: item.progress,
+        stage: item.stage,
+        providerJobId: item.provider_job_id,
+        errorCode: item.error_code,
+        errorMessage: item.error_message,
+        prompt: typeof request?.prompt === "string" ? request.prompt : null,
+        controls: request?.controls ?? null,
+        references: Array.isArray(request?.references) ? request.references.map((ref: any) => ({ role: ref?.role ?? null, assetId: ref?.assetId ?? null, sourceKind: ref?.sourceKind ?? null, name: ref?.name ?? null })) : [],
+        dnaIdentityBoardAssetId: request?.dna?.authorityAssetIds?.identityBoard ?? null,
+        createdAt: item.created_at,
+        updatedAt: item.updated_at,
+        completedAt: item.completed_at,
+      };
+    }),
   });
 });
