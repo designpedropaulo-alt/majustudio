@@ -6,14 +6,15 @@ function request(path: string, method = "GET") {
 }
 
 describe("Studio Cloudflare Access guard", () => {
-  it("protects user mutations but leaves reads and Agent routes alone", () => {
+  it("protects user mutations, including browser Agent controls, but leaves reads and bearer-Agent routes alone", () => {
     expect(isProtectedStudioMutation(request("/api/projects", "POST"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/projects/abc/canvas", "PUT"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/library/id", "DELETE"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/dna/maju", "PATCH"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/generation-runs", "POST"))).toBe(true);
+    expect(isProtectedStudioMutation(request("/api/agent-control/command", "POST"))).toBe(true);
+    expect(isProtectedStudioMutation(request("/api/agent-control/cancel-current", "POST"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/projects", "GET"))).toBe(false);
-    expect(isProtectedStudioMutation(request("/api/agent-control/command", "POST"))).toBe(false);
     expect(isProtectedStudioMutation(request("/api/generation-agent/next", "POST"))).toBe(false);
   });
 
