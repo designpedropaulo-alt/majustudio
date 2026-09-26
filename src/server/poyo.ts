@@ -120,6 +120,15 @@ export function publicProviderMediaUrl(value: string) {
   return input.toString();
 }
 
+export function poyoImagePrompt(prompt: string) {
+  const userPrompt = prompt.trim();
+  return [
+    "The subject is MAJU, an original fictional adult AI influencer. She is not a real person or public figure.",
+    "Create a safe, non-sexual, fully clothed photorealistic image. Preserve identity only from the provided authorized MAJU reference image.",
+    userPrompt,
+  ].filter(Boolean).join("\n\n");
+}
+
 export class PoyoProvider {
   private readonly apiKey: string;
   private readonly baseUrl = "https://api.poyo.ai";
@@ -156,7 +165,7 @@ export class PoyoProvider {
       .map(publicProviderMediaUrl);
     if (imageUrls.length > 16) throw new Error("poyo_image_reference_limit_exceeded");
     const providerInput: Record<string, unknown> = {
-      prompt: input.prompt,
+      prompt: poyoImagePrompt(input.prompt),
       size: POYO_IMAGE_SIZE,
       resolution: POYO_IMAGE_RESOLUTION,
       quality: POYO_IMAGE_QUALITY,
