@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { PROVIDER_MEDIA_PUBLIC_ORIGIN } from "./poyo";
 
 type Bindings = {
   DB: D1Database;
@@ -7,6 +6,7 @@ type Bindings = {
   MAJUSTUDIO_PROVIDER_MEDIA_SECRET?: string;
 };
 
+type MediaRow = { id: string; r2_key: string; mime_type: string; size_bytes: number };
 const PROVIDER_MEDIA_TTL_SECONDS = 2 * 60 * 60;
 export const providerMediaDiagnosticRoutes = new Hono<{ Bindings: Bindings }>();
 
@@ -27,11 +27,40 @@ async function hmac(secret: string, payload: string) {
   return base64Url(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
 }
 
-async function publicSignedUrl(secret: string, assetId: string) {
+async function signedPath(secret: string, assetId: string) {
   const exp = Math.floor(Date.now() / 1000) + PROVIDER_MEDIA_TTL_SECONDS;
   const sig = await hmac(secret, `${assetId}:${exp}`);
-  return `${PROVIDER_MEDIA_PUBLIC_ORIGIN}/api/provider-media/${encodeURIComponent(assetId)}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
+  return `/api/provider-media/${encodeURIComponent(assetId)}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
 }
+
+async function verify(secret: string, assetId: string, expRaw: string | undefined, sig: string | undefined) {
+  const exp = Number(expRaw);
+  const now = Math.floor(Date.now() / 1000);
+  if (!sig || !Number.isFinite(exp) || exp < now || exp > now + PROVIDER_MEDIA_TTL_SECONDS + 60) return false;
+  return sig === await hmac(secret, `${assetId}:${exp}`);
+}
+
+async function findMedia(db: D1Database, id: string): Promise<MediaRow | null> {
+  const input = await db.prepare(
+    `SELECT id,r2_key,mime_type,size_bytes FROM canvas_input_assets WHERE id=?1`,
+  ).bind(id).first<MediaRow>();
+  if (input) return input;
+  return await db.prepare(
+    `SELECT id,r2_key,mime_type,size_bytes FROM library_assets WHERE id=?1`,
+  ).bind(id).first<MediaRow>();
+}
+
+providerMediaDiagnosticRoutes.get("/provider-media-authorize/:id", async (c) => {
+  const secret = c.env.MAJUSTUDIO_PROVIDER_MEDIA_SECRET;
+  if (!secret) return c.json({ error: "provider_media_secret_not_configured" }, 503);
+  const id = c.req.param("id");
+  if (!(await verify(secret, id, c.req.query("exp"), c.req.query("sig")))) {
+    return c.json({ error: "forbidden" }, 403);
+  }
+  const media = await findMedia(c.env.DB, id);
+  if (!media) return c.json({ error: "media_not_found" }, 404);
+  return c.json({ id: media.id, r2Key: media.r2_key, mimeType: media.mime_type, sizeBytes: media.size_bytes });
+});
 
 providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) => {
   const secret = c.env.MAJUSTUDIO_PROVIDER_MEDIA_SECRET;
@@ -46,13 +75,6 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) =>
   if (!row?.asset_id) return c.json({ error: "dna_identity_board_not_found" }, 404);
 
   const r2 = await c.env.MEDIA.head(row.r2_key);
-  const url = await publicSignedUrl(secret, row.asset_id);
-  const [head, get] = await Promise.all([
-    fetch(url, { method: "HEAD", redirect: "manual" }),
-    fetch(url, { method: "GET", redirect: "manual" }),
-  ]);
-  if (get.body) await get.body.cancel();
-
   return c.json({
     assetId: row.asset_id,
     mimeType: row.mime_type,
@@ -61,17 +83,6 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) =>
     r2Exists: !!r2,
     r2Size: r2?.size ?? null,
     r2ContentType: r2?.httpMetadata?.contentType ?? null,
-    head: {
-      status: head.status,
-      contentType: head.headers.get("content-type"),
-      contentLength: head.headers.get("content-length"),
-      location: head.headers.get("location"),
-    },
-    get: {
-      status: get.status,
-      contentType: get.headers.get("content-type"),
-      contentLength: get.headers.get("content-length"),
-      location: get.headers.get("location"),
-    },
+    signedPath: await signedPath(secret, row.asset_id),
   });
 });
