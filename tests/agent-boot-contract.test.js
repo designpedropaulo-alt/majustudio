@@ -68,7 +68,7 @@ describe("MAJU Boot official architecture", () => {
     expect(agent).toContain('"agent_session_expired"');
   });
 
-  it("restores the proven old-Studio clipboard transport for files and prompt", () => {
+  it("uses the proven old-Studio clipboard transport for files and prompt", () => {
     expect(browser).toContain("function attachFileViaClipboard(filePath)");
     expect(browser).toContain("set the clipboard to theFile");
     expect(browser).toContain('keystroke "v" using {command down}');
@@ -88,6 +88,9 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).toContain("closeStaleGenerationTabs()");
     expect(browser).toContain("closeGenerationTab()");
     expect(browser).toContain("focusPreviousTab()");
+    expect(browser).not.toContain("activeGenerationWindowId");
+    expect(browser).not.toContain("activeGenerationTabId");
+    expect(browser).not.toContain("rememberGenerationTabIdentity()");
   });
 
   it("keeps the generated image return path back to the Studio pipeline", () => {
@@ -107,11 +110,12 @@ describe("MAJU Boot official architecture", () => {
     expect(refs).toBeGreaterThan(text);
   });
 
-  it("uses the Identity Board plus grouped canonical authorities", () => {
-    expect(agent).toContain("ids.identityBoard");
-    expect(agent).toContain("ids.faceClose");
-    expect(agent).toContain("ids.expressionAngle");
-    expect(agent).toContain("ids.fullBody");
-    expect(agent).toContain("ids.back");
+  it("sends only the canonical Identity Board from DNA", () => {
+    expect(agent).toContain("dna?.authorityAssetIds?.identityBoard");
+    expect(agent).toContain("sole canonical visual identity authority");
+    expect(agent).not.toContain("ids.faceClose");
+    expect(agent).not.toContain("ids.expressionAngle");
+    expect(agent).not.toContain("ids.fullBody");
+    expect(agent).not.toContain("ids.back");
   });
 });
