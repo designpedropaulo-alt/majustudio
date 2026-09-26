@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import app from "./index";
 import { canvasMediaRoutes } from "./canvas-media-routes";
+import { poyoImageRoutes } from "./poyo-image-routes";
 import { generationRoutes } from "./generation-routes";
 import { agentControlRoutes } from "./agent-control-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
@@ -23,6 +24,7 @@ root.use("/api/*", async (c, next) => {
 
 root.route("/", app);
 root.route("/api", canvasMediaRoutes);
+root.route("/api", poyoImageRoutes);
 root.route("/api", generationRoutes);
 root.route("/api", agentControlRoutes);
 
