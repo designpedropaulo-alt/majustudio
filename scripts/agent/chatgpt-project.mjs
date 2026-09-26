@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ const DEFAULT_GENERATION_ROOT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b
 const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-";
 
 let activeGenerationTabMarker = "";
-let previousTabUrl = "";
+let previousTabLocation = null;
 
 function runAppleScript(source) {
   const result = spawnSync("osascript", ["-e", source], { encoding: "utf8" });
@@ -59,11 +59,23 @@ function chromeRunning() {
   return runAppleScript(`tell application "System Events" to return exists process "Google Chrome"`) === "true";
 }
 
-function activeChromeTabUrl() {
+function activeChromeTabLocation() {
   try {
-    return runAppleScript(`tell application "Google Chrome" to return URL of active tab of front window`);
+    const raw = runAppleScript(`
+      tell application "Google Chrome"
+        if (count of windows) is 0 then return ""
+        return ((index of front window) as text) & "|||" & ((active tab index of front window) as text) & "|||" & (URL of active tab of front window)
+      end tell
+    `);
+    const parts = raw.split("|||");
+    if (parts.length < 3) return null;
+    const windowIndex = Number(parts[0]);
+    const tabIndex = Number(parts[1]);
+    const url = parts.slice(2).join("|||");
+    if (!Number.isInteger(windowIndex) || windowIndex < 1 || !Number.isInteger(tabIndex) || tabIndex < 1 || !url) return null;
+    return { windowIndex, tabIndex, url };
   } catch {
-    return "";
+    return null;
   }
 }
 
@@ -145,8 +157,30 @@ function focusGenerationTab() {
 }
 
 function focusPreviousTab() {
-  if (!previousTabUrl) return false;
+  const previous = previousTabLocation;
+  if (!previous?.url) return false;
   try {
+    const direct = runAppleScript(`
+      tell application "Google Chrome"
+        try
+          if (count of windows) >= ${previous.windowIndex} then
+            set w to window ${previous.windowIndex}
+            if (count of tabs of w) >= ${previous.tabIndex} then
+              set t to tab ${previous.tabIndex} of w
+              if URL of t is ${JSON.stringify(previous.url)} then
+                set active tab index of w to ${previous.tabIndex}
+                set index of w to 1
+                activate
+                return "ok"
+              end if
+            end if
+          end if
+        end try
+        return "not-found"
+      end tell
+    `);
+    if (direct === "ok") return true;
+
     return runAppleScript(`
       tell application "Google Chrome"
         repeat with w in windows
@@ -154,7 +188,7 @@ function focusPreviousTab() {
           repeat with i from 1 to tabCount
             set t to tab i of w
             try
-              if URL of t is ${JSON.stringify(previousTabUrl)} then
+              if URL of t is ${JSON.stringify(previous.url)} then
                 set active tab index of w to i
                 set index of w to 1
                 activate
@@ -268,13 +302,32 @@ function generationSnapshot() {
       (() => {
         const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
         const imageKeys = [];
-        for (const img of document.querySelectorAll('img[alt^="Imagem gerada:"], img[alt^="Generated image"]')) {
+        const seen = new Set();
+        const composer = ${composerExpression()};
+        const composerArea = composer ? (composer.closest('form') || composer.parentElement) : null;
+        const addImage = img => {
+          if (composerArea?.contains(img)) return;
+          if (img.closest('[data-message-author-role="user"]')) return;
+          const turn = img.closest('[data-testid^="conversation-turn-"]');
+          if (turn) {
+            const user = turn.matches?.('[data-message-author-role="user"]') ? turn : turn.querySelector?.('[data-message-author-role="user"]');
+            if (user) return;
+          }
           const src = img.currentSrc || img.src || '';
-          if (!src) continue;
+          if (!src || seen.has(src)) return;
+          const naturalWidth = img.naturalWidth || img.width || 0;
+          const naturalHeight = img.naturalHeight || img.height || 0;
+          const rect = img.getBoundingClientRect?.() || { width: 0, height: 0 };
+          const generatedAlt = /^(Imagem gerada:|Generated image)/i.test(img.alt || '');
+          const renderedLarge = rect.width >= 280 && rect.height >= 280 && rect.width * rect.height >= 100000;
+          const naturalLarge = naturalWidth >= 512 && naturalHeight >= 512 && naturalWidth * naturalHeight >= 250000;
+          if (!generatedAlt && !(renderedLarge && naturalLarge)) return;
           let key = src;
           try { const u = new URL(src, location.href); key = u.searchParams.get('id') || src; } catch {}
+          seen.add(src);
           if (!imageKeys.includes(key)) imageKeys.push(key);
-        }
+        };
+        for (const img of document.querySelectorAll('main img, [role="main"] img, article img, img')) addImage(img);
         return JSON.stringify({ turnCount: turns.length, imageKeys });
       })()
     `);
@@ -359,7 +412,7 @@ function normalizeText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
 }
 
-function waitForSubmittedUserTurn(text, baselineTurnCount = 0, timeoutMs = 25_000) {
+function waitForSubmittedUserTurn(text, baselineTurnCount = 0, timeoutMs = 6_000) {
   const expected = normalizeText(text);
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -463,6 +516,9 @@ function isRefusal(text) {
 function startAuthenticatedImageDownload(src, filename) {
   return generationChromeEval(`
     (() => {
+      window.__majustudioDownloads = window.__majustudioDownloads || {};
+      const registry = window.__majustudioDownloads;
+      registry[${JSON.stringify(filename)}] = { status: 'pending', mimeType: '', error: '' };
       fetch(${JSON.stringify(src)}, { credentials: 'include' })
         .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.blob(); })
         .then(blob => {
@@ -473,17 +529,48 @@ function startAuthenticatedImageDownload(src, filename) {
           document.body.appendChild(a);
           a.click();
           a.remove();
+          registry[${JSON.stringify(filename)}] = { status: 'success', mimeType: blob.type || '', error: '' };
           setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+        })
+        .catch(error => {
+          registry[${JSON.stringify(filename)}] = { status: 'error', mimeType: '', error: String(error?.message || error || 'download failed') };
         });
       return '__DOWNLOAD_STARTED__';
     })()
   `);
 }
 
+function authenticatedDownloadState(filename) {
+  try {
+    const raw = generationChromeEval(`JSON.stringify((window.__majustudioDownloads || {})[${JSON.stringify(filename)}] || { status: 'idle', mimeType: '', error: '' })`);
+    return JSON.parse(raw);
+  } catch {
+    return { status: "unknown", mimeType: "", error: "" };
+  }
+}
+
+function detectDownloadedImageType(filePath) {
+  const bytes = readFileSync(filePath);
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { extension: ".png", mimeType: "image/png" };
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { extension: ".jpg", mimeType: "image/jpeg" };
+  }
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") {
+    return { extension: ".webp", mimeType: "image/webp" };
+  }
+  if (bytes.length >= 12 && bytes.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brand = bytes.subarray(8, 12).toString("ascii");
+    if (brand === "avif" || brand === "avis") return { extension: ".avif", mimeType: "image/avif" };
+  }
+  throw new Error("download: formato da imagem gerada não reconhecido");
+}
+
 function openFreshGenerationChat() {
   if (!chromeRunning()) throw new Error("Google Chrome precisa estar aberto e autenticado");
   closeStaleGenerationTabs();
-  previousTabUrl = activeChromeTabUrl();
+  previousTabLocation = activeChromeTabLocation();
   activeGenerationTabMarker = `${GENERATION_MARKER_PREFIX}${process.pid}-${Date.now()}`;
   openChromeTab(generationRootUrl());
   const href = waitReadyActiveGeneration();
@@ -524,7 +611,7 @@ export function probeGenerationTarget() {
   };
 }
 
-export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted }) {
+export async function generateInChatGPT({ text, files = [], destDir, timeoutMs = 320_000, onSubmitted, onImageDetected, onDownloadStarted }) {
   mkdirSync(destDir, { recursive: true });
   let submitted = false;
   try {
@@ -552,20 +639,29 @@ export async function generateInChatGPT({ text, files = [], destDir, timeoutMs =
 
     const started = Date.now();
     let downloadPath = "";
+    let downloadFilename = "";
     let detectedKey = "";
 
     while (Date.now() - started < timeoutMs) {
+      if (downloadFilename) {
+        const downloadState = authenticatedDownloadState(downloadFilename);
+        if (downloadState.status === "error") throw new Error(`download: ${downloadState.error || "falha no download autenticado"}`);
+      }
+
       if (downloadPath && existsSync(downloadPath)) {
         try {
           if (statSync(downloadPath).size >= MIN_IMAGE_BYTES) {
-            const dest = path.join(destDir, `maju-${Date.now()}.png`);
+            const imageType = detectDownloadedImageType(downloadPath);
+            const dest = path.join(destDir, `maju-${Date.now()}${imageType.extension}`);
             copyFileSync(downloadPath, dest);
             try { unlinkSync(downloadPath); } catch {}
             closeGenerationTab();
             focusPreviousTab();
             return dest;
           }
-        } catch {}
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith("download:")) throw error;
+        }
       }
 
       const state = currentGenerationState({
@@ -576,11 +672,13 @@ export async function generateInChatGPT({ text, files = [], destDir, timeoutMs =
 
       if (state.newImage?.src && state.newImage.key && state.newImage.key !== detectedKey) {
         detectedKey = state.newImage.key;
-        const filename = `majustudio-agent-${Date.now()}.png`;
-        downloadPath = path.join(DOWNLOADS_DIR, filename);
-        if (startAuthenticatedImageDownload(state.newImage.src, filename) !== "__DOWNLOAD_STARTED__") {
-          throw new Error("falha ao iniciar download da imagem");
+        onImageDetected?.();
+        downloadFilename = `majustudio-agent-${Date.now()}.bin`;
+        downloadPath = path.join(DOWNLOADS_DIR, downloadFilename);
+        if (startAuthenticatedImageDownload(state.newImage.src, downloadFilename) !== "__DOWNLOAD_STARTED__") {
+          throw new Error("download: falha ao iniciar download da imagem");
         }
+        onDownloadStarted?.();
       } else if (state.freshTurnCount > 0 && isRefusal(state.assistantText)) {
         throw new Error(`provider_refusal: ${String(state.assistantText).replace(/\s+/g, " ").slice(0, 500)}`);
       }
