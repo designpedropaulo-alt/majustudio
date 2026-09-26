@@ -4,7 +4,6 @@ import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
 import { CanvasPage } from "./CanvasPage";
-import { AgentControl } from "./AgentControl";
 import { HomeWorkspace } from "./HomeWorkspace";
 import "./styles.css";
 import "./projects.css";
@@ -109,12 +108,7 @@ function App() {
   if (!navigationReady) return null;
 
   if (page === "canvas" && activeProject) {
-    return (
-      <>
-        <CanvasPage project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />
-        <div className="canvasAgentControlMount"><AgentControl /></div>
-      </>
-    );
+    return <CanvasPage project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />;
   }
 
   return (
@@ -154,43 +148,21 @@ function App() {
   );
 }
 
-function Header({
-  theme,
-  page,
-  onTheme,
-  onPage,
-}: {
-  theme: Theme;
-  page: Page;
-  onTheme: () => void;
-  onPage: (page: Page) => void;
-}) {
+function Header({ theme, page, onTheme, onPage }: { theme: Theme; page: Page; onTheme: () => void; onPage: (page: Page) => void }) {
   return (
     <header className="header">
       <button className="brand brandButton" type="button" onClick={() => onPage("home")}>MAJUSTUDIO</button>
-
       <nav className="nav" aria-label="Navegação principal">
         <button className={page === "home" ? "active" : ""} type="button" onClick={() => onPage("home")}>Home</button>
         <button className={page === "projects" ? "active" : ""} type="button" onClick={() => onPage("projects")}>Projetos</button>
         <button className={page === "library" ? "active" : ""} type="button" onClick={() => onPage("library")}>Biblioteca</button>
         <button className={page === "dna" ? "active" : ""} type="button" onClick={() => onPage("dna")}>DNA Maju</button>
       </nav>
-
       <div className="headerRight">
-        <button
-          className="themeToggle"
-          type="button"
-          aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
-          aria-pressed={theme === "dark"}
-          onClick={onTheme}
-        >
+        <button className="themeToggle" type="button" aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"} aria-pressed={theme === "dark"} onClick={onTheme}>
           <span className="themeKnob" aria-hidden="true">{theme === "dark" ? "☾" : "☼"}</span>
         </button>
-
-        <div className="profile">
-          <div className="avatar" aria-hidden="true" />
-          <span>majuandrade</span>
-        </div>
+        <div className="profile"><div className="avatar" aria-hidden="true" /><span>majuandrade</span></div>
       </div>
     </header>
   );
@@ -241,12 +213,7 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
         onOpen(created);
         return;
       }
-
-      const response = await fetch(`/api/projects/${modal.project.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: normalized }),
-      });
+      const response = await fetch(`/api/projects/${modal.project.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: normalized }) });
       if (!response.ok) throw new Error("save_failed");
       await loadProjects();
       setModal(null);
@@ -268,32 +235,25 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
         <div><div className="eyebrow">PROJETOS</div><h1>Seu espaço de criação.</h1><p>Abra, organize e continue exatamente de onde parou.</p></div>
         <button className="primaryButton" type="button" onClick={openCreate}>＋ Novo projeto</button>
       </section>
-
       <div className="projectsToolbar">
         <input className="projectsSearch" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar projetos..." aria-label="Buscar projetos" />
         <div className="projectsFilters"><button className={`filterButton ${projectFilter === "all" ? "active" : ""}`} type="button" onClick={() => setProjectFilter("all")}>Todos</button><button className={`filterButton ${projectFilter === "recent" ? "active" : ""}`} type="button" onClick={() => setProjectFilter("recent")}>Recentes</button></div>
       </div>
-
       {error && <div className="errorBanner">{error}</div>}
-
       <section className="projectsGrid">
         {filtered.map((project, index) => (
           <article className="projectCardCompact" key={project.id}>
             <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} onClick={() => onOpen(project)} />
             <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">Projeto</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
             <div className="projectMenuWrap">
-              <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}>
-                <span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span>
-              </button>
+              <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}><span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span></button>
               {openMenu === project.id && <div className="projectMenu"><button type="button" onClick={() => openRename(project)}>Renomear</button><button className="danger" type="button" onClick={() => remove(project)}>Excluir</button></div>}
             </div>
           </article>
         ))}
         {projectFilter === "all" && <button className="newProjectCard" type="button" onClick={openCreate}><span className="newProjectPlus">＋</span><strong>Novo projeto</strong><span>Comece em branco.</span></button>}
       </section>
-
       {filtered.length === 0 && <div className="noResults">{query ? `Nenhum projeto encontrado para “${query}”.` : "Nenhum projeto recente nos últimos 7 dias."}</div>}
-
       {modal && (
         <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="project-modal-title">

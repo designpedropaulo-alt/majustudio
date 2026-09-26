@@ -10,7 +10,7 @@ import type {
 } from "./canvas";
 
 export type GenerationKind = "image_single" | "image_batch" | "video_replicate" | "video_animate";
-export type GenerationEngine = "chatgpt" | "poyo_image" | "poyo_kling" | "poyo_seed";
+export type GenerationEngine = "unconfigured";
 export type GenerationStatus = CanvasRunStatus;
 export type GenerationItemPurpose = "output" | "video_anchor";
 
@@ -123,7 +123,7 @@ export type GenerationRun = {
 export const GENERATION_PROGRESS = {
   created: { progress: 0, stage: "Pedido criado" },
   queued: { progress: 10, stage: "Na fila" },
-  claimed: { progress: 20, stage: "Agent assumiu" },
+  claimed: { progress: 20, stage: "Preparando" },
   references: { progress: 30, stage: "Preparando referências" },
   sending: { progress: 40, stage: "Enviando para geração" },
   generating: { progress: 55, stage: "Gerando" },
@@ -195,9 +195,8 @@ function batchItemsForImage(sourceNode: CanvasNode, board: CanvasBoard) {
   return items;
 }
 
-function engineForNode(sourceNode: CanvasNode): GenerationEngine {
-  if (sourceNode.kind === "image") return "poyo_image";
-  return sourceNode.videoEngine === "seed" ? "poyo_seed" : "poyo_kling";
+function engineForNode(): GenerationEngine {
+  return "unconfigured";
 }
 
 function kindForNode(sourceNode: CanvasNode, batchCount: number): GenerationKind {
@@ -240,7 +239,7 @@ export function buildGenerationRequests(input: {
   const globalReferences = incomingReferences(sourceNode, board, resolveAssetId);
   const batchItems = sourceNode.kind === "image" ? batchItemsForImage(sourceNode, board) : [];
   const kind = kindForNode(sourceNode, batchItems.length);
-  const engine = engineForNode(sourceNode);
+  const engine = engineForNode();
   const usesDna = hasConnectedDna(sourceNode, board);
   const controls: GenerationControls = {
     composition: sourceNode.composition,
@@ -260,80 +259,30 @@ export function buildGenerationRequests(input: {
 
     if (manualAnchor?.assetId) {
       const item: GenerationItemRequest = {
-        version: 2,
-        projectId,
-        runSourceNodeId: sourceNode.id,
-        itemId: `${sourceNode.id}-video`,
-        ordinal: 0,
-        purpose: "output",
-        dependsOnOrdinal: null,
-        kind,
-        engine,
-        prompt: globalPrompt,
-        controls,
-        references: globalReferences,
-        dna: dnaSnapshot,
-        video: {
-          engine: sourceNode.videoEngine ?? "kling",
-          durationSeconds,
-          estimatedCredits,
-          anchorMode: "manual",
-          sourceVideoAssetId: sourceVideo.assetId,
-          anchorAssetId: manualAnchor.assetId,
-        },
+        version: 2, projectId, runSourceNodeId: sourceNode.id, itemId: `${sourceNode.id}-video`, ordinal: 0,
+        purpose: "output", dependsOnOrdinal: null, kind, engine, prompt: globalPrompt, controls,
+        references: globalReferences, dna: dnaSnapshot,
+        video: { engine: sourceNode.videoEngine ?? "kling", durationSeconds, estimatedCredits, anchorMode: "manual", sourceVideoAssetId: sourceVideo.assetId, anchorAssetId: manualAnchor.assetId },
         createdAt,
       };
-      return {
-        run: { version: 2 as const, projectId, sourceNodeId: sourceNode.id, kind, engine, itemCount: 1, createdAt },
-        items: [item],
-      };
+      return { run: { version: 2 as const, projectId, sourceNodeId: sourceNode.id, kind, engine, itemCount: 1, createdAt }, items: [item] };
     }
 
     const anchor: GenerationItemRequest = {
-      version: 2,
-      projectId,
-      runSourceNodeId: sourceNode.id,
-      itemId: `${sourceNode.id}-anchor`,
-      ordinal: 0,
-      purpose: "video_anchor",
-      dependsOnOrdinal: null,
-      kind: "image_single",
-      engine: "poyo_image",
+      version: 2, projectId, runSourceNodeId: sourceNode.id, itemId: `${sourceNode.id}-anchor`, ordinal: 0,
+      purpose: "video_anchor", dependsOnOrdinal: null, kind: "image_single", engine,
       prompt: buildAutomaticVideoAnchorPrompt(globalPrompt),
       controls: { composition: "preserve", clothes: "preserve", scene: "preserve", identity: usesDna ? "maju" : "free" },
-      references: [sourceVideo],
-      dna: dnaSnapshot,
-      video: null,
-      createdAt,
+      references: [sourceVideo], dna: dnaSnapshot, video: null, createdAt,
     };
     const video: GenerationItemRequest = {
-      version: 2,
-      projectId,
-      runSourceNodeId: sourceNode.id,
-      itemId: `${sourceNode.id}-video`,
-      ordinal: 1,
-      purpose: "output",
-      dependsOnOrdinal: 0,
-      kind,
-      engine,
-      prompt: globalPrompt,
-      controls,
-      references: [sourceVideo],
-      dna: dnaSnapshot,
-      video: {
-        engine: sourceNode.videoEngine ?? "kling",
-        durationSeconds,
-        estimatedCredits,
-        anchorMode: "automatic",
-        sourceVideoAssetId: sourceVideo.assetId,
-        anchorAssetId: null,
-      },
+      version: 2, projectId, runSourceNodeId: sourceNode.id, itemId: `${sourceNode.id}-video`, ordinal: 1,
+      purpose: "output", dependsOnOrdinal: 0, kind, engine, prompt: globalPrompt, controls,
+      references: [sourceVideo], dna: dnaSnapshot,
+      video: { engine: sourceNode.videoEngine ?? "kling", durationSeconds, estimatedCredits, anchorMode: "automatic", sourceVideoAssetId: sourceVideo.assetId, anchorAssetId: null },
       createdAt,
     };
-    return {
-      run: { version: 2 as const, projectId, sourceNodeId: sourceNode.id, kind, engine, itemCount: 2, createdAt },
-      items: [anchor, video],
-    };
+    return { run: { version: 2 as const, projectId, sourceNodeId: sourceNode.id, kind, engine, itemCount: 2, createdAt }, items: [anchor, video] };
   }
 
   const itemInputs = batchItems.length > 0 ? batchItems : [null];
@@ -385,15 +334,7 @@ export function buildGenerationRequests(input: {
   });
 
   return {
-    run: {
-      version: 2,
-      projectId,
-      sourceNodeId: sourceNode.id,
-      kind,
-      engine,
-      itemCount: items.length,
-      createdAt,
-    },
+    run: { version: 2, projectId, sourceNodeId: sourceNode.id, kind, engine, itemCount: items.length, createdAt } as GenerationRunRequest,
     items,
   };
 }

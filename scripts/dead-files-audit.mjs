@@ -5,15 +5,10 @@ const root = process.cwd();
 const candidates = new Set();
 const reachable = new Set();
 const extensions = [".ts", ".tsx", ".mjs", ".js"];
-const roots = ["src", "scripts/agent"];
+const roots = ["src"];
 const entrypoints = [
   "src/client/main.tsx",
   "src/server/entry.ts",
-  "src/provider-media/entry.ts",
-  "scripts/agent/boot.mjs",
-  "scripts/agent/image-agent.mjs",
-  "scripts/agent/macos-service.mjs",
-  "scripts/agent/chatgpt-login.mjs",
 ];
 const exempt = new Set(["src/vite-env.d.ts"]);
 
