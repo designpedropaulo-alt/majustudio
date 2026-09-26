@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { accessHeaders } from "./access-client.mjs";
+import { closeOwnedGenerationTabs } from "./browser-session-cleanup.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(SCRIPT_DIR, "../..");
@@ -95,6 +96,7 @@ async function reclaimOrphanAgent() {
   }
 
   console.log(`Image Agent órfão detectado · PID ${pid} · encerrando antes de iniciar nova sessão`);
+  closeOwnedGenerationTabs();
   try { process.kill(pid, "SIGTERM"); } catch {}
   const deadline = Date.now() + 5000;
   while (processAlive(pid) && Date.now() < deadline) await sleep(150);
@@ -179,10 +181,12 @@ function startAgent() {
 async function stopAgent() {
   if (!childAlive()) {
     child = null;
+    closeOwnedGenerationTabs();
     return;
   }
   stopping = true;
   const target = child;
+  closeOwnedGenerationTabs();
   target.kill("SIGTERM");
   const deadline = Date.now() + 5000;
   while (target.exitCode == null && Date.now() < deadline) await sleep(150);
