@@ -52,8 +52,11 @@ describe("Canvas correction package", () => {
     expect(dnaPreview).toContain("DNA canônico sincronizado");
   });
 
-  it("shows media without cover-cropping inside Canvas nodes", () => {
+  it("shows full media and lets image/video nodes follow source aspect ratio", () => {
     expect(mediaCss).toContain("object-fit: contain");
+    expect(mediaCss).toContain("height: auto");
+    expect(mediaCss).toContain("max-height: none");
+    expect(mediaCss).not.toContain("height: clamp(180px, 30vh, 300px)");
     expect(mediaCss).not.toContain("object-fit: cover");
     expect(generationCss).toContain("object-fit:contain");
     expect(generationCss).not.toContain("object-fit:cover");
@@ -66,5 +69,16 @@ describe("Canvas correction package", () => {
     expect(home).toContain("Nova tela");
     expect(home).toContain(">Gerar<");
     expect(home).toContain(">Tela<");
+  });
+
+  it("wires Home create/generate actions to the real project-and-canvas flow", () => {
+    expect(main).toContain('async function createProject(name: string): Promise<Project>');
+    expect(main).toContain('const project = await createProject("Nova tela")');
+    expect(main).toContain("onNewCanvas={createBlankCanvas}");
+    expect(home).toContain("onNewCanvas: () => Promise<void>");
+    expect(home).toContain("function startGenerating()");
+    expect(home).toContain("onOpenProject(latestProject)");
+    expect(home).toContain("await onNewCanvas()");
+    expect(home).not.toContain('<button type="button" onClick={onLibrary}>Gerar</button>');
   });
 });
