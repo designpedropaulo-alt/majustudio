@@ -18,6 +18,18 @@ type StoredNavigation = { page: Page; projectId: string | null };
 const NAVIGATION_KEY = "majustudio-navigation-v1";
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+async function createProject(name: string): Promise<Project> {
+  const response = await fetch("/api/projects", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!response.ok) throw new Error("project_create_failed");
+  const payload = await response.json() as { project?: Project };
+  if (!payload.project) throw new Error("project_create_missing_payload");
+  return payload.project;
+}
+
 function readStoredNavigation(): StoredNavigation {
   try {
     const parsed = JSON.parse(localStorage.getItem(NAVIGATION_KEY) || "null") as Partial<StoredNavigation> | null;
@@ -85,6 +97,10 @@ function App() {
     setActiveProject(project);
     setPage("canvas");
   };
+  const createBlankCanvas = async () => {
+    const project = await createProject("Nova tela");
+    openProject(project);
+  };
   const leaveCanvas = () => {
     setActiveProject(null);
     setPage("projects");
@@ -119,6 +135,7 @@ function App() {
           onLibrary={() => setPage("library")}
           onDna={() => setPage("dna")}
           onOpenProject={openProject}
+          onNewCanvas={createBlankCanvas}
         />
       )}
       {page === "projects" && <ProjectsPage onOpen={openProject} />}
@@ -217,19 +234,22 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
     if (!normalized || !modal) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch(modal.mode === "create" ? "/api/projects" : `/api/projects/${modal.project.id}`, {
-        method: modal.mode === "create" ? "POST" : "PATCH",
+      if (modal.mode === "create") {
+        const created = await createProject(normalized);
+        await loadProjects();
+        setModal(null);
+        onOpen(created);
+        return;
+      }
+
+      const response = await fetch(`/api/projects/${modal.project.id}`, {
+        method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: normalized }),
       });
       if (!response.ok) throw new Error("save_failed");
-      const payload = await response.json() as { project?: Project };
-      const nextProjects = await loadProjects();
+      await loadProjects();
       setModal(null);
-      if (modal.mode === "create") {
-        const created = payload.project ?? nextProjects.find((project) => project.name === normalized);
-        if (created) onOpen(created);
-      }
     } catch { setError("Não foi possível salvar o projeto."); }
     finally { setBusy(false); }
   }
