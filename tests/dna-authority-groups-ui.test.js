@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const dnaPage = readFileSync("src/client/DNAPage.tsx", "utf8");
 const picker = readFileSync("src/client/AssetPicker.tsx", "utf8");
-const routes = readFileSync("src/server/generation-routes.ts", "utf8");
+const server = readFileSync("src/server/index.ts", "utf8");
 const migration = readFileSync("migrations/0011_dna_authority_groups.sql", "utf8");
 
 describe("DNA authority groups UI and persistence", () => {
@@ -28,7 +28,7 @@ describe("DNA authority groups UI and persistence", () => {
   it("keeps the Identity Board complementary and persists authority groups separately", () => {
     expect(migration).toContain("identity_board_asset_id");
     expect(migration).toContain("CREATE TABLE dna_authority_assets");
-    expect(routes).toContain("FROM dna_authority_assets");
-    expect(routes).toContain("identityBoard: row.identity_board_asset_id");
+    expect(server).toContain("DELETE FROM dna_authority_assets WHERE profile_id = 'maju'");
+    expect(server).toContain("identity_board_asset_id = ?1");
   });
 });
