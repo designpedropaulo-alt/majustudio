@@ -5,6 +5,7 @@ const page = readFileSync("src/client/PreparedMediaPage.tsx", "utf8");
 const library = readFileSync("src/client/LibraryPage.tsx", "utf8");
 const shared = readFileSync("src/shared/library.ts", "utf8");
 const migration = readFileSync("migrations/0015_library_prepared_kind.sql", "utf8");
+const dnaRepair = readFileSync("migrations/0016_restore_dna_authorities.sql", "utf8");
 
 describe("Prepared media", () => {
   it("adds Prontas as an official library kind", () => {
@@ -35,10 +36,17 @@ describe("Prepared media", () => {
     expect(page).toContain("downloadAll");
   });
 
-  it("preserves current identity columns while widening only the library kind", () => {
-    expect(migration).toContain("identity_variant");
-    expect(migration).toContain("identity_role");
-    expect(migration).toContain("INSERT INTO library_assets_v3");
-    expect(migration).toContain("SELECT\n  id, name, kind, identity_variant, mime_type, size_bytes, r2_key, created_at, identity_role");
+  it("preserves DNA references when the library table is rebuilt", () => {
+    expect(migration).toContain("_dna_authority_assets_backup");
+    expect(migration).toContain("_dna_identity_board_backup");
+    expect(migration).toContain("INSERT OR IGNORE INTO dna_authority_assets");
+    expect(migration).toContain("UPDATE dna_profiles");
+  });
+
+  it("repairs already-lost DNA links from history with role-based fallback", () => {
+    expect(dnaRepair).toContain("dna_profile_history");
+    expect(dnaRepair).toContain("json_each");
+    expect(dnaRepair).toContain("identity_role IN ('face_close', 'expression_angle', 'full_body', 'back')");
+    expect(dnaRepair).toContain("identity_board");
   });
 });
