@@ -172,6 +172,7 @@ function focusPreviousTab() {
 }
 
 function closeStaleGenerationTabs() {
+  const key = generationChatKey();
   try {
     runAppleScript(`
       tell application "Google Chrome"
@@ -179,8 +180,11 @@ function closeStaleGenerationTabs() {
           repeat with i from (count of tabs of w) to 1 by -1
             set t to tab i of w
             try
-              set marker to execute t javascript "window.name"
-              if marker starts with ${JSON.stringify(GENERATION_MARKER_PREFIX)} then close t
+              set u to URL of t
+              if u contains ${JSON.stringify(key)} then
+                set marker to execute t javascript "window.name"
+                if marker starts with ${JSON.stringify(GENERATION_MARKER_PREFIX)} then close t
+              end if
             end try
           end repeat
         end repeat
@@ -191,6 +195,7 @@ function closeStaleGenerationTabs() {
 
 function closeGenerationTab() {
   if (!activeGenerationTabMarker) return;
+  const key = generationChatKey();
   const marker = activeGenerationTabMarker;
   try {
     runAppleScript(`
@@ -199,10 +204,13 @@ function closeGenerationTab() {
           repeat with i from (count of tabs of w) to 1 by -1
             set t to tab i of w
             try
-              set tabMarker to execute t javascript "window.name"
-              if tabMarker is ${JSON.stringify(marker)} then
-                close t
-                return "closed"
+              set u to URL of t
+              if u contains ${JSON.stringify(key)} then
+                set tabMarker to execute t javascript "window.name"
+                if tabMarker is ${JSON.stringify(marker)} then
+                  close t
+                  return "closed"
+                end if
               end if
             end try
           end repeat
@@ -214,17 +222,18 @@ function closeGenerationTab() {
   activeGenerationTabMarker = "";
 }
 
-function waitReadyActive(timeoutMs = 60_000) {
+function waitReadyActiveGeneration(timeoutMs = 60_000) {
   const started = Date.now();
+  const key = generationChatKey();
   while (Date.now() - started < timeoutMs) {
     try {
       const href = activeChromeEval("location.href");
       const ready = activeChromeEval("document.readyState");
-      if (href.includes("chatgpt.com") && ready === "complete") return href;
+      if (href.includes(key) && ready === "complete") return href;
     } catch {}
     sleepSync(800);
   }
-  throw new Error("ChatGPT não carregou no Chrome");
+  throw new Error("Project MAJUSTUDIO não carregou na nova aba do Chrome");
 }
 
 function composerExpression() {
@@ -477,10 +486,10 @@ function openFreshGenerationChat() {
   previousTabUrl = activeChromeTabUrl();
   activeGenerationTabMarker = `${GENERATION_MARKER_PREFIX}${process.pid}-${Date.now()}`;
   openChromeTab(generationRootUrl());
-  const href = waitReadyActive();
+  const href = waitReadyActiveGeneration();
+  if (!href.includes(generationChatKey())) throw new Error(`Project MAJUSTUDIO incorreto: ${href}`);
   const markerResult = activeChromeEval(`window.name = ${JSON.stringify(activeGenerationTabMarker)}; window.name`);
   if (markerResult !== activeGenerationTabMarker) throw new Error("não consegui marcar a nova aba isolada de geração");
-  if (!href.includes(generationRootUrl())) throw new Error(`Project MAJUSTUDIO incorreto: ${href}`);
   waitForComposer();
   return href;
 }
