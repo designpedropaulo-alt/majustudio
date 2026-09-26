@@ -55,9 +55,6 @@ jobs:
       - name: Deploy production
         run: npm run deploy
 
-      - name: Deploy public provider media worker
-        run: npx wrangler deploy -c wrangler.provider-media.toml
-
       - name: Verify Access edge
         run: |
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
@@ -67,47 +64,3 @@ jobs:
             exit 1
           fi
           echo "PASS: Studio hostname remains protected by Cloudflare Access"
-
-      - name: Verify public provider media transport
-        run: |
-          curl --fail --silent --show-error \
-            https://majustudio-provider-media.designpedropaulo.workers.dev/health
-          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            'https://majustudio-provider-media.designpedropaulo.workers.dev/api/provider-media/test?exp=9999999999&sig=test')"
-          if [ "$status" != "403" ]; then
-            echo "::error::Expected signed-media rejection from main Worker, got HTTP $status"
-            exit 1
-          fi
-          echo "PASS: public provider-media proxy reaches HMAC-protected main route"
-
-      - name: Verify real signed DNA media path
-        run: |
-          json="$(curl --fail --silent --show-error \
-            https://majustudio-provider-media.designpedropaulo.workers.dev/diagnostic/dna)"
-          echo "$json" | jq '{assetId,mimeType,sizeBytes,r2Key,r2Exists,r2Size,r2ContentType,head,get}'
-          head_status="$(printf '%s' "$json" | jq -r '.head.status')"
-          get_status="$(printf '%s' "$json" | jq -r '.get.status')"
-          head_type="$(printf '%s' "$json" | jq -r '.head.contentType // ""')"
-          get_type="$(printf '%s' "$json" | jq -r '.get.contentType // ""')"
-          if [ "$head_status" != "200" ] || [ "$get_status" != "200" ]; then
-            echo "::error::Real signed DNA media path failed (HEAD=$head_status GET=$get_status)"
-            exit 1
-          fi
-          case "$head_type" in image/*) ;; *) echo "::error::Unexpected HEAD content type: $head_type"; exit 1 ;; esac
-          case "$get_type" in image/*) ;; *) echo "::error::Unexpected GET content type: $get_type"; exit 1 ;; esac
-          echo "PASS: actual DNA asset is readable through signed provider-media transport"
-
-      - name: Verify PoYo worker secrets
-        run: |
-          secrets="$(npx wrangler secret list)"
-          missing=0
-          if ! printf '%s\n' "$secrets" | grep -q 'POYO_API_KEY'; then
-            echo "::error::POYO_API_KEY is not configured on the production Worker"
-            missing=1
-          fi
-          if ! printf '%s\n' "$secrets" | grep -q 'MAJUSTUDIO_PROVIDER_MEDIA_SECRET'; then
-            echo "::error::MAJUSTUDIO_PROVIDER_MEDIA_SECRET is not configured on the production Worker"
-            missing=1
-          fi
-          if [ "$missing" -ne 0 ]; then exit 1; fi
-          echo "PASS: PoYo worker secrets configured"
