@@ -73,6 +73,16 @@ describe("MAJU Boot official architecture", () => {
     expect(cleanup).toContain('spawnSync("pkill", ["-f", BACKGROUND_PROFILE_MARKER]');
   });
 
+  it("cleans a residual login Chrome before starting a new Boot session", () => {
+    const mainStart = boot.indexOf("async function main()");
+    const cleanupStart = boot.indexOf("closeOwnedGenerationTabs();", mainStart);
+    const reclaimStart = boot.indexOf("await reclaimOrphanAgent();", mainStart);
+    expect(mainStart).toBeGreaterThan(-1);
+    expect(cleanupStart).toBeGreaterThan(mainStart);
+    expect(reclaimStart).toBeGreaterThan(cleanupStart);
+    expect(boot.slice(cleanupStart, reclaimStart)).toContain("await sleep(400)");
+  });
+
   it("keeps readiness passive and starts the background browser only after a job", () => {
     expect(readiness).toContain('import { probeBrowser } from "./chatgpt-project.mjs"');
     expect(readiness).toContain("deferred: true");
