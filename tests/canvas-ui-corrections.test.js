@@ -25,6 +25,22 @@ describe("Canvas correction package", () => {
     expect(canvasCss).not.toContain("stroke-dasharray");
   });
 
+  it("measures real rendered node geometry for connections", () => {
+    expect(canvas).toContain("ResizeObserver");
+    expect(canvas).toContain("data-canvas-node-id");
+    expect(canvas).toContain("offsetWidth");
+    expect(canvas).toContain("offsetHeight");
+    expect(canvas).not.toContain("NODE_HEIGHT");
+  });
+
+  it("treats cancelled runs as terminal and retries transient polling failures", () => {
+    expect(canvas).toContain('"cancelled"');
+    expect(canvas).toContain("isTerminalRunStatus");
+    expect(canvas).toContain("failures += 1");
+    expect(canvas).toContain("Math.min(1500 * (2 ** Math.min(failures, 4)), 15000)");
+    expect(canvas).not.toContain("catch { trackedRuns.current.delete(runId); return; }");
+  });
+
   it("keeps DNA limited to generation consumers and uses identity role", () => {
     expect(sharedCanvas).toContain('dna: ["image", "video_replicate", "video_animate"]');
     expect(sharedCanvas).toContain('if (source === "dna") return "identity"');

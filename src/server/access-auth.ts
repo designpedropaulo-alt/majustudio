@@ -17,7 +17,6 @@ type JwtPayload = {
 };
 
 type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
-
 type JwkCache = {
   teamDomain: string;
   expiresAt: number;
@@ -36,6 +35,8 @@ const PROTECTED_MUTATIONS: Array<(method: string, path: string) => boolean> = [
   (method, path) => method === "DELETE" && path.startsWith("/api/canvas-assets/"),
   (method, path) => method === "POST" && path === "/api/generation-runs",
   (method, path) => method === "POST" && path === "/api/video-quote",
+  (method, path) => method === "POST" && path === "/api/agent-control/command",
+  (method, path) => method === "POST" && path === "/api/agent-control/cancel-current",
 ];
 
 function decodeBase64Url(value: string) {

@@ -26,14 +26,12 @@ type PanState = { startX: number; startY: number; viewX: number; viewY: number }
 type ConnectionState = { sourceId: string; x: number; y: number } | null;
 type EdgeMenuState = { edgeId: string; x: number; y: number } | null;
 type VideoQuoteResponse = { quote?: { estimatedCredits: number; durationSeconds: number }; error?: string };
+type NodeSize = { width: number; height: number };
 
 const WORLD_W = 7000;
 const WORLD_H = 5000;
 const NODE_W = 286;
-const NODE_HEIGHT: Record<CanvasNodeKind, number> = {
-  text: 198, image: 520, reference_batch: 520, upload: 280, dna: 300,
-  video_replicate: 455, video_animate: 430, result_image: 330, result_batch: 420, result_video: 330, note: 200,
-};
+const TERMINAL_RUN_STATUSES = new Set<string>(["completed", "partial", "failed", "cancelled"]);
 const NODE_LABEL: Record<CanvasNodeKind, string> = {
   text: "Texto", image: "Imagem", reference_batch: "Lote de Referências", upload: "Upload", dna: "DNA MAJU",
   video_replicate: "Vídeo — Replicar", video_animate: "Vídeo — Animar", result_image: "Resultado imagem",
@@ -45,6 +43,10 @@ const ROLE_LABEL: Record<CanvasEdgeRole, string> = {
   batch: "Lote", other: "Outra", result: "Resultado",
 };
 const PALETTE_KINDS: CanvasNodeKind[] = ["text", "image", "reference_batch", "video_replicate", "video_animate", "upload", "dna", "note"];
+
+function isTerminalRunStatus(status?: string | null) {
+  return !!status && TERMINAL_RUN_STATUSES.has(status);
+}
 
 function makeNode(kind: CanvasNodeKind, x: number, y: number): CanvasNode {
   const isVideo = kind === "video_replicate" || kind === "video_animate";
@@ -90,7 +92,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [saveLabel, setSaveLabel] = useState("Carregando…");
   const [toast, setToast] = useState("");
   const [serverLoaded, setServerLoaded] = useState(false);
+  const [nodeSizes, setNodeSizes] = useState<Record<string, NodeSize>>({});
   const canvasRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
   const pollTimers = useRef<Set<number>>(new Set());
   const trackedRuns = useRef<Set<string>>(new Set());
@@ -134,16 +138,39 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   useEffect(() => () => { for (const timer of pollTimers.current) window.clearTimeout(timer); pollTimers.current.clear(); }, []);
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world) return;
+    const measure = () => {
+      const next: Record<string, NodeSize> = {};
+      for (const element of world.querySelectorAll<HTMLElement>("[data-canvas-node-id]")) {
+        const id = element.dataset.canvasNodeId;
+        if (id) next[id] = { width: element.offsetWidth, height: element.offsetHeight };
+      }
+      setNodeSizes((current) => {
+        const currentKeys = Object.keys(current);
+        const nextKeys = Object.keys(next);
+        if (currentKeys.length === nextKeys.length && nextKeys.every((id) => current[id]?.width === next[id].width && current[id]?.height === next[id].height)) return current;
+        return next;
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    for (const element of world.querySelectorAll<HTMLElement>("[data-canvas-node-id]")) observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, [nodes.length]);
+
   const applyRun = useCallback((run: GenerationRun) => {
     const resultNodeId = `result-${run.id}`;
     setNodes((current) => {
       const source = current.find((node) => node.id === run.sourceNodeId);
       const updated = current.map((node) => node.id === run.sourceNodeId ? { ...node, runId: run.id, runStatus: run.status, progress: run.progress, stage: run.errorMessage || run.stage, actualCredits: run.actualCredits } : node);
-      if (!source || !["completed", "partial", "failed"].includes(run.status) || updated.some((node) => node.id === resultNodeId)) return updated;
+      if (!source || !isTerminalRunStatus(run.status) || updated.some((node) => node.id === resultNodeId)) return updated;
       const successful = run.items.filter((item) => item.status === "completed" && item.resultAssetId && item.request.purpose === "output");
       if (!successful.length) return updated;
+      const sourceWidth = nodeSizes[source.id]?.width ?? NODE_W;
       if (run.kind === "image_batch") {
-        const result = makeNode("result_batch", source.x + NODE_W + 140, source.y);
+        const result = makeNode("result_batch", source.x + sourceWidth + 140, source.y);
         result.id = resultNodeId;
         result.resultItems = successful.map((item) => ({ id: item.id, assetId: item.resultAssetId!, assetUrl: `/api/assets/${item.resultAssetId}/content`, name: `Resultado ${item.ordinal + 1}`, status: item.status }));
         result.runId = run.id; result.runStatus = run.status; result.progress = run.progress; result.stage = run.stage;
@@ -151,7 +178,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       }
       const first = successful[0];
       const kind: CanvasNodeKind = run.kind.startsWith("video_") ? "result_video" : "result_image";
-      const result = makeNode(kind, source.x + NODE_W + 140, source.y);
+      const result = makeNode(kind, source.x + sourceWidth + 140, source.y);
       result.id = resultNodeId; result.assetId = first.resultAssetId!; result.assetUrl = `/api/assets/${first.resultAssetId}/content`;
       result.assetMediaKind = kind === "result_video" ? "video" : "image";
       result.runId = run.id; result.runStatus = run.status; result.progress = run.progress; result.stage = run.stage; result.actualCredits = run.actualCredits;
@@ -162,27 +189,34 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       notify(run.kind === "image_batch" ? `${run.completedCount}/${run.itemCount} imagens concluídas` : "Geração concluída");
     }
     if (run.status === "failed") notify(run.errorMessage || "A geração falhou");
-  }, [notify]);
+    if (run.status === "cancelled") notify("Geração cancelada");
+  }, [nodeSizes, notify]);
 
   const pollRun = useCallback((runId: string) => {
     if (trackedRuns.current.has(runId)) return;
     trackedRuns.current.add(runId);
+    let failures = 0;
     const tick = async () => {
+      let delay = 1500;
       try {
         const response = await fetch(`/api/generation-runs/${runId}`);
         if (!response.ok) throw new Error("run_poll_failed");
         const payload = await response.json() as { run: GenerationRun };
+        failures = 0;
         applyRun(payload.run);
-        if (["completed", "partial", "failed"].includes(payload.run.status)) { trackedRuns.current.delete(runId); return; }
-      } catch { trackedRuns.current.delete(runId); return; }
-      const timer = window.setTimeout(() => { pollTimers.current.delete(timer); void tick(); }, 1500); pollTimers.current.add(timer);
+        if (isTerminalRunStatus(payload.run.status)) { trackedRuns.current.delete(runId); return; }
+      } catch {
+        failures += 1;
+        delay = Math.min(1500 * (2 ** Math.min(failures, 4)), 15000);
+      }
+      const timer = window.setTimeout(() => { pollTimers.current.delete(timer); void tick(); }, delay); pollTimers.current.add(timer);
     };
     void tick();
   }, [applyRun]);
 
   useEffect(() => {
     if (!serverLoaded) return;
-    for (const node of nodes) if (node.runId && node.runStatus && !["completed", "partial", "failed"].includes(node.runStatus)) pollRun(node.runId);
+    for (const node of nodes) if (node.runId && node.runStatus && !isTerminalRunStatus(node.runStatus)) pollRun(node.runId);
   }, [nodes, pollRun, serverLoaded]);
 
   const assetForRoles = useCallback((nodeId: string, roles: CanvasEdgeRole[]) => {
@@ -312,15 +346,17 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   const edgeGeometry = useCallback((edge: CanvasEdge) => {
     const source = nodeMap.get(edge.source); const target = nodeMap.get(edge.target); if (!source || !target) return null;
-    const x1 = source.x + NODE_W; const y1 = source.y + NODE_HEIGHT[source.kind] / 2; const x2 = target.x; const y2 = target.y + NODE_HEIGHT[target.kind] / 2; const mid = (x1 + x2) / 2;
+    const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 240 };
+    const targetSize = nodeSizes[target.id] ?? { width: NODE_W, height: 240 };
+    const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; const x2 = target.x; const y2 = target.y + targetSize.height / 2; const mid = (x1 + x2) / 2;
     return { x1, y1, x2, y2, mid, labelX: (x1 + x2) / 2, labelY: (y1 + y2) / 2 };
-  }, [nodeMap]);
-  const isActive = (node: CanvasNode) => !!node.runStatus && !["completed", "partial", "failed"].includes(node.runStatus);
+  }, [nodeMap, nodeSizes]);
+  const isActive = (node: CanvasNode) => !!node.runStatus && !isTerminalRunStatus(node.runStatus);
 
   return <div className="canvasPage">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
     <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.edgeRoleButton,.canvasEdgeHit")) return; setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
-      <div className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
+      <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
             const g = edgeGeometry(edge); if (!g) return null;
@@ -332,7 +368,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
               <foreignObject x={g.labelX - 55} y={g.labelY - 15} width="110" height="30"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject>
             </g>;
           })}
-          {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const x1 = source.x + NODE_W; const y1 = source.y + NODE_HEIGHT[source.kind] / 2; const mid = (x1 + point.x) / 2; return <path d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${point.y}, ${point.x} ${point.y}`} className="canvasEdgePath canvasEdgeDraft" />; })()}
+          {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 240 }; const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; const mid = (x1 + point.x) / 2; return <path d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${point.y}, ${point.x} ${point.y}`} className="canvasEdgePath canvasEdgeDraft" />; })()}
         </svg>
         {nodes.map((node) => {
           const compatible = connecting && connecting.sourceId !== node.id && canConnectCanvasNodes(nodeMap.get(connecting.sourceId)?.kind ?? "note", node.kind);
@@ -341,7 +377,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           const dnaConnected = hasRole(node.id, "identity");
           const replicateSource = node.kind === "video_replicate" ? assetForRoles(node.id, ["source"]) : undefined;
           const animateSource = node.kind === "video_animate" ? assetForRoles(node.id, ["anchor", "source"]) : undefined;
-          return <article key={node.id} className={`canvasNode canvasNode-${node.kind} ${selectedNodeId === node.id ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); }}>
+          return <article key={node.id} data-canvas-node-id={node.id} className={`canvasNode canvasNode-${node.kind} ${selectedNodeId === node.id ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); }}>
             <button className="canvasPort canvasPortIn" type="button" aria-label="Entrada" onPointerUp={(event) => { event.stopPropagation(); connectTo(node.id); }} />
             <button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
             <div className="canvasNodeHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); setDrag({ id: node.id, startX: event.clientX, startY: event.clientY, nodeX: node.x, nodeY: node.y }); }}><div className="canvasNodeHeading"><span className="canvasNodeIcon" /><div><strong>{node.title}</strong><span>{NODE_LABEL[node.kind]}</span></div></div><button className="canvasDeleteNode" type="button" onClick={() => deleteNode(node.id)} aria-label="Excluir bloco">×</button></div>
