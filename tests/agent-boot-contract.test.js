@@ -68,26 +68,32 @@ describe("MAJU Boot official architecture", () => {
     expect(agent).toContain('"agent_session_expired"');
   });
 
-  it("restores the proven old-Studio clipboard transport for files and prompt", () => {
+  it("uses the proven old-Studio clipboard transport for files and prompt", () => {
     expect(browser).toContain("function attachFileViaClipboard(filePath)");
     expect(browser).toContain("set the clipboard to theFile");
     expect(browser).toContain('keystroke "v" using {command down}');
     expect(browser).toContain('spawnSync("pbcopy"');
     expect(browser).toContain("key code 36");
     expect(browser).toContain("composerAttachmentCount()");
-    expect(browser).toContain("waitForSubmittedUserTurn(text)");
+    expect(browser).toContain("waitForSubmittedUserTurn(text, baseline.turnCount || 0)");
     expect(browser).not.toContain("DataTransfer");
     expect(browser).not.toContain("input.files =");
     expect(browser).not.toContain("BASE64_CHUNK_SIZE");
     expect(browser).not.toContain('http://127.0.0.1');
   });
 
-  it("uses one isolated marked generation tab per real job and removes stale agent tabs", () => {
-    expect(browser).toContain('const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-"');
-    expect(browser).toContain("window.name");
+  it("tracks the isolated generation tab by Chrome IDs and returns focus immediately after submit", () => {
+    expect(browser).toContain("activeGenerationWindowId");
+    expect(browser).toContain("activeGenerationTabId");
+    expect(browser).toContain("rememberGenerationTabIdentity()");
     expect(browser).toContain("closeStaleGenerationTabs()");
     expect(browser).toContain("closeGenerationTab()");
-    expect(browser).toContain("focusPreviousTab()");
+    const enter = browser.indexOf("pressEnter();");
+    const returnStudio = browser.indexOf("focusPreviousTab();", enter);
+    const confirm = browser.indexOf("waitForSubmittedUserTurn", returnStudio);
+    expect(enter).toBeGreaterThan(-1);
+    expect(returnStudio).toBeGreaterThan(enter);
+    expect(confirm).toBeGreaterThan(returnStudio);
   });
 
   it("keeps the generated image return path back to the Studio pipeline", () => {
@@ -107,11 +113,12 @@ describe("MAJU Boot official architecture", () => {
     expect(refs).toBeGreaterThan(text);
   });
 
-  it("uses the Identity Board plus grouped canonical authorities", () => {
-    expect(agent).toContain("ids.identityBoard");
-    expect(agent).toContain("ids.faceClose");
-    expect(agent).toContain("ids.expressionAngle");
-    expect(agent).toContain("ids.fullBody");
-    expect(agent).toContain("ids.back");
+  it("sends only the canonical Identity Board from DNA", () => {
+    expect(agent).toContain("dna?.authorityAssetIds?.identityBoard");
+    expect(agent).toContain("sole canonical visual identity authority");
+    expect(agent).not.toContain("ids.faceClose");
+    expect(agent).not.toContain("ids.expressionAngle");
+    expect(agent).not.toContain("ids.fullBody");
+    expect(agent).not.toContain("ids.back");
   });
 });
