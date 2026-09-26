@@ -129,7 +129,7 @@ describe("MAJU Boot official architecture", () => {
   });
 
   it("keeps the generated image return path back to the Studio pipeline", () => {
-    expect(browser).toContain("startAuthenticatedImageDownload(state.newImage.src, filename)");
+    expect(browser).toContain("startAuthenticatedImageDownload(state.newImage.src, downloadFilename)");
     expect(browser).toContain("copyFileSync(downloadPath, dest)");
     expect(browser).toContain("return dest");
     expect(agent).toContain("const resultPath = await generateInChatGPT");
