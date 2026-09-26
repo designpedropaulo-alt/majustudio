@@ -56,6 +56,12 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).not.toContain("project_picker_not_found");
   });
 
+  it("uses the AppleScript syntax that Chrome accepts for JavaScript execution in a tab", () => {
+    expect(browser).toContain("execute t javascript");
+    expect(browser).not.toContain("execute javascript ${JSON.stringify(js)} in t");
+    expect(browser).not.toContain("set marker to execute javascript");
+  });
+
   it("keeps readiness passive and opens ChatGPT only after a real generation job starts", () => {
     expect(readiness).toContain('import { probeBrowser } from "./chatgpt-project.mjs"');
     expect(readiness).toContain("export function probeGenerationTarget()");
