@@ -89,7 +89,7 @@ function recoverGenerationTab() {
         repeat with w in windows
           repeat with t in tabs of w
             try
-              set marker to execute javascript ${JSON.stringify(`sessionStorage.getItem(${JSON.stringify(AGENT_TAB_MARKER)}) || ''`)} in t
+              set marker to execute t javascript ${JSON.stringify(`sessionStorage.getItem(${JSON.stringify(AGENT_TAB_MARKER)}) || ''`)}
               if marker is "1" then return (id of w as text) & ":" & (id of t as text)
             end try
           end repeat
@@ -115,7 +115,7 @@ function generationChromeEval(js) {
       tell window id ${Number(generationWindowId)}
         repeat with t in tabs
           if (id of t) is ${Number(generationTabId)} then
-            return execute javascript ${JSON.stringify(js)} in t
+            return execute t javascript ${JSON.stringify(js)}
           end if
         end repeat
       end tell
