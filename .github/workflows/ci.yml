@@ -71,6 +71,14 @@ jobs:
       - name: Verify PoYo worker secrets
         run: |
           secrets="$(npx wrangler secret list)"
-          printf '%s\n' "$secrets" | grep -q 'POYO_API_KEY'
-          printf '%s\n' "$secrets" | grep -q 'MAJUSTUDIO_PROVIDER_MEDIA_SECRET'
+          missing=0
+          if ! printf '%s\n' "$secrets" | grep -q 'POYO_API_KEY'; then
+            echo "::error::POYO_API_KEY is not configured on the production Worker"
+            missing=1
+          fi
+          if ! printf '%s\n' "$secrets" | grep -q 'MAJUSTUDIO_PROVIDER_MEDIA_SECRET'; then
+            echo "::error::MAJUSTUDIO_PROVIDER_MEDIA_SECRET is not configured on the production Worker"
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then exit 1; fi
           echo "PASS: PoYo worker secrets configured"
