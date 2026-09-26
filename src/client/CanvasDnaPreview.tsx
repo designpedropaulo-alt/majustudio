@@ -31,13 +31,6 @@ export function CanvasDnaPreview() {
     ].slice(0, 4);
   }, [profile]);
 
-  const groups = profile ? [
-    ["Rosto / Close", profile.authorities.face_close.length],
-    ["Expressões", profile.authorities.expression_angle.length],
-    ["Corpo inteiro", profile.authorities.full_body.length],
-    ["Costas", profile.authorities.back.length],
-  ] as const : [];
-
   if (failed) {
     return <>
       <div className="canvasMediaEmpty dna">Não foi possível carregar o DNA</div>
@@ -62,11 +55,6 @@ export function CanvasDnaPreview() {
     ) : (
       <div className="canvasMediaEmpty dna">DNA sem imagens canônicas</div>
     )}
-    <div className="canvasSectionLabel">AUTORIDADES</div>
-    <div className="canvasPills">
-      {groups.map(([label, count]) => <span key={label}>{label} · {count}</span>)}
-      {profile.identityBoard && <span>Identity Board</span>}
-    </div>
     <div className="canvasStatus"><i /> DNA canônico sincronizado</div>
   </>;
 }
