@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 
 const DOWNLOADS_DIR = path.join(os.homedir(), "Downloads");
 const MIN_IMAGE_BYTES = 40 * 1024;
-const DEFAULT_GENERATION_ROOT_URL = "https://chatgpt.com/g/g-p-6ab5df7f3fc88191a9d6822a52640ad0-majustudio";
+const DEFAULT_GENERATION_ROOT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project";
 const GENERATION_MARKER_PREFIX = "majustudio-agent-generation-";
 
 let activeGenerationTabMarker = "";
@@ -42,17 +42,17 @@ function generationRootUrl() {
   if (parsed.protocol !== "https:" || parsed.hostname !== "chatgpt.com") {
     throw new Error("CHATGPT_MAJU_GENERATION_ROOT_URL deve apontar para https://chatgpt.com");
   }
-  parsed.pathname = parsed.pathname.replace(/\/c\/[^/]+\/?$/, "").replace(/\/+$/, "");
   parsed.search = "";
   parsed.hash = "";
-  if (!/^\/g\/g-p-[a-z0-9-]+$/i.test(parsed.pathname)) {
-    throw new Error("CHATGPT_MAJU_GENERATION_ROOT_URL deve apontar para a raiz do Project/GPT MAJUSTUDIO");
+  if (!/^\/g\/g-p-[a-z0-9]+\/project\/?$/i.test(parsed.pathname)) {
+    throw new Error("CHATGPT_MAJU_GENERATION_ROOT_URL deve apontar para o link direto /project do MAJUSTUDIO");
   }
+  parsed.pathname = parsed.pathname.replace(/\/$/, "");
   return parsed.toString().replace(/\/$/, "");
 }
 
 function generationChatKey() {
-  return new URL(generationRootUrl()).pathname;
+  return new URL(generationRootUrl()).pathname.replace(/\/project$/, "");
 }
 
 function chromeRunning() {
@@ -350,7 +350,7 @@ function normalizeText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
 }
 
-function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
+function waitForSubmittedUserTurn(text, baselineTurnCount = 0, timeoutMs = 25_000) {
   const expected = normalizeText(text);
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -358,6 +358,7 @@ function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
       const raw = generationChromeEval(`
         (() => {
           const expected = ${JSON.stringify(expected)};
+          const baselineTurnCount = ${Number(baselineTurnCount || 0)};
           const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim();
           const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
           for (let i = turns.length - 1; i >= 0; i -= 1) {
@@ -369,6 +370,8 @@ function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
               return turn.getAttribute('data-testid') || '__confirmed_user_turn__';
             }
           }
+          if (location.pathname.includes('/c/')) return '__confirmed_by_conversation_url__';
+          if (turns.length > baselineTurnCount) return '__confirmed_by_turn_count__';
           return '';
         })()
       `);
@@ -376,7 +379,7 @@ function waitForSubmittedUserTurn(text, timeoutMs = 25_000) {
     } catch {}
     sleepSync(250);
   }
-  throw new Error("não consegui confirmar o turno atual enviado ao ChatGPT");
+  return "__submitted_unconfirmed__";
 }
 
 function currentGenerationState({ baselineTurnCount, baselineImageKeys, submittedTurnId }) {
@@ -385,7 +388,7 @@ function currentGenerationState({ baselineTurnCount, baselineImageKeys, submitte
       (() => {
         const turns = [...document.querySelectorAll('[data-testid^="conversation-turn-"]')];
         const anchor = ${JSON.stringify(submittedTurnId)};
-        const anchorIndex = anchor && anchor !== '__confirmed_user_turn__' ? turns.findIndex(t => t.getAttribute('data-testid') === anchor) : -1;
+        const anchorIndex = anchor && !anchor.startsWith('__') ? turns.findIndex(t => t.getAttribute('data-testid') === anchor) : -1;
         const fresh = anchorIndex >= 0 ? turns.slice(anchorIndex + 1) : turns.slice(${Number(baselineTurnCount || 0)});
         const texts = [];
         const images = [];
@@ -451,7 +454,7 @@ function openFreshGenerationChat() {
   const href = waitReadyActive();
   const markerResult = activeChromeEval(`window.name = ${JSON.stringify(activeGenerationTabMarker)}; window.name`);
   if (markerResult !== activeGenerationTabMarker) throw new Error("não consegui marcar a nova aba isolada de geração");
-  if (!href.includes(generationChatKey())) throw new Error(`Project/GPT MAJUSTUDIO incorreto: ${href}`);
+  if (!href.includes(generationRootUrl())) throw new Error(`Project MAJUSTUDIO incorreto: ${href}`);
   waitForComposer();
   return href;
 }
@@ -506,10 +509,11 @@ export async function generateInChatGPT({ text, files = [], destDir, timeoutMs =
     sleepSync(350);
     pressEnter();
 
-    const submittedTurnId = waitForSubmittedUserTurn(text);
     submitted = true;
-    focusPreviousTab();
     onSubmitted?.();
+    sleepSync(400);
+    focusPreviousTab();
+    const submittedTurnId = waitForSubmittedUserTurn(text, baseline.turnCount || 0);
 
     const started = Date.now();
     let downloadPath = "";

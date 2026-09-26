@@ -37,13 +37,14 @@ describe("MAJU Boot official architecture", () => {
     expect(agent).toContain('import { accessHeaders } from "./access-client.mjs"');
   });
 
-  it("pins the real MAJUSTUDIO generation root proven by the authenticated Chrome session", () => {
-    expect(envExample).toContain("CHATGPT_MAJU_GENERATION_ROOT_URL=https://chatgpt.com/g/g-p-6ab5df7f3fc88191a9d6822a52640ad0-majustudio");
-    expect(browser).toContain('const DEFAULT_GENERATION_ROOT_URL = "https://chatgpt.com/g/g-p-6ab5df7f3fc88191a9d6822a52640ad0-majustudio"');
+  it("pins the correct MAJUSTUDIO project URL", () => {
+    const projectUrl = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project";
+    expect(envExample).toContain(`CHATGPT_MAJU_GENERATION_ROOT_URL=${projectUrl}`);
+    expect(browser).toContain(`const DEFAULT_GENERATION_ROOT_URL = "${projectUrl}"`);
     expect(browser).toContain("function generationRootUrl()");
     expect(browser).toContain("function generationChatKey()");
-    expect(browser).not.toContain("CHATGPT_MAJU_PROJECT_URL");
-    expect(browser).not.toContain("g-p-6ab6e8b686788191b485039067a403aa");
+    expect(browser).toContain('.replace(/\\/project$/, "")');
+    expect(browser).not.toContain("g-p-6ab5df7f3fc88191a9d6822a52640ad0-majustudio");
   });
 
   it("uses the Chrome AppleScript syntax proven on the real Mac", () => {
@@ -75,11 +76,23 @@ describe("MAJU Boot official architecture", () => {
     expect(browser).toContain('spawnSync("pbcopy"');
     expect(browser).toContain("key code 36");
     expect(browser).toContain("composerAttachmentCount()");
-    expect(browser).toContain("waitForSubmittedUserTurn(text)");
     expect(browser).not.toContain("DataTransfer");
     expect(browser).not.toContain("input.files =");
     expect(browser).not.toContain("BASE64_CHUNK_SIZE");
     expect(browser).not.toContain('http://127.0.0.1');
+  });
+
+  it("does not fail a real generation only because the user-turn selector changed", () => {
+    expect(browser).toContain("waitForSubmittedUserTurn(text, baseline.turnCount || 0)");
+    expect(browser).toContain("location.pathname.includes('/c/')");
+    expect(browser).toContain('return "__submitted_unconfirmed__"');
+    expect(browser).not.toContain('throw new Error("não consegui confirmar o turno atual enviado ao ChatGPT")');
+    const enter = browser.indexOf("pressEnter();");
+    const submitted = browser.indexOf("submitted = true;", enter);
+    const returnStudio = browser.indexOf("focusPreviousTab();", submitted);
+    expect(enter).toBeGreaterThan(-1);
+    expect(submitted).toBeGreaterThan(enter);
+    expect(returnStudio).toBeGreaterThan(submitted);
   });
 
   it("uses one isolated marked generation tab per real job and removes stale agent tabs", () => {
