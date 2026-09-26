@@ -164,33 +164,52 @@ export class PoyoProvider {
   }
 
   async submit(input: { quote: VideoQuote; prompt: string; anchorUrl: string; sourceVideoUrl?: string | null }) {
-    const baseInput: Record<string, unknown> = {
-      prompt: input.prompt || "Preserve the MAJU identity and natural motion.",
-      resolution: input.quote.resolution,
-      duration: input.quote.durationSeconds,
-    };
+    const prompt = input.prompt || "Preserve the MAJU identity and natural motion.";
+    let providerInput: Record<string, unknown>;
 
     if (input.quote.mode === "video_replicate" && input.quote.engine === "kling") {
       if (!input.sourceVideoUrl) throw new Error("poyo_source_video_required");
-      baseInput.image_urls = [input.anchorUrl];
-      baseInput.video_urls = [input.sourceVideoUrl];
-      baseInput.character_orientation = "video";
+      providerInput = {
+        prompt,
+        image_urls: [input.anchorUrl],
+        video_urls: [input.sourceVideoUrl],
+        character_orientation: "video",
+        resolution: input.quote.resolution,
+      };
     } else if (input.quote.mode === "video_replicate" && input.quote.engine === "seed") {
       if (!input.sourceVideoUrl) throw new Error("poyo_source_video_required");
-      baseInput.reference_image_urls = [input.anchorUrl];
-      baseInput.reference_video_urls = [input.sourceVideoUrl];
-      baseInput.generate_audio = false;
+      providerInput = {
+        prompt,
+        duration: input.quote.durationSeconds,
+        resolution: input.quote.resolution,
+        aspect_ratio: "auto",
+        generate_audio: false,
+        reference_image_urls: [input.anchorUrl],
+        reference_video_urls: [input.sourceVideoUrl],
+      };
     } else if (input.quote.mode === "video_animate" && input.quote.engine === "seed") {
-      baseInput.image_urls = [input.anchorUrl];
-      baseInput.generate_audio = false;
+      providerInput = {
+        prompt,
+        duration: input.quote.durationSeconds,
+        resolution: input.quote.resolution,
+        aspect_ratio: "auto",
+        generate_audio: false,
+        image_urls: [input.anchorUrl],
+      };
     } else {
-      baseInput.image_urls = [input.anchorUrl];
+      providerInput = {
+        prompt,
+        duration: input.quote.durationSeconds,
+        sound: false,
+        aspect_ratio: "9:16",
+        image_urls: [input.anchorUrl],
+      };
     }
 
     const payload = await this.request("/api/generate/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: input.quote.model, input: baseInput }),
+      body: JSON.stringify({ model: input.quote.model, input: providerInput }),
     });
     const row = asRecord(payload);
     return normalizeTask(row?.data ?? row ?? payload);
