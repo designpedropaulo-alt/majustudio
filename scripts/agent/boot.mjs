@@ -13,6 +13,8 @@ const IMAGE_AGENT_PATH = path.join(SCRIPT_DIR, "image-agent.mjs");
 const IMAGE_AGENT_LOCK_PATH = path.join(os.tmpdir(), "majustudio-image-agent.lock");
 const POLL_MS = 3000;
 const RESTART_BACKOFF_MS = 4000;
+const PROJECT_NAME = "MAJUSTUDIO";
+const PROJECT_URL = "https://chatgpt.com/g/g-p-6ab6e8b686788191b485039067a403aa/project";
 
 function loadEnv(filePath) {
   if (!existsSync(filePath)) return;
@@ -30,7 +32,6 @@ loadEnv(path.join(REPO_DIR, ".dev.vars"));
 
 const BASE_URL = String(process.env.MAJUSTUDIO_BASE_URL || "https://majustudio.designpedropaulo.workers.dev").replace(/\/$/, "");
 const TOKEN = String(process.env.MAJUSTUDIO_AGENT_TOKEN || "").trim();
-const PROJECT_NAME = String(process.env.CHATGPT_MAJU_PROJECT_NAME || "MAJU Generation").trim() || "MAJU Generation";
 if (!TOKEN) throw new Error("MAJUSTUDIO_AGENT_TOKEN ausente");
 if (!existsSync(IMAGE_AGENT_PATH)) throw new Error(`Image Agent ausente: ${IMAGE_AGENT_PATH}`);
 
@@ -157,6 +158,7 @@ function startAgent() {
     env: {
       ...process.env,
       CHATGPT_MAJU_PROJECT_NAME: PROJECT_NAME,
+      CHATGPT_MAJU_GENERATION_ROOT_URL: PROJECT_URL,
     },
     stdio: "inherit",
   });
