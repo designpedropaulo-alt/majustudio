@@ -3,6 +3,7 @@ import { PROVIDER_MEDIA_PUBLIC_ORIGIN } from "./poyo";
 
 type Bindings = {
   DB: D1Database;
+  MEDIA: R2Bucket;
   MAJUSTUDIO_PROVIDER_MEDIA_SECRET?: string;
 };
 
@@ -37,13 +38,14 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) =>
   if (!secret) return c.json({ error: "provider_media_secret_not_configured" }, 503);
 
   const row = await c.env.DB.prepare(
-    `SELECT d.identity_board_asset_id AS asset_id, la.mime_type, la.size_bytes
+    `SELECT d.identity_board_asset_id AS asset_id, la.mime_type, la.size_bytes, la.r2_key
      FROM dna_profiles d
      JOIN library_assets la ON la.id=d.identity_board_asset_id
      WHERE d.id='maju'`,
-  ).first<{ asset_id: string; mime_type: string; size_bytes: number }>();
+  ).first<{ asset_id: string; mime_type: string; size_bytes: number; r2_key: string }>();
   if (!row?.asset_id) return c.json({ error: "dna_identity_board_not_found" }, 404);
 
+  const r2 = await c.env.MEDIA.head(row.r2_key);
   const url = await publicSignedUrl(secret, row.asset_id);
   const [head, get] = await Promise.all([
     fetch(url, { method: "HEAD", redirect: "manual" }),
@@ -55,6 +57,10 @@ providerMediaDiagnosticRoutes.get("/provider-media-diagnostic/dna", async (c) =>
     assetId: row.asset_id,
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
+    r2Key: row.r2_key,
+    r2Exists: !!r2,
+    r2Size: r2?.size ?? null,
+    r2ContentType: r2?.httpMetadata?.contentType ?? null,
     head: {
       status: head.status,
       contentType: head.headers.get("content-type"),
