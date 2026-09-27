@@ -33,10 +33,7 @@ const PROTECTED_MUTATIONS: Array<(method: string, path: string) => boolean> = [
   (method, path) => method === "PATCH" && path === "/api/dna/maju",
   (method, path) => method === "POST" && path === "/api/canvas-assets",
   (method, path) => method === "DELETE" && path.startsWith("/api/canvas-assets/"),
-  (method, path) => method === "POST" && path === "/api/generation-runs",
-  (method, path) => method === "POST" && path === "/api/video-quote",
-  (method, path) => method === "POST" && path === "/api/agent-control/command",
-  (method, path) => method === "POST" && path === "/api/agent-control/cancel-current",
+  (method, path) => method === "POST" && path === "/api/generation-preflights",
 ];
 
 function decodeBase64Url(value: string) {
