@@ -6,6 +6,8 @@ const activeFilesThatMustStayProviderNeutral = [
   ".github/workflows/ci.yml",
   "package.json",
   "src/server/entry.ts",
+  "src/server/generation-preflight-routes.ts",
+  "src/shared/generation.ts",
   "src/client/main.tsx",
   "src/client/CanvasPage.tsx",
 ].map((path) => ({ path, content: readFileSync(path, "utf8") }));
@@ -19,7 +21,6 @@ const retiredRuntimeFiles = [
   "src/server/agent-control-routes.ts",
   "src/client/AgentControl.tsx",
   "src/client/agent-control.css",
-  "src/shared/generation.ts",
   "src/shared/video.ts",
   "wrangler.provider-media.toml",
   "scripts/agent/access-client.mjs",
@@ -32,12 +33,12 @@ const retiredRuntimeFiles = [
   "scripts/agent/macos-service.mjs",
 ];
 
-describe("Stage 6 reset baseline", () => {
+describe("Stage 6 clean baseline", () => {
   it("has no retired Agent or provider runtime files", () => {
     for (const path of retiredRuntimeFiles) expect(existsSync(path), path).toBe(false);
   });
 
-  it("keeps active runtime/config free of retired Agent and provider wiring", () => {
+  it("keeps the active runtime provider-neutral", () => {
     for (const { path, content } of activeFilesThatMustStayProviderNeutral) {
       expect(content, path).not.toMatch(/poyo/i);
       expect(content, path).not.toContain("MAJUSTUDIO_AGENT_TOKEN");
@@ -48,10 +49,15 @@ describe("Stage 6 reset baseline", () => {
     }
   });
 
-  it("leaves the Canvas visible but marks generation as intentionally unconfigured", () => {
-    const canvas = readFileSync("src/client/CanvasPage.tsx", "utf8");
-    expect(canvas).toContain("A Etapa 6 foi zerada para reconstrução.");
-    expect(canvas).toContain("Configurar geração");
-    expect(canvas).toContain("Configurar vídeo");
+  it("introduces only a provider-neutral preflight before any paid generation adapter", () => {
+    const entry = readFileSync("src/server/entry.ts", "utf8");
+    const preflight = readFileSync("src/server/generation-preflight-routes.ts", "utf8");
+    const shared = readFileSync("src/shared/generation.ts", "utf8");
+    expect(entry).toContain("generationPreflightRoutes");
+    expect(preflight).toContain('generationPreflightRoutes.post("/generation-preflights"');
+    expect(preflight).toContain("provider: null");
+    expect(shared).toContain("provider: null");
+    expect(preflight).not.toContain("submit");
+    expect(preflight).not.toContain("credits");
   });
 });

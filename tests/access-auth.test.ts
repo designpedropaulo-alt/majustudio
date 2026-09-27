@@ -6,16 +6,16 @@ function request(path: string, method = "GET") {
 }
 
 describe("Studio Cloudflare Access guard", () => {
-  it("protects user mutations, including browser Agent controls, but leaves reads and bearer-Agent routes alone", () => {
+  it("protects user mutations and the provider-neutral generation preflight", () => {
     expect(isProtectedStudioMutation(request("/api/projects", "POST"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/projects/abc/canvas", "PUT"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/library/id", "DELETE"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/dna/maju", "PATCH"))).toBe(true);
-    expect(isProtectedStudioMutation(request("/api/generation-runs", "POST"))).toBe(true);
-    expect(isProtectedStudioMutation(request("/api/agent-control/command", "POST"))).toBe(true);
-    expect(isProtectedStudioMutation(request("/api/agent-control/cancel-current", "POST"))).toBe(true);
+    expect(isProtectedStudioMutation(request("/api/generation-preflights", "POST"))).toBe(true);
     expect(isProtectedStudioMutation(request("/api/projects", "GET"))).toBe(false);
-    expect(isProtectedStudioMutation(request("/api/generation-agent/next", "POST"))).toBe(false);
+    expect(isProtectedStudioMutation(request("/api/generation-preflights/id", "GET"))).toBe(false);
+    expect(isProtectedStudioMutation(request("/api/generation-runs", "POST"))).toBe(false);
+    expect(isProtectedStudioMutation(request("/api/agent-control/command", "POST"))).toBe(false);
   });
 
   it("fails closed when Access is not configured", async () => {
