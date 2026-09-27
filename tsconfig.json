@@ -8,7 +8,7 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["@cloudflare/workers-types", "vitest/globals", "node"]
+    "types": ["@cloudflare/workers-types", "vitest/globals"]
   },
   "include": ["src", "tests", "vite.config.ts"]
 }
