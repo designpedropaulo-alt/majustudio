@@ -3,6 +3,7 @@ import app from "./index";
 import { canvasMediaRoutes } from "./canvas-media-routes";
 import { canvasRoutes } from "./canvas-routes";
 import { generationPreflightRoutes } from "./generation-preflight-routes";
+import { generationExecutionRoutes } from "./generation-execution-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -22,5 +23,6 @@ root.route("/", app);
 root.route("/api", canvasMediaRoutes);
 root.route("/api", canvasRoutes);
 root.route("/api", generationPreflightRoutes);
+root.route("/api", generationExecutionRoutes);
 
 export default root;

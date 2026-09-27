@@ -1,0 +1,3 @@
+import type { CanvasImageMode } from "./canvas";
+export type ImageGenerationControls = { composition:Exclude<CanvasImageMode,"replace">; clothes:CanvasImageMode; scene:CanvasImageMode; identity:"maju"|"free"; aspectRatio?:string; width?:number; height?:number; seed?:number; negativePrompt?:string };
+export function sanitizeImageControls(value:ImageGenerationControls):ImageGenerationControls { return {...value,width:value.width&&value.width>0?Math.round(value.width):undefined,height:value.height&&value.height>0?Math.round(value.height):undefined,seed:Number.isInteger(value.seed)?value.seed:undefined,negativePrompt:value.negativePrompt?.trim()||undefined,aspectRatio:value.aspectRatio?.trim()||undefined}; }
