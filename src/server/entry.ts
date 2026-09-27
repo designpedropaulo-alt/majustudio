@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import app from "./index";
 import { canvasMediaRoutes } from "./canvas-media-routes";
+import { canvasRoutes } from "./canvas-routes";
+import { generationPreflightRoutes } from "./generation-preflight-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -18,5 +20,7 @@ root.use("/api/*", async (c, next) => {
 
 root.route("/", app);
 root.route("/api", canvasMediaRoutes);
+root.route("/api", canvasRoutes);
+root.route("/api", generationPreflightRoutes);
 
 export default root;
