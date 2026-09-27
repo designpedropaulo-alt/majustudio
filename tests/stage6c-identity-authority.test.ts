@@ -1,0 +1,5 @@
+import { describe,expect,it } from "vitest";
+import { identityPlanFromPreflight } from "../src/shared/identity-execution";
+import type { GenerationPreflightSnapshot } from "../src/shared/generation";
+const base:GenerationPreflightSnapshot={version:1,id:"pf",projectId:"p",sourceNodeId:"n",kind:"image",prompt:"",controls:{composition:"free",clothes:"free",scene:"free",identity:"free"},references:[],dna:null,ready:true,issues:[],provider:null,createdAt:"2026-01-01T00:00:00.000Z"};
+describe("Stage 6C identity authority",()=>{it("is free without connected canonical DNA",()=>expect(identityPlanFromPreflight(base).authority).toBe("free"));it("uses immutable DNA snapshot when identity is MAJU",()=>{const p={...base,controls:{...base.controls,identity:"maju" as const},dna:{profileId:"maju" as const,traits:{face:"canonical"},rules:["lock"],identityBoardAssetId:"board",authorityAssetIds:{faceClose:["f"],expressionAngle:[],fullBody:["b"],back:[]}}};expect(identityPlanFromPreflight(p).authorityAssetIds).toEqual(["f","b"]);});});
