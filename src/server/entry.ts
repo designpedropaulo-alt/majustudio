@@ -6,12 +6,23 @@ import { generationPreflightRoutes } from "./generation-preflight-routes";
 import { generationExecutionRoutes } from "./generation-execution-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
-type RootBindings = AccessBindings & { DB: D1Database; MEDIA: R2Bucket };
+type RootBindings = AccessBindings & {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+};
+
 const root = new Hono<{ Bindings: RootBindings }>();
-root.use("/api/*", async (c, next) => { const denial = await requireStudioAccess(c.req.raw, c.env); if (denial) return denial; await next(); });
+
+root.use("/api/*", async (c, next) => {
+  const denial = await requireStudioAccess(c.req.raw, c.env);
+  if (denial) return denial;
+  await next();
+});
+
 root.route("/", app);
 root.route("/api", canvasMediaRoutes);
 root.route("/api", canvasRoutes);
 root.route("/api", generationPreflightRoutes);
 root.route("/api", generationExecutionRoutes);
+
 export default root;
