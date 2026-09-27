@@ -2,6 +2,9 @@ import { Hono } from "hono";
 import { parseCanvasBoard, type CanvasBoard, type CanvasNode } from "../shared/canvas";
 import type { GenerationPreflightSnapshot } from "../shared/generation";
 import type { GenerationJob, GenerationRequest, GenerationResult } from "../shared/generation-execution";
+import { provenanceFrom } from "../shared/generation-provenance";
+import { identityPlanFromPreflight } from "../shared/identity-execution";
+import { sanitizeImageControls } from "../shared/image-generation-controls";
 import { getImageProvider } from "./generation-providers";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket };
@@ -14,7 +17,10 @@ const jobDto=(r:JobRow):GenerationJob=>({id:r.id,projectId:r.project_id,prefligh
 const resultDto=(r:ResultRow):GenerationResult=>({id:r.id,jobId:r.job_id,projectId:r.project_id,sourceNodeId:r.source_node_id,resultNodeId:r.result_node_id,assetUrl:`/api/generation-results/${r.id}/media`,mimeType:r.mime_type,sizeBytes:r.size_bytes,width:r.width,height:r.height,createdAt:r.created_at});
 
 async function run(env:Bindings, jobId:string, request:GenerationRequest) {
-  const startedAt=new Date().toISOString(); const provider=getImageProvider();
+  const startedAt=new Date().toISOString();
+  const provider=getImageProvider();
+  const controls=sanitizeImageControls(request.preflight.controls);
+  const identity=identityPlanFromPreflight(request.preflight);
   await env.DB.prepare("UPDATE generation_jobs SET status='running',provider_key=?2,started_at=?3 WHERE id=?1").bind(jobId,provider.key,startedAt).run();
   let key:string|null=null;
   try {
@@ -27,8 +33,11 @@ async function run(env:Bindings, jobId:string, request:GenerationRequest) {
     const node:CanvasNode={id:resultNodeId,kind:"result_image",x:source.x+360,y:source.y,title:"Resultado imagem",text:"",composition:"free",clothes:"free",scene:"free",identity:"free",assetId:resultId,assetUrl:`/api/generation-results/${resultId}/media`,assetMediaKind:"image",runId:jobId,runStatus:"completed",progress:100,stage:"Concluído"};
     const next:CanvasBoard={...board,nodes:[...board.nodes,node],edges:[...board.edges,{id:crypto.randomUUID(),source:request.sourceNodeId,target:resultNodeId,role:"result"}]};
     const finishedAt=new Date().toISOString();
+    const parameters={controls,identity};
+    const provenance=provenanceFrom(request,resultId,provider.key,parameters);
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)").bind(resultId,jobId,request.projectId,request.sourceNodeId,resultNodeId,key,output.mimeType,output.bytes.byteLength,output.width,output.height,JSON.stringify(output.metadata),finishedAt),
+      env.DB.prepare("INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)").bind(resultId,jobId,request.projectId,request.sourceNodeId,resultNodeId,key,output.mimeType,output.bytes.byteLength,output.width,output.height,JSON.stringify({...output.metadata,identityAuthority:identity.authority}),finishedAt),
+      env.DB.prepare("INSERT INTO generation_provenance(result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)").bind(resultId,JSON.stringify(provenance.request),JSON.stringify(request.preflight),provenance.dna?JSON.stringify(provenance.dna):null,JSON.stringify(provenance.references),provenance.provider.key,provenance.provider.model,JSON.stringify(provenance.parameters),provenance.createdAt),
       env.DB.prepare("UPDATE project_canvases SET board_json=?2,version=2,updated_at=?3 WHERE project_id=?1").bind(request.projectId,JSON.stringify(next),finishedAt),
       env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2 WHERE id=?1").bind(jobId,finishedAt),
     ]);
