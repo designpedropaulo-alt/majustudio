@@ -8,6 +8,7 @@ const extensions = [".ts", ".tsx", ".mjs", ".js"];
 const roots = ["src"];
 const entrypoints = [
   "src/client/main.tsx",
+  "src/client/poyo-credits-card.ts",
   "src/server/entry.ts",
 ];
 const exempt = new Set(["src/vite-env.d.ts"]);
