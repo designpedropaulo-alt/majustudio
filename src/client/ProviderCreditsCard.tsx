@@ -45,7 +45,7 @@ export function ProviderCreditsCard() {
   const [provider, setProvider] = useState("Provider");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -58,9 +58,9 @@ export function ProviderCreditsCard() {
       setCredits(payload.credits);
       setProvider(payload.provider ? payload.provider.toUpperCase() : "Provider");
       setUpdatedAt(payload.fetchedAt ? new Date(payload.fetchedAt) : new Date());
-      setError(false);
-    } catch {
-      setError(true);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "balance_unavailable");
     } finally {
       setLoading(false);
     }
@@ -92,11 +92,11 @@ export function ProviderCreditsCard() {
         {credits === null ? "—" : formatCredits(credits)} <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: 0, opacity: .58 }}>créditos</span>
       </div>
       <div style={{ ...rowStyle, marginTop: 9, fontSize: 10, opacity: .64 }}>
-        <span>
+        <span title={error || undefined}>
           {loading
             ? "atualizando…"
             : error
-              ? "saldo indisponível"
+              ? error
               : updatedAt
                 ? `atualizado ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
                 : "ao vivo"}
