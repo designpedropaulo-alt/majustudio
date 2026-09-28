@@ -33,8 +33,11 @@ describe("Canvas correction package", () => {
     expect(canvas).not.toContain("NODE_HEIGHT");
   });
 
-  it("keeps generation visibly unconfigured after the Stage 6 reset", () => {
-    expect(canvas).toContain("A Etapa 6 foi zerada para reconstrução");
+  it("connects image generation to Stage 6 while video remains unconfigured", () => {
+    expect(canvas).toContain("executeCanvasImageGeneration");
+    expect(canvas).toContain("runImageGeneration");
+    expect(canvas).toContain("Gerar imagem");
+    expect(canvas).toContain("Geração de vídeo ainda não configurada.");
     expect(canvas).not.toContain("/api/generation-runs");
     expect(canvas).not.toContain("/api/video-quote");
     expect(canvas).not.toContain("PoYo");

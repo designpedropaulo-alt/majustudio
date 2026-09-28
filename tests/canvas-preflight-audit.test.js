@@ -22,7 +22,9 @@ describe("Canvas preflight audit", () => {
   it("keeps DNA as the identity connection authority while Stage 6 is unconfigured", () => {
     expect(sharedCanvas).toContain('dna: ["image", "video_replicate", "video_animate"]');
     expect(sharedCanvas).toContain('if (source === "dna") return "identity"');
-    expect(canvas).toContain("Geração ainda não configurada. A Etapa 6 foi zerada para reconstrução.");
+    expect(canvas).toContain("executeCanvasImageGeneration");
+    expect(canvas).toContain("runImageGeneration");
+    expect(canvas).toContain("Gerar imagem");
     expect(canvas).not.toContain("/api/generation-runs");
     expect(canvas).not.toContain("/api/video-quote");
   });

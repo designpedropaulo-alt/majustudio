@@ -16,6 +16,7 @@ import { CanvasBatchUploadControl } from "./CanvasBatchUploadControl";
 import { CanvasDnaPreview } from "./CanvasDnaPreview";
 import { CanvasUploadControl } from "./CanvasUploadControl";
 import { StudioSelect } from "./StudioSelect";
+import { executeCanvasImageGeneration } from "./generation-client";
 import "./canvas.css";
 
 type Theme = "light" | "dark";
@@ -86,6 +87,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [toast, setToast] = useState("");
   const [serverLoaded, setServerLoaded] = useState(false);
   const [nodeSizes, setNodeSizes] = useState<Record<string, NodeSize>>({});
+  const [runningGenerationNodeId, setRunningGenerationNodeId] = useState<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
@@ -153,7 +155,31 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     return edge ? nodeMap.get(edge.source)?.assetId : undefined;
   }, [edges, nodeMap]);
   const hasRole = useCallback((nodeId: string, role: CanvasEdgeRole) => edges.some((edge) => edge.target === nodeId && edge.role === role), [edges]);
-  const generationUnavailable = useCallback(() => notify("Geração ainda não configurada. A Etapa 6 foi zerada para reconstrução."), [notify]);
+  const runImageGeneration = useCallback(async (nodeId: string) => {
+    if (runningGenerationNodeId) return;
+    setRunningGenerationNodeId(nodeId);
+    setSaveLabel("Gerando…");
+    try {
+      const board: CanvasBoard = { version: 2, viewport, nodes, edges };
+      const outcome = await executeCanvasImageGeneration({
+        projectId: project.id,
+        sourceNodeId: nodeId,
+        board,
+      });
+      setNodes(outcome.board.nodes);
+      setEdges(outcome.board.edges);
+      setViewport(outcome.board.viewport);
+      localStorage.setItem(storageKey(project.id), JSON.stringify(outcome.board));
+      setSaveLabel("Salvo automaticamente");
+      notify("Imagem gerada e adicionada ao Canvas");
+    } catch (error) {
+      setSaveLabel("Erro na geração");
+      notify(error instanceof Error ? error.message : "Falha ao gerar imagem");
+    } finally {
+      setRunningGenerationNodeId(null);
+    }
+  }, [edges, nodes, notify, project.id, runningGenerationNodeId, viewport]);
+  const videoUnavailable = useCallback(() => notify("Geração de vídeo ainda não configurada."), [notify]);
 
   const batchCountFor = useCallback((nodeId: string) => {
     let total = 0;
@@ -264,9 +290,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
               {node.kind === "upload" && <CanvasUploadControl projectId={project.id} node={node} onChange={(patch) => updateNode(node.id, patch)} onNotify={notify} />}
               {node.kind === "reference_batch" && <CanvasBatchUploadControl projectId={project.id} node={node} onChange={(patch) => updateNode(node.id, patch)} onNotify={notify} />}
               {node.kind === "dna" && <CanvasDnaPreview />}
-              {node.kind === "image" && <><div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Explique o que deve mudar ou ser preservado..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Composição</span><StudioSelect ariaLabel="Composição da imagem" value={node.composition} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }]} onChange={(value) => updateNode(node.id, { composition: value as CanvasNode["composition"] })} /></div><div className="canvasSetting"><span>Roupa</span><StudioSelect ariaLabel="Roupa da imagem" value={node.clothes} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { clothes: value as CanvasNode["clothes"] })} /></div><div className="canvasSetting"><span>Cenário</span><StudioSelect ariaLabel="Cenário da imagem" value={node.scene} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { scene: value as CanvasNode["scene"] })} /></div><div className="canvasSetting"><span>Identidade</span><span>{dnaConnected ? "MAJU · via DNA conectado" : "Livre · conecte DNA MAJU para usar identidade"}</span></div><div className="canvasStatus"><i /> {batchCount ? `Modo em massa · ${batchCount} referências` : "Modo único · referências classificáveis pelas ligações"}</div><button className="canvasActionButton primary" type="button" onClick={generationUnavailable}>Configurar geração</button></>}
-              {node.kind === "video_replicate" && <>{replicateSource ? <video className="canvasMediaPreview" src={`/api/assets/${replicateSource}/content`} muted controls preload="metadata" /> : <div className="canvasMediaEmpty video">Conecte o vídeo de movimento</div>}<div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Como a MAJU deve seguir o vídeo..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Âncora</span><span>{manualAnchor ? "Manual · imagem conectada" : "Automática · a definir"}</span></div><div className="canvasVideoCost"><strong>Integração não configurada</strong><span>A Etapa 6 será reconstruída do zero.</span></div><button className="canvasActionButton primary" type="button" onClick={generationUnavailable}>Configurar vídeo</button></>}
-              {node.kind === "video_animate" && <>{animateSource ? <img className="canvasMediaPreview" src={`/api/assets/${animateSource}/content`} alt="Imagem para animar" /> : <div className="canvasMediaEmpty">Conecte a imagem para animar</div>}<div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Como esta imagem deve ganhar movimento..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Duração desejada</span><StudioSelect ariaLabel="Duração da animação" value={String(node.videoDurationSeconds ?? 5)} options={[4, 5, 6, 8, 10, 12, 15].map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateNode(node.id, { videoDurationSeconds: Number(value) })} /></div><div className="canvasVideoCost"><strong>Integração não configurada</strong><span>A Etapa 6 será reconstruída do zero.</span></div><button className="canvasActionButton primary" type="button" onClick={generationUnavailable}>Configurar vídeo</button></>}
+              {node.kind === "image" && <><div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Explique o que deve mudar ou ser preservado..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Composição</span><StudioSelect ariaLabel="Composição da imagem" value={node.composition} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }]} onChange={(value) => updateNode(node.id, { composition: value as CanvasNode["composition"] })} /></div><div className="canvasSetting"><span>Roupa</span><StudioSelect ariaLabel="Roupa da imagem" value={node.clothes} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { clothes: value as CanvasNode["clothes"] })} /></div><div className="canvasSetting"><span>Cenário</span><StudioSelect ariaLabel="Cenário da imagem" value={node.scene} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { scene: value as CanvasNode["scene"] })} /></div><div className="canvasSetting"><span>Identidade</span><span>{dnaConnected ? "MAJU · via DNA conectado" : "Livre · conecte DNA MAJU para usar identidade"}</span></div><div className="canvasStatus"><i /> {batchCount ? `Modo em massa · ${batchCount} referências` : "Modo único · referências classificáveis pelas ligações"}</div><button className="canvasActionButton primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runImageGeneration(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : "Gerar imagem"}</button></>}
+              {node.kind === "video_replicate" && <>{replicateSource ? <video className="canvasMediaPreview" src={`/api/assets/${replicateSource}/content`} muted controls preload="metadata" /> : <div className="canvasMediaEmpty video">Conecte o vídeo de movimento</div>}<div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Como a MAJU deve seguir o vídeo..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Âncora</span><span>{manualAnchor ? "Manual · imagem conectada" : "Automática · a definir"}</span></div><div className="canvasVideoCost"><strong>Integração não configurada</strong><span>A Etapa 6 será reconstruída do zero.</span></div><button className="canvasActionButton primary" type="button" onClick={videoUnavailable}>Configurar vídeo</button></>}
+              {node.kind === "video_animate" && <>{animateSource ? <img className="canvasMediaPreview" src={`/api/assets/${animateSource}/content`} alt="Imagem para animar" /> : <div className="canvasMediaEmpty">Conecte a imagem para animar</div>}<div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Como esta imagem deve ganhar movimento..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Duração desejada</span><StudioSelect ariaLabel="Duração da animação" value={String(node.videoDurationSeconds ?? 5)} options={[4, 5, 6, 8, 10, 12, 15].map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateNode(node.id, { videoDurationSeconds: Number(value) })} /></div><div className="canvasVideoCost"><strong>Integração não configurada</strong><span>A Etapa 6 será reconstruída do zero.</span></div><button className="canvasActionButton primary" type="button" onClick={videoUnavailable}>Configurar vídeo</button></>}
               {node.kind === "result_image" && <><img className="canvasMediaPreview result" src={node.assetUrl} alt="Resultado gerado" /><div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => addNode("image")}>Usar como referência</button><button className="canvasActionButton" type="button" onClick={() => addNode("video_animate")}>Animar</button></div></>}
               {node.kind === "result_batch" && <><div className="canvasResultGrid">{(node.resultItems ?? []).map((item) => <img key={item.id} src={item.assetUrl} alt={item.name ?? "Resultado"} />)}</div><div className="canvasStatus"><i /> {(node.resultItems ?? []).length} resultados agrupados</div></>}
               {node.kind === "result_video" && <>{node.assetUrl ? <video className="canvasMediaPreview" src={node.assetUrl} controls preload="metadata" /> : <div className="canvasMediaEmpty video">Vídeo indisponível</div>}</>}
