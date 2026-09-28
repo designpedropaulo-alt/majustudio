@@ -46,6 +46,7 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
   const estimatedCredits = estimatedImageCredits(imageGenerationConfig);
   await env.DB.prepare("UPDATE generation_jobs SET status='running',provider_key=?2,started_at=?3 WHERE id=?1").bind(jobId, provider.key, startedAt).run();
   let key: string | null = null;
+  let libraryKey: string | null = null;
 
   try {
     const inputs = provider.key === "mock-image-v1" ? { references: [] } : { references: await loadReferenceInputs(env, request.preflight) };
@@ -54,8 +55,12 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
     const resultMetadata = { ...output.metadata, providerKey: provider.key, imageGenerationConfig, estimatedCredits, actualCredits };
     const resultId = crypto.randomUUID();
     const resultNodeId = crypto.randomUUID();
+    const libraryAssetId = crypto.randomUUID();
+    const libraryName = request.prompt.trim().slice(0, 120) || "Imagem gerada";
     key = `generation-results/${request.projectId}/${jobId}/${resultId}.png`;
+    libraryKey = `library/generated_image/${libraryAssetId}.png`;
     await env.MEDIA.put(key, output.bytes, { httpMetadata: { contentType: output.mimeType } });
+    await env.MEDIA.put(libraryKey, output.bytes, { httpMetadata: { contentType: output.mimeType } });
     const canvasRow = await env.DB.prepare("SELECT board_json FROM project_canvases WHERE project_id=?1").bind(request.projectId).first<{ board_json: string }>();
     const board = canvasRow ? parseCanvasBoard(JSON.parse(canvasRow.board_json)) : null;
     if (!board) throw new Error("canvas_not_saved");
@@ -74,12 +79,14 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
 
     await env.DB.batch([
       env.DB.prepare("INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)").bind(resultId, jobId, request.projectId, request.sourceNodeId, resultNodeId, key, output.mimeType, output.bytes.byteLength, output.width, output.height, JSON.stringify({ ...resultMetadata, identityAuthority: identity.authority }), finishedAt),
+      env.DB.prepare("INSERT INTO library_assets(id,name,kind,identity_variant,identity_role,mime_type,size_bytes,r2_key,created_at) VALUES(?1,?2,'generated_image',NULL,NULL,?3,?4,?5,?6)").bind(libraryAssetId, libraryName, output.mimeType, output.bytes.byteLength, libraryKey, finishedAt),
       env.DB.prepare("INSERT INTO generation_provenance(result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)").bind(resultId, JSON.stringify(provenance.request), JSON.stringify(request.preflight), provenance.dna ? JSON.stringify(provenance.dna) : null, JSON.stringify(provenance.references), provenance.provider.key, provenance.provider.model, JSON.stringify(provenance.parameters), provenance.createdAt),
       env.DB.prepare("UPDATE project_canvases SET board_json=?2,version=2,updated_at=?3 WHERE project_id=?1").bind(request.projectId, JSON.stringify(next), finishedAt),
       env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2 WHERE id=?1").bind(jobId, finishedAt),
     ]);
   } catch (error) {
     if (key) await env.MEDIA.delete(key).catch(() => {});
+    if (libraryKey) await env.MEDIA.delete(libraryKey).catch(() => {});
     const finishedAt = new Date().toISOString();
     const code = error instanceof Error ? error.message.slice(0, 300) : "generation_failed";
     await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1").bind(jobId, code, finishedAt).run();
