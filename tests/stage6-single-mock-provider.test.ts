@@ -8,6 +8,6 @@ describe("Stage 6 provider default safety", () => {
   });
 
   it("selects the external provider only when explicitly enabled with a key", () => {
-    expect(getImageProvider({ POYO_API_KEY: "test-key", ENABLE_PAID_IMAGE_PROVIDER: "true" }).key).toBe("poyo-gpt-image-2");
+    expect(getImageProvider({ POYO_API_KEY: "test-key", ENABLE_PAID_IMAGE_PROVIDER: "true" }).key).toBe("poyo-gpt-image-2.5");
   });
 });

@@ -1,3 +1,5 @@
+import { parseImageGenerationConfig, type ImageGenerationConfig } from "./image-generation-config";
+
 export type CanvasNodeKind =
   | "text"
   | "image"
@@ -69,6 +71,7 @@ export type CanvasNode = {
   videoDurationSeconds?: number;
   estimatedCredits?: number | null;
   actualCredits?: number | null;
+  imageGenerationConfig?: ImageGenerationConfig;
   runId?: string;
   runStatus?: CanvasRunStatus;
   progress?: number;
@@ -158,6 +161,8 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
 
   const generationId = typeof raw.generationId === "string" ? raw.generationId : undefined;
   const generationStatus = typeof raw.generationStatus === "string" ? raw.generationStatus as CanvasRunStatus : undefined;
+  const imageGenerationConfig = kind === "image" ? parseImageGenerationConfig(raw.imageGenerationConfig) : undefined;
+  if (kind === "image" && !imageGenerationConfig) return null;
 
   return {
     id,
@@ -179,6 +184,7 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     videoDurationSeconds: typeof raw.videoDurationSeconds === "number" ? raw.videoDurationSeconds : 5,
     estimatedCredits: typeof raw.estimatedCredits === "number" ? raw.estimatedCredits : null,
     actualCredits: typeof raw.actualCredits === "number" ? raw.actualCredits : null,
+    imageGenerationConfig: imageGenerationConfig ?? undefined,
     runId: typeof raw.runId === "string" ? raw.runId : generationId,
     runStatus: typeof raw.runStatus === "string" ? raw.runStatus as CanvasRunStatus : generationStatus,
     progress: typeof raw.progress === "number" ? raw.progress : undefined,

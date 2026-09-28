@@ -1,4 +1,5 @@
 import type { CanvasEdgeRole, CanvasImageMode, CanvasNodeKind } from "./canvas";
+import type { ImageGenerationConfig } from "./image-generation-config";
 
 export type GenerationKind = "image" | "video_replicate" | "video_animate";
 
@@ -47,6 +48,7 @@ export type GenerationPreflightSnapshot = {
     scene: CanvasImageMode;
     identity: "maju" | "free";
   };
+  imageGenerationConfig?: ImageGenerationConfig;
   references: GenerationReferenceSnapshot[];
   dna: GenerationDnaSnapshot | null;
   ready: boolean;
