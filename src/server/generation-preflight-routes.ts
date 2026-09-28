@@ -7,6 +7,7 @@ import type {
   GenerationPreflightSnapshot,
   GenerationReferenceSnapshot,
 } from "../shared/generation";
+import { DEFAULT_IMAGE_GENERATION_CONFIG } from "../shared/image-generation-config";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket };
 type CanvasRow = { board_json: string };
@@ -44,11 +45,15 @@ async function readCanvas(db: D1Database, projectId: string): Promise<CanvasBoar
   }
 }
 
-async function findMedia(db: D1Database, id: string): Promise<MediaRow | null> {
+async function findMedia(db: D1Database, id: string, projectId: string): Promise<MediaRow | null> {
   const input = await db.prepare(
-    `SELECT id,r2_key,mime_type,size_bytes,media_kind FROM canvas_input_assets WHERE id=?1`,
-  ).bind(id).first<MediaRow>();
+    `SELECT id,r2_key,mime_type,size_bytes,media_kind FROM canvas_input_assets WHERE id=?1 AND project_id=?2`,
+  ).bind(id, projectId).first<MediaRow>();
   if (input) return input;
+  const result = await db.prepare(
+    `SELECT id,r2_key,mime_type,size_bytes,'image' AS media_kind FROM generation_results WHERE id=?1 AND project_id=?2`,
+  ).bind(id, projectId).first<MediaRow>();
+  if (result) return result;
   const library = await db.prepare(
     `SELECT id,r2_key,mime_type,size_bytes,
             CASE WHEN kind='video' THEN 'video' ELSE 'image' END AS media_kind
@@ -153,8 +158,8 @@ function rawReferences(board: CanvasBoard, target: CanvasNode) {
   return refs;
 }
 
-async function validateAsset(env: Bindings, assetId: string, issues: GenerationPreflightIssue[], nodeId?: string) {
-  const media = await findMedia(env.DB, assetId);
+async function validateAsset(env: Bindings, assetId: string, projectId: string, issues: GenerationPreflightIssue[], nodeId?: string) {
+  const media = await findMedia(env.DB, assetId, projectId);
   if (!media) {
     issues.push({ code: "asset_not_found", message: "Uma referência conectada não existe mais no Studio.", assetId, nodeId });
     return null;
@@ -182,7 +187,7 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
   const raw = rawReferences(board, source);
 
   for (const reference of raw) {
-    const media = reference.assetId ? await validateAsset(env, reference.assetId, issues, reference.node.id) : null;
+    const media = reference.assetId ? await validateAsset(env, reference.assetId, projectId, issues, reference.node.id) : null;
     references.push({
       sourceNodeId: reference.node.id,
       sourceKind: reference.node.kind,
@@ -213,13 +218,37 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
       ...dna.authorityAssetIds.fullBody,
       ...dna.authorityAssetIds.back,
     ].filter((value): value is string => !!value);
-    for (const assetId of [...new Set(dnaAssetIds)]) await validateAsset(env, assetId, issues);
+    for (const assetId of [...new Set(dnaAssetIds)]) await validateAsset(env, assetId, projectId, issues);
   }
 
-  const prompt = promptFor(board, source);
-  if (kind === "image" && !prompt && !references.length && !dna) {
+  const direction = promptFor(board, source);
+  if (kind === "image" && !direction && !references.length && !dna) {
     issues.push({ code: "image_input_required", message: "A geração de imagem precisa de direção, referência ou DNA conectado." });
   }
+  if (kind === "image" && dna) {
+    const dnaReferences: GenerationReferenceSnapshot[] = [];
+    const authorityRefs: Array<[string | null, string]> = [[dna.identityBoardAssetId, "Identity Board canônica"]];
+    for (const [group, ids] of Object.entries(dna.authorityAssetIds)) {
+      for (const assetId of ids) authorityRefs.push([assetId, `Autoridade MAJU · ${group}`]);
+    }
+    for (const [assetId, name] of authorityRefs) {
+      if (!assetId) continue;
+      const media = await validateAsset(env, assetId, projectId, issues);
+      if (media?.media_kind === "image") dnaReferences.push({ sourceNodeId: "maju", sourceKind: "dna", role: "identity", assetId, text: null, name, mediaKind: media.media_kind, mimeType: media.mime_type, sizeBytes: media.size_bytes });
+    }
+    references.unshift(...dnaReferences);
+  }
+  const imageReferences = references.filter((reference, index, all) => reference.mediaKind === "image" && !!reference.assetId && all.findIndex((candidate) => candidate.mediaKind === "image" && candidate.assetId === reference.assetId) === index);
+  if (kind === "image" && imageReferences.length > 10) {
+    issues.push({ code: "image_reference_limit_exceeded", message: "O fluxo permite até 10 imagens de referência por geração." });
+  }
+  const imageGenerationConfig = kind === "image" ? (source.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG) : undefined;
+  const imageDirection = kind === "image" ? [
+    direction,
+    `Controles do Canvas: composição ${source.composition}; roupa ${source.clothes}; cenário ${source.scene}; identidade ${usesDna ? "MAJU canônica" : "livre"}.`,
+    dna ? `Identidade canônica MAJU (siga estas características e regras):\n${JSON.stringify({ traits: dna.traits, rules: dna.rules })}` : "",
+    imageReferences.map((reference, index) => `Referência ${index + 1} (${reference.name}; papel: ${reference.role})${reference.text ? `: ${reference.text}` : "."}`).join("\n"),
+  ].filter(Boolean).join("\n\n").trim() : direction;
   if (kind === "video_replicate") {
     const sourceVideo = references.find((ref) => ref.role === "source");
     if (!sourceVideo?.assetId) issues.push({ code: "video_source_required", message: "Conecte um vídeo fonte ao bloco Replicar." });
@@ -239,13 +268,14 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
     projectId,
     sourceNodeId,
     kind,
-    prompt,
+    prompt: imageDirection,
     controls: {
       composition: source.composition,
       clothes: source.clothes,
       scene: source.scene,
       identity: usesDna ? "maju" : "free",
     },
+    imageGenerationConfig,
     references,
     dna,
     ready: issues.length === 0,

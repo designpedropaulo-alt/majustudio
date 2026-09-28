@@ -8,6 +8,6 @@ describe("Stage 6B paid-provider gate", () => {
 
   it("requires explicit enablement and a credential together", () => {
     expect(getImageProvider({ ENABLE_PAID_IMAGE_PROVIDER: "true" }).key).toBe("mock-image-v1");
-    expect(getImageProvider({ ENABLE_PAID_IMAGE_PROVIDER: "true", POYO_API_KEY: "configured" }).key).toBe("poyo-gpt-image-2");
+    expect(getImageProvider({ ENABLE_PAID_IMAGE_PROVIDER: "true", POYO_API_KEY: "configured" }).key).toBe("poyo-gpt-image-2.5");
   });
 });
