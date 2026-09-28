@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import fs from "node:fs";
+import { getImageProvider } from "../src/server/generation-providers";
 
-describe("Stage 6 no external execution", () => {
-  it("has exactly one instantiated image provider and it is the mock", () => {
-    const source = fs.readFileSync("src/server/generation-providers.ts", "utf8");
-    expect(source).toContain('readonly key = "mock-image-v1"');
-    expect(source).toContain("const mock = new MockImageProvider()");
-    expect(source).toContain("const providers: Record<string, ImageGenerationProvider> = { [mock.key]: mock }");
-    expect(source.match(/new MockImageProvider\(\)/g)?.length).toBe(1);
-    expect(source).not.toContain('family: "external"');
+describe("Stage 6 provider default safety", () => {
+  it("keeps deterministic mock as the default provider", () => {
+    expect(getImageProvider().key).toBe("mock-image-v1");
+    expect(getImageProvider({ POYO_API_KEY: "configured-but-not-enabled" }).key).toBe("mock-image-v1");
+  });
+
+  it("selects the external provider only when explicitly enabled with a key", () => {
+    expect(getImageProvider({ POYO_API_KEY: "test-key", ENABLE_PAID_IMAGE_PROVIDER: "true" }).key).toBe("poyo-gpt-image-2");
   });
 });

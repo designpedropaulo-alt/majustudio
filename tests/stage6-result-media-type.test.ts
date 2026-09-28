@@ -1,3 +1,13 @@
-import { describe,expect,it } from "vitest";
+import { describe, expect, it } from "vitest";
 import fs from "node:fs";
-describe("Stage 6 result media type",()=>{it("mock persists image/png consistently",()=>{const provider=fs.readFileSync("src/server/generation-providers.ts","utf8");const route=fs.readFileSync("src/server/generation-execution-routes.ts","utf8");expect(provider).toContain('mimeType: "image/png"');expect(route).toContain("httpMetadata:{contentType:output.mimeType}");});});
+import { MockImageProvider } from "../src/server/generation-providers";
+import type { GenerationRequest } from "../src/shared/generation-execution";
+
+describe("Stage 6 result media type", () => {
+  it("mock persists image/png consistently", async () => {
+    const output = await new MockImageProvider().generate({ kind: "image", prompt: "x" } as GenerationRequest);
+    expect(output.mimeType).toBe("image/png");
+    const route = fs.readFileSync("src/server/generation-execution-routes.ts", "utf8");
+    expect(route).toContain("httpMetadata:{contentType:output.mimeType}");
+  });
+});
