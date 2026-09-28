@@ -19,19 +19,61 @@ function finiteNumber(value: unknown): number | null {
   return null;
 }
 
+function isBalanceKey(key: string): boolean {
+  const normalized = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  return normalized.includes("balance") || normalized.includes("credit");
+}
+
+function findBalance(value: unknown, depth = 0): number | null {
+  if (depth > 6) return null;
+  const record = asRecord(value);
+  if (!record) return null;
+
+  const preferred = [
+    "balance",
+    "credits",
+    "credit",
+    "available_credits",
+    "availableCredits",
+    "credit_balance",
+    "creditBalance",
+    "available_balance",
+    "availableBalance",
+    "remaining_credits",
+    "remainingCredits",
+    "remaining_balance",
+    "remainingBalance",
+  ];
+
+  for (const key of preferred) {
+    const candidate = finiteNumber(record[key]);
+    if (candidate !== null) return candidate;
+  }
+
+  for (const [key, nested] of Object.entries(record)) {
+    if (!isBalanceKey(key)) continue;
+    const candidate = finiteNumber(nested);
+    if (candidate !== null) return candidate;
+    const nestedCandidate = findBalance(nested, depth + 1);
+    if (nestedCandidate !== null) return nestedCandidate;
+  }
+
+  for (const nested of Object.values(record)) {
+    const nestedCandidate = findBalance(nested, depth + 1);
+    if (nestedCandidate !== null) return nestedCandidate;
+  }
+
+  return null;
+}
+
 export function extractPoyoCredits(payload: unknown): number | null {
+  const direct = finiteNumber(payload);
+  if (direct !== null) return direct;
   const root = asRecord(payload);
   if (!root) return null;
-  const candidates: unknown[] = [];
-  const keys = ["balance", "credits", "available_credits", "availableCredits", "credit_balance", "creditBalance", "available_balance", "availableBalance"];
-  for (const key of keys) candidates.push(root[key]);
-  const data = asRecord(root.data);
-  if (data) for (const key of keys) candidates.push(data[key]);
-  for (const candidate of candidates) {
-    const value = finiteNumber(candidate);
-    if (value !== null) return value;
-  }
-  return null;
+  const dataDirect = finiteNumber(root.data);
+  if (dataDirect !== null) return dataDirect;
+  return findBalance(root);
 }
 
 providerAccountRoutes.get("/provider-account", async (c) => {
