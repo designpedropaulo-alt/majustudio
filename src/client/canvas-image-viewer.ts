@@ -13,48 +13,52 @@ function ensureStyle() {
       z-index: 20000;
       display: grid;
       place-items: center;
-      padding: 28px;
-      background: rgba(8, 8, 10, .88);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      padding: 40px;
+      background: rgba(8, 8, 10, .76);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
     #${OVERLAY_ID} .canvasImageViewerFrame {
       position: relative;
-      display: grid;
+      display: inline-grid;
       place-items: center;
-      width: min(96vw, 1600px);
-      height: min(92vh, 1200px);
+      width: fit-content;
+      height: fit-content;
+      max-width: 82vw;
+      max-height: 82vh;
     }
     #${OVERLAY_ID} img {
       display: block;
-      max-width: 100%;
-      max-height: 100%;
       width: auto;
       height: auto;
+      max-width: min(78vw, 1100px);
+      max-height: min(78vh, 820px);
       object-fit: contain;
       border-radius: 10px;
-      box-shadow: 0 24px 80px rgba(0,0,0,.45);
+      box-shadow: 0 20px 60px rgba(0,0,0,.38);
       cursor: default;
       user-select: none;
     }
     #${OVERLAY_ID} .canvasImageViewerClose {
       position: absolute;
-      top: 0;
-      right: 0;
-      width: 38px;
-      height: 38px;
-      border: 1px solid rgba(255,255,255,.24);
+      top: -18px;
+      right: -18px;
+      width: 36px;
+      height: 36px;
+      border: 1px solid rgba(255,255,255,.26);
       border-radius: 999px;
-      background: rgba(20,20,22,.72);
+      background: rgba(20,20,22,.82);
       color: #fff;
-      font-size: 24px;
+      font-size: 22px;
       line-height: 1;
       cursor: pointer;
       backdrop-filter: blur(10px);
     }
     @media (max-width: 700px) {
-      #${OVERLAY_ID} { padding: 12px; }
-      #${OVERLAY_ID} .canvasImageViewerFrame { width: 100%; height: 94vh; }
+      #${OVERLAY_ID} { padding: 22px; }
+      #${OVERLAY_ID} .canvasImageViewerFrame { max-width: 92vw; max-height: 84vh; }
+      #${OVERLAY_ID} img { max-width: 88vw; max-height: 80vh; }
+      #${OVERLAY_ID} .canvasImageViewerClose { top: -14px; right: -14px; }
     }
   `;
   document.head.appendChild(style);
