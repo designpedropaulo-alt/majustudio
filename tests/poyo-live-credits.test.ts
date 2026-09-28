@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { extractPoyoCredits } from "../src/server/poyo-account-routes";
+import { extractPoyoCredits } from "../src/server/provider-account-routes";
 
 describe("PoYo live credits", () => {
   it("parses supported balance response shapes without exposing the API key", () => {
@@ -11,7 +11,7 @@ describe("PoYo live credits", () => {
   });
 
   it("uses the official server-side PoYo balance endpoint", () => {
-    const route = readFileSync("src/server/poyo-account-routes.ts", "utf8");
+    const route = readFileSync("src/server/provider-account-routes.ts", "utf8");
     expect(route).toContain('/api/user/balance');
     expect(route).toContain('Authorization: `Bearer ${apiKey}`');
     expect(route).toContain('"Cache-Control": "no-store"');
@@ -26,6 +26,7 @@ describe("PoYo live credits", () => {
     expect(client).toContain("15_000");
     expect(client).toContain("Créditos PoYo");
     expect(html).toContain('/src/client/poyo-credits-card.ts');
-    expect(entry).toContain('root.route("/api", poyoAccountRoutes)');
+    expect(entry).toContain('root.route("/api", providerAccountRoutes)');
+    expect(entry).not.toMatch(/poyo/i);
   });
 });
