@@ -1,3 +1,14 @@
+CREATE TRIGGER IF NOT EXISTS protect_generation_result_r2_cleanup
+BEFORE INSERT ON storage_cleanup_queue
+WHEN EXISTS (
+  SELECT 1
+  FROM generation_results gr
+  WHERE gr.r2_key = NEW.r2_key
+)
+BEGIN
+  SELECT RAISE(IGNORE);
+END;
+
 INSERT OR IGNORE INTO library_assets (
   id,
   name,
