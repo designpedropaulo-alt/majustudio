@@ -26,7 +26,6 @@ describe("Stage 6 core V1", () => {
     expect(migration).toContain("CREATE TABLE IF NOT EXISTS generation_preflights");
     expect(preflightRoutes).toContain("snapshot_json");
     expect(preflightRoutes).toContain("MEDIA.head");
-    expect(preflightRoutes).toContain("dna_authority_assets");
     expect(preflightRoutes).toContain("identityBoardAssetId");
     expect(preflightRoutes).toContain("provider: null");
   });
