@@ -161,7 +161,9 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
 
   const generationId = typeof raw.generationId === "string" ? raw.generationId : undefined;
   const generationStatus = typeof raw.generationStatus === "string" ? raw.generationStatus as CanvasRunStatus : undefined;
-  const imageGenerationConfig = kind === "image" ? parseImageGenerationConfig(raw.imageGenerationConfig) : undefined;
+  const imageGenerationConfig = kind === "image" || kind === "result_image"
+    ? parseImageGenerationConfig(raw.imageGenerationConfig)
+    : undefined;
   if (kind === "image" && !imageGenerationConfig) return null;
 
   return {
