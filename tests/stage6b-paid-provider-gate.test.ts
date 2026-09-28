@@ -1,3 +1,13 @@
-import { describe,expect,it } from "vitest";
-import fs from "node:fs";
-describe("Stage 6B paid-provider gate",()=>{it("contains no real external provider adapter or credential in execution runtime",()=>{const provider=fs.readFileSync("src/server/generation-providers.ts","utf8");expect(provider).toContain("mock-image-v1");expect(provider).not.toMatch(/api[_-]?key|bearer |openai|kling|runway|replicate/i);});});
+import { describe, expect, it } from "vitest";
+import { getImageProvider } from "../src/server/generation-providers";
+
+describe("Stage 6B paid-provider gate", () => {
+  it("does not enable paid execution from a credential alone", () => {
+    expect(getImageProvider({ POYO_API_KEY: "configured" }).key).toBe("mock-image-v1");
+  });
+
+  it("requires explicit enablement and a credential together", () => {
+    expect(getImageProvider({ ENABLE_PAID_IMAGE_PROVIDER: "true" }).key).toBe("mock-image-v1");
+    expect(getImageProvider({ ENABLE_PAID_IMAGE_PROVIDER: "true", POYO_API_KEY: "configured" }).key).toBe("poyo-gpt-image-2");
+  });
+});
