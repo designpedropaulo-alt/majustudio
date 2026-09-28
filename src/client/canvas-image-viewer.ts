@@ -82,21 +82,22 @@ function openViewer(src: string, alt: string) {
   image.alt = alt;
   image.draggable = false;
 
-  const close = document.createElement("button");
-  close.className = "canvasImageViewerClose";
-  close.type = "button";
-  close.setAttribute("aria-label", "Fechar imagem");
-  close.textContent = "×";
-  close.addEventListener("click", closeViewer);
+  const closeButton = document.createElement("button");
+  closeButton.className = "canvasImageViewerClose";
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", "Fechar imagem");
+  closeButton.textContent = "×";
+  closeButton.addEventListener("click", closeViewer);
 
-  frame.append(image, close);
+  frame.appendChild(image);
+  frame.appendChild(closeButton);
   overlay.appendChild(frame);
   overlay.addEventListener("click", (event) => {
     if (event.target === overlay) closeViewer();
   });
   document.body.appendChild(overlay);
   document.body.style.overflow = "hidden";
-  close.focus();
+  closeButton.focus();
 }
 
 function onCanvasImageClick(event: MouseEvent) {
