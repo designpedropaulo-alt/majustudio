@@ -10,6 +10,9 @@ type UploadResponse = { success?: boolean; data?: { file_url?: string; download_
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const MAX_REFERENCE_BYTES = 10 * 1024 * 1024;
 const SUPPORTED_REFERENCE_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const STATUS_POLL_INTERVAL_MS = 10_000;
+const RETRYABLE_STATUS_HTTP = new Set([429, 500, 502, 503, 504]);
+const EARLY_NOT_FOUND_RETRIES = 3;
 
 function taskState(payload: TaskResponse) {
   const data = payload.data ?? payload;
@@ -97,7 +100,16 @@ export class PoyoGptImageProvider implements ImageGenerationProvider {
     let resultUrl: string | undefined;
     let actualCredits: number | null = null;
     for (let attempt = 0; attempt < 120; attempt++) {
+      await sleep(STATUS_POLL_INTERVAL_MS);
       const response = await fetch(`${base}/api/generate/status/${encodeURIComponent(taskId)}`, { headers });
+      if (RETRYABLE_STATUS_HTTP.has(response.status)) {
+        await response.body?.cancel().catch(() => {});
+        continue;
+      }
+      if (response.status === 404 && attempt < EARLY_NOT_FOUND_RETRIES) {
+        await response.body?.cancel().catch(() => {});
+        continue;
+      }
       if (!response.ok) throw new Error(`poyo_status_${response.status}`);
       const payload = await response.json<TaskResponse>();
       if (payload.code && payload.code >= 400) throw new Error(`poyo_status_code_${payload.code}`);
@@ -112,7 +124,6 @@ export class PoyoGptImageProvider implements ImageGenerationProvider {
         if (resultUrl) break;
         throw new Error("poyo_result_url_missing");
       }
-      await sleep(1000);
     }
     if (!resultUrl) throw new Error("poyo_timeout");
 
