@@ -10,21 +10,26 @@ describe("PoYo live credits", () => {
     expect(extractPoyoCredits({ data: { unknown: 1 } })).toBeNull();
   });
 
-  it("uses the official server-side PoYo balance endpoint", () => {
+  it("uses the server-side provider balance endpoint", () => {
     const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
     expect(route).toContain('/api/user/balance');
     expect(route).toContain('Authorization: `Bearer ${apiKey}`');
     expect(route).toContain('"Cache-Control": "no-store"');
   });
 
-  it("renders only on Canvas and refreshes the balance periodically", () => {
-    const client = fs.readFileSync("src/client/poyo-credits-card.ts", "utf8");
+  it("mounts the live balance card only while Canvas is present", () => {
+    const mount = fs.readFileSync("src/client/poyo-credits-card.ts", "utf8");
+    const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
     const html = fs.readFileSync("index.html", "utf8");
     const entry = fs.readFileSync("src/server/entry.ts", "utf8");
-    expect(client).toContain('document.querySelector(".canvasPage")');
-    expect(client).toContain('fetch("/api/provider-account", { cache: "no-store" })');
-    expect(client).toContain("15_000");
-    expect(client).toContain("Créditos PoYo");
+
+    expect(mount).toContain('document.querySelector(".canvasPage")');
+    expect(mount).toContain("createRoot(host)");
+    expect(mount).toContain("ProviderCreditsCard");
+    expect(card).toContain('fetch("/api/provider-account", { cache: "no-store" })');
+    expect(card).toContain("15_000");
+    expect(card).toContain("Créditos {provider}");
+    expect(card).toContain("data-provider-credits-card");
     expect(html).toContain('/src/client/poyo-credits-card.ts');
     expect(entry).toContain('root.route("/api", providerAccountRoutes)');
     expect(entry).not.toMatch(/poyo/i);
