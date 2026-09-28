@@ -7,7 +7,10 @@ describe("PoYo live credits", () => {
     expect(extractPoyoCredits({ data: { balance: 123.45 } })).toBe(123.45);
     expect(extractPoyoCredits({ data: { available_credits: "88.5" } })).toBe(88.5);
     expect(extractPoyoCredits({ credits: 10 })).toBe(10);
-    expect(extractPoyoCredits({ data: { unknown: 1 } })).toBeNull();
+    expect(extractPoyoCredits({ data: { account: { remainingCredits: "77.25" } } })).toBe(77.25);
+    expect(extractPoyoCredits({ data: { wallet: { credit: "66" } } })).toBe(66);
+    expect(extractPoyoCredits({ data: "55.5" })).toBe(55.5);
+    expect(extractPoyoCredits({ code: 200, data: { unknown: 1 } })).toBeNull();
   });
 
   it("uses the server-side provider balance endpoint", () => {
@@ -30,6 +33,7 @@ describe("PoYo live credits", () => {
     expect(card).toContain("15_000");
     expect(card).toContain("Créditos {provider}");
     expect(card).toContain("data-provider-credits-card");
+    expect(card).toContain("cause instanceof Error ? cause.message");
     expect(html).toContain('/src/client/poyo-credits-card.ts');
     expect(entry).toContain('root.route("/api", providerAccountRoutes)');
     expect(entry).not.toMatch(/poyo/i);
