@@ -23,10 +23,6 @@ type DnaRow = {
   rules_json: string;
   identity_board_asset_id: string | null;
 };
-type DnaAuthorityRow = {
-  group_key: "face_close" | "expression_angle" | "full_body" | "back";
-  asset_id: string;
-};
 type PreflightRow = { snapshot_json: string };
 
 export const generationPreflightRoutes = new Hono<{ Bindings: Bindings }>();
@@ -68,25 +64,6 @@ async function readDna(db: D1Database): Promise<GenerationDnaSnapshot | null> {
   ).first<DnaRow>();
   if (!row) return null;
 
-  const authorities = await db.prepare(
-    `SELECT group_key,asset_id FROM dna_authority_assets
-     WHERE profile_id='maju'
-     ORDER BY group_key ASC,sort_order ASC,created_at ASC`,
-  ).all<DnaAuthorityRow>();
-
-  const authorityAssetIds: GenerationDnaSnapshot["authorityAssetIds"] = {
-    faceClose: [],
-    expressionAngle: [],
-    fullBody: [],
-    back: [],
-  };
-  for (const authority of authorities.results ?? []) {
-    if (authority.group_key === "face_close") authorityAssetIds.faceClose.push(authority.asset_id);
-    else if (authority.group_key === "expression_angle") authorityAssetIds.expressionAngle.push(authority.asset_id);
-    else if (authority.group_key === "full_body") authorityAssetIds.fullBody.push(authority.asset_id);
-    else if (authority.group_key === "back") authorityAssetIds.back.push(authority.asset_id);
-  }
-
   let traits: unknown = {};
   let rules: string[] = [];
   try { traits = JSON.parse(row.traits_json); } catch {}
@@ -100,7 +77,12 @@ async function readDna(db: D1Database): Promise<GenerationDnaSnapshot | null> {
     traits,
     rules,
     identityBoardAssetId: row.identity_board_asset_id,
-    authorityAssetIds,
+    authorityAssetIds: {
+      faceClose: [],
+      expressionAngle: [],
+      fullBody: [],
+      back: [],
+    },
   };
 }
 
@@ -207,36 +189,29 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
     issues.push({ code: "dna_profile_missing", message: "O bloco DNA MAJU está conectado, mas o perfil canônico não foi encontrado." });
   }
 
-  if (dna) {
-    if (!dna.identityBoardAssetId) {
-      issues.push({ code: "dna_identity_board_missing", message: "O DNA MAJU está conectado, mas a Identity Board canônica não está definida." });
-    }
-    const dnaAssetIds = [
-      dna.identityBoardAssetId,
-      ...dna.authorityAssetIds.faceClose,
-      ...dna.authorityAssetIds.expressionAngle,
-      ...dna.authorityAssetIds.fullBody,
-      ...dna.authorityAssetIds.back,
-    ].filter((value): value is string => !!value);
-    for (const assetId of [...new Set(dnaAssetIds)]) await validateAsset(env, assetId, projectId, issues);
+  if (dna && !dna.identityBoardAssetId) {
+    issues.push({ code: "dna_identity_board_missing", message: "O DNA MAJU está conectado, mas a Identity Board canônica não está definida." });
   }
 
   const direction = promptFor(board, source);
   if (kind === "image" && !direction && !references.length && !dna) {
     issues.push({ code: "image_input_required", message: "A geração de imagem precisa de direção, referência ou DNA conectado." });
   }
-  if (kind === "image" && dna) {
-    const dnaReferences: GenerationReferenceSnapshot[] = [];
-    const authorityRefs: Array<[string | null, string]> = [[dna.identityBoardAssetId, "Identity Board canônica"]];
-    for (const [group, ids] of Object.entries(dna.authorityAssetIds)) {
-      for (const assetId of ids) authorityRefs.push([assetId, `Autoridade MAJU · ${group}`]);
+  if (kind === "image" && dna?.identityBoardAssetId) {
+    const media = await validateAsset(env, dna.identityBoardAssetId, projectId, issues);
+    if (media?.media_kind === "image") {
+      references.unshift({
+        sourceNodeId: "maju",
+        sourceKind: "dna",
+        role: "identity",
+        assetId: dna.identityBoardAssetId,
+        text: null,
+        name: "Identity Board canônica",
+        mediaKind: media.media_kind,
+        mimeType: media.mime_type,
+        sizeBytes: media.size_bytes,
+      });
     }
-    for (const [assetId, name] of authorityRefs) {
-      if (!assetId) continue;
-      const media = await validateAsset(env, assetId, projectId, issues);
-      if (media?.media_kind === "image") dnaReferences.push({ sourceNodeId: "maju", sourceKind: "dna", role: "identity", assetId, text: null, name, mediaKind: media.media_kind, mimeType: media.mime_type, sizeBytes: media.size_bytes });
-    }
-    references.unshift(...dnaReferences);
   }
   const imageReferences = references.filter((reference, index, all) => reference.mediaKind === "image" && !!reference.assetId && all.findIndex((candidate) => candidate.mediaKind === "image" && candidate.assetId === reference.assetId) === index);
   if (kind === "image" && imageReferences.length > 10) {
