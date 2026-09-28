@@ -6,6 +6,7 @@ import "./library.css";
 
 type Filter = "all" | LibraryKind;
 type IdentityFilter = "all" | IdentityRole;
+type Sort = "newest" | "oldest" | "name";
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "all", label: "Todos" },
@@ -13,6 +14,12 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "generated_image", label: "Imagens geradas" },
   { value: "video", label: "Vídeos" },
   { value: "identity", label: "Identidade" },
+];
+
+const SORT_OPTIONS: Array<{ value: Sort; label: string }> = [
+  { value: "newest", label: "Mais recentes" },
+  { value: "oldest", label: "Mais antigas" },
+  { value: "name", label: "Nome A–Z" },
 ];
 
 const IDENTITY_FILTERS: Array<{ value: IdentityFilter; label: string }> = [
@@ -42,11 +49,13 @@ export function LibraryPage() {
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [identityFilter, setIdentityFilter] = useState<IdentityFilter>("all");
+  const [sort, setSort] = useState<Sort>("newest");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [uploadKind, setUploadKind] = useState<Exclude<LibraryKind, "prepared">>("identity");
   const [uploadIdentityRole, setUploadIdentityRole] = useState<IdentityRole>("face_close");
@@ -72,15 +81,38 @@ export function LibraryPage() {
     loadAssets();
   }, []);
 
+  useEffect(() => {
+    if (!previewAsset) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreviewAsset(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewAsset]);
+
+  const counts = useMemo(() => ({
+    all: assets.length,
+    prepared: assets.filter((asset) => asset.kind === "prepared").length,
+    generated_image: assets.filter((asset) => asset.kind === "generated_image").length,
+    video: assets.filter((asset) => asset.kind === "video").length,
+    identity: assets.filter((asset) => asset.kind === "identity").length,
+  }), [assets]);
+
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return assets.filter((asset) => {
+    const items = assets.filter((asset) => {
       const filterOk = filter === "all" || asset.kind === filter;
       const identityOk = filter !== "identity" || identityFilter === "all" || asset.identityRole === identityFilter;
       const queryOk = !normalized || asset.name.toLowerCase().includes(normalized);
       return filterOk && identityOk && queryOk;
     });
-  }, [assets, filter, identityFilter, query]);
+
+    return items.sort((a, b) => {
+      if (sort === "oldest") return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      if (sort === "name") return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [assets, filter, identityFilter, query, sort]);
 
   const uploadPreviews = useMemo(() => uploadFiles.map((file) => ({ file, url: URL.createObjectURL(file) })), [uploadFiles]);
 
@@ -146,6 +178,7 @@ export function LibraryPage() {
       return;
     }
     setAssets((current) => current.filter((item) => item.id !== asset.id));
+    if (previewAsset?.id === asset.id) setPreviewAsset(null);
   }
 
   if (preparing) {
@@ -178,20 +211,25 @@ export function LibraryPage() {
           placeholder="Buscar na biblioteca..."
           aria-label="Buscar na biblioteca"
         />
-        <div className="libraryFilters">
-          {FILTERS.map((item) => (
-            <button
-              className={`filterButton ${filter === item.value ? "active" : ""}`}
-              type="button"
-              key={item.value}
-              onClick={() => {
-                setFilter(item.value);
-                if (item.value !== "identity") setIdentityFilter("all");
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="libraryToolbarRight">
+          <div className="libraryFilters">
+            {FILTERS.map((item) => (
+              <button
+                className={`filterButton ${filter === item.value ? "active" : ""}`}
+                type="button"
+                key={item.value}
+                onClick={() => {
+                  setFilter(item.value);
+                  if (item.value !== "identity") setIdentityFilter("all");
+                }}
+              >
+                {item.label}<span className="libraryFilterCount">{counts[item.value]}</span>
+              </button>
+            ))}
+          </div>
+          <div className="librarySort">
+            <StudioSelect value={sort} options={SORT_OPTIONS} ariaLabel="Ordenar biblioteca" onChange={setSort} />
+          </div>
         </div>
       </div>
 
@@ -212,6 +250,10 @@ export function LibraryPage() {
 
       {error && <div className="errorBanner">{error}</div>}
 
+      {!loading && filtered.length > 0 && (
+        <div className="libraryResultSummary">{filtered.length} {filtered.length === 1 ? "arquivo" : "arquivos"}</div>
+      )}
+
       {loading ? (
         <div className="libraryState">Carregando Biblioteca…</div>
       ) : filtered.length === 0 ? (
@@ -223,14 +265,15 @@ export function LibraryPage() {
         <section className="libraryGrid">
           {filtered.map((asset) => (
             <article className="libraryCard" key={asset.id}>
-              <a className="libraryVisual" href={asset.url} target="_blank" rel="noreferrer">
+              <button className="libraryVisual" type="button" onClick={() => setPreviewAsset(asset)} aria-label={`Abrir ${asset.name}`}>
                 {asset.kind === "video" ? (
                   <video src={asset.url} muted preload="metadata" />
                 ) : (
                   <img src={asset.url} alt={asset.name} loading="lazy" />
                 )}
                 <span className="libraryBadge">{assetLabel(asset)}</span>
-              </a>
+                <span className="libraryOpenHint">Abrir</span>
+              </button>
               <div className="libraryMeta">
                 <div className="libraryTitleRow">
                   <div>
@@ -238,6 +281,7 @@ export function LibraryPage() {
                     <span>{formatDate(asset.createdAt)} · {formatBytes(asset.sizeBytes)}</span>
                   </div>
                   <div className="libraryActions">
+                    <button className="libraryActionButton" type="button" onClick={() => setPreviewAsset(asset)} aria-label={`Visualizar ${asset.name}`}>⌕</button>
                     <a className="libraryActionButton" href={asset.url} download={asset.name} aria-label={`Baixar ${asset.name}`}>↓</a>
                     <button className="libraryActionButton danger" type="button" onClick={() => remove(asset)} aria-label={`Excluir ${asset.name}`}>×</button>
                   </div>
@@ -246,6 +290,32 @@ export function LibraryPage() {
             </article>
           ))}
         </section>
+      )}
+
+      {previewAsset && (
+        <div className="libraryPreviewBackdrop" role="presentation" onMouseDown={(event) => {
+          if (event.currentTarget === event.target) setPreviewAsset(null);
+        }}>
+          <div className="libraryPreviewModal" role="dialog" aria-modal="true" aria-label={`Visualização de ${previewAsset.name}`}>
+            <div className="libraryPreviewTopbar">
+              <div>
+                <strong>{previewAsset.name}</strong>
+                <span>{assetLabel(previewAsset)} · {formatDate(previewAsset.createdAt)} · {formatBytes(previewAsset.sizeBytes)}</span>
+              </div>
+              <div className="libraryPreviewActions">
+                <a className="secondaryButton" href={previewAsset.url} download={previewAsset.name}>Baixar</a>
+                <button className="libraryPreviewClose" type="button" onClick={() => setPreviewAsset(null)} aria-label="Fechar visualização">×</button>
+              </div>
+            </div>
+            <div className="libraryPreviewStage">
+              {previewAsset.kind === "video" ? (
+                <video src={previewAsset.url} controls autoPlay={false} />
+              ) : (
+                <img src={previewAsset.url} alt={previewAsset.name} />
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {uploadOpen && (
