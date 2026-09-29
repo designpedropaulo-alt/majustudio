@@ -29,11 +29,12 @@ describe("Motion Transfer V1", () => {
     expect(board?.nodes[0].videoGenerationConfig).toEqual({ model: "kling-3.0-motion-control", resolution: "1080p", characterOrientation: "image" });
   });
 
-  it("mounts provider-neutral video execution and keeps animation separate", () => {
+  it("mounts provider-neutral video execution and keeps animation on a distinct component and endpoint", () => {
     const entry = fs.readFileSync("src/server/entry.ts", "utf8");
     const route = fs.readFileSync("src/server/motion-transfer-routes.ts", "utf8");
     const provider = fs.readFileSync("src/server/poyo-motion-transfer-provider.ts", "utf8");
     const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+    const animation = fs.readFileSync("src/client/generation-client.ts", "utf8");
     expect(entry).toContain("motionTransferRoutes");
     expect(entry).not.toMatch(/poyo/i);
     expect(route).toContain('preflight.kind !== "video_replicate"');
@@ -43,7 +44,9 @@ describe("Motion Transfer V1", () => {
     expect(provider).toContain("image_urls");
     expect(provider).toContain("video_urls");
     expect(canvas).toContain("CanvasMotionTransferControl");
-    expect(canvas).toContain("Animar imagem será conectado separadamente do Motion Transfer.");
+    expect(canvas).toContain("CanvasImageAnimationControl");
+    expect(animation).toContain('fetch("/api/video-generation-jobs"');
+    expect(animation).toContain('fetch("/api/image-animation-jobs"');
   });
 
   it("does not run a provider when merely preparing the Canvas", () => {
