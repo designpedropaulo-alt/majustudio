@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import "./provider-credits.css";
 
 type BalancePayload = {
   provider?: string;
