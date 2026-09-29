@@ -17,6 +17,12 @@ type CanvasAsset = {
   durationSeconds: number | null;
 };
 
+type CanvasUploadResponse = {
+  asset?: CanvasAsset;
+  frameAsset?: { id: string; url: string } | null;
+  error?: string;
+};
+
 type FFmpegInstance = {
   load: (options: { coreURL: string; wasmURL: string }) => Promise<boolean>;
   writeFile: (path: string, data: Uint8Array) => Promise<void>;
@@ -179,6 +185,17 @@ async function extractFrameFromVideo(assetUrl: string, name: string) {
   }
 }
 
+async function extractPosterFrame(file: File) {
+  const url = URL.createObjectURL(file);
+  try {
+    const frame = await extractFrameFromVideo(url, file.name);
+    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9._-]/g, "_") || "video";
+    return new File([frame], `${base}-poster-frame.jpg`, { type: "image/jpeg" });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function uploadImageAsset(projectId: string, file: File) {
   const form = new FormData();
   form.append("file", file);
@@ -256,11 +273,21 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     }
 
     const clientDuration = isVideo ? await readVideoDuration(uploadFile) : null;
+    let posterFrame: File | null = null;
+    if (isVideo) {
+      try {
+        onChange({ progress: 0, stage: "Preparando miniatura do vídeo" });
+        posterFrame = await extractPosterFrame(uploadFile);
+      } catch {
+        posterFrame = null;
+      }
+    }
 
     const form = new FormData();
     form.append("file", uploadFile);
     form.append("projectId", projectId);
     if (clientDuration != null) form.append("durationSeconds", String(clientDuration));
+    if (posterFrame) form.append("frame", posterFrame);
 
     const request = new XMLHttpRequest();
     request.open("POST", "/api/canvas-assets");
@@ -273,7 +300,7 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     });
 
     request.addEventListener("load", () => {
-      const body = request.response as { asset?: CanvasAsset; error?: string } | null;
+      const body = request.response as CanvasUploadResponse | null;
       if (request.status < 200 || request.status >= 300 || !body?.asset) {
         onChange({ progress: undefined, stage: "Falha no upload" });
         const message = body?.error === "video_duration_unavailable"
@@ -290,6 +317,8 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
         assetId: body.asset.id,
         assetUrl: body.asset.url,
         assetMediaKind: body.asset.mediaKind,
+        videoPosterAssetId: body.asset.mediaKind === "video" ? body.frameAsset?.id : undefined,
+        videoPosterUrl: body.asset.mediaKind === "video" ? body.frameAsset?.url : undefined,
         videoDurationSeconds: body.asset.mediaKind === "video" && body.asset.durationSeconds != null ? body.asset.durationSeconds : undefined,
         progress: 100,
         stage: body.asset.mediaKind === "video" && body.asset.durationSeconds != null
@@ -312,7 +341,15 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     setExtractingFrame(true);
     onNotify("Extraindo frame do vídeo…");
     try {
-      const frame = await extractFrameFromVideo(node.assetUrl, node.title || "video");
+      let frame: File;
+      if (node.videoPosterUrl) {
+        const response = await fetch(node.videoPosterUrl, { cache: "no-store" });
+        if (!response.ok) throw new Error("poster_fetch_failed");
+        const blob = await response.blob();
+        frame = new File([blob], "poster-frame.jpg", { type: blob.type || "image/jpeg" });
+      } else {
+        frame = await extractFrameFromVideo(node.assetUrl, node.title || "video");
+      }
       const asset = await uploadImageAsset(projectId, frame);
       await appendFrameNode(projectId, node, asset);
       onNotify("Frame extraído e criado em outro bloco");
@@ -332,7 +369,7 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     }} />
     {node.assetUrl ? (
       node.assetMediaKind === "video"
-        ? <video className="canvasMediaPreview" src={node.assetUrl} muted controls playsInline preload="metadata" />
+        ? <video className="canvasMediaPreview" src={node.assetUrl} poster={node.videoPosterUrl} muted controls playsInline preload="metadata" />
         : <img className="canvasMediaPreview" src={node.assetUrl} alt="Referência" />
     ) : (
       <div className="canvasMediaEmpty">Selecione uma imagem ou vídeo</div>
