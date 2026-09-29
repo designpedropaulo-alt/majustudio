@@ -49,4 +49,10 @@ describe("Canvas V2 contract", () => {
     expect(parseCanvasBoard(configured)?.nodes[0].imageGenerationConfig).toEqual(configured.nodes[0].imageGenerationConfig);
     expect(parseCanvasBoard({ ...configured, nodes: [{ ...configured.nodes[0], imageGenerationConfig: { ...configured.nodes[0].imageGenerationConfig, aspectRatio: "unsupported" } }] })).toBeNull();
   });
+
+  it("preserves generation configuration on generated image results after reload", () => {
+    const config = { model: "gpt-image-2.5-flare", quality: "high", resolution: "2K", aspectRatio: "9:16" } as const;
+    const board = { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ ...node("result", "result_image"), imageGenerationConfig: config }], edges: [] };
+    expect(parseCanvasBoard(board)?.nodes[0].imageGenerationConfig).toEqual(config);
+  });
 });
