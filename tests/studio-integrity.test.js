@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 const main = readFileSync("src/client/main.tsx", "utf8");
 const home = readFileSync("src/client/HomeWorkspace.tsx", "utf8");
 const canvas = readFileSync("src/client/CanvasPage.tsx", "utf8");
+const contextualInspector = readFileSync("src/client/CanvasContextInspector.tsx", "utf8");
 const canvasCss = readFileSync("src/client/canvas.css", "utf8");
 const packageJson = readFileSync("package.json", "utf8");
 const server = readFileSync("src/server/index.ts", "utf8");
@@ -41,8 +42,9 @@ describe("Studio structural integrity", () => {
   });
 
   it("uses one reusable StudioSelect implementation", () => {
-    expect(canvas).toContain('import { StudioSelect } from "./StudioSelect"');
+    expect(contextualInspector).toContain('import { StudioSelect } from "./StudioSelect"');
     expect(canvas).not.toContain("function StudioSelect(");
+    expect(contextualInspector).not.toContain("function StudioSelect(");
     expect(canvasCss).not.toContain(".canvasSelect {");
     expect(canvasCss).not.toContain(".canvasSelectButton");
     expect(canvasCss).not.toContain(".canvasSelectMenu");
