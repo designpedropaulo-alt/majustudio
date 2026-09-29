@@ -36,13 +36,13 @@ describe("Image animation pipeline", () => {
     expect(routes).toContain("generation_provenance");
   });
 
-  it("exposes model, resolution, duration, movement, estimate and generation controls in Canvas", () => {
+  it("keeps animation controls implemented but does not bootstrap the unsafe DOM enhancer globally", () => {
     expect(client).toContain('modelKey.textContent = "Modelo"');
     expect(client).toContain('resolutionKey.textContent = "Resolução"');
     expect(client).toContain('durationKey.textContent = "Duração"');
     expect(client).toContain('movementKey.textContent = "Movimento"');
     expect(client).toContain("Estimativa total");
     expect(client).toContain("Gerar animação");
-    expect(index).toContain('/src/client/canvas-image-animation.ts');
+    expect(index).not.toContain('/src/client/canvas-image-animation.ts');
   });
 });
