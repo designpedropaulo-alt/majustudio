@@ -31,10 +31,11 @@ describe("Motion Transfer V1", () => {
 
   it("mounts provider-neutral video execution and keeps animation separate", () => {
     const entry = fs.readFileSync("src/server/entry.ts", "utf8");
-    const route = fs.readFileSync("src/server/video-generation-routes.ts", "utf8");
+    const route = fs.readFileSync("src/server/motion-transfer-routes.ts", "utf8");
     const provider = fs.readFileSync("src/server/poyo-motion-transfer-provider.ts", "utf8");
     const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
-    expect(entry).toContain("videoGenerationRoutes");
+    expect(entry).toContain("motionTransferRoutes");
+    expect(entry).not.toMatch(/poyo/i);
     expect(route).toContain('preflight.kind !== "video_replicate"');
     expect(route).toContain("'video'");
     expect(route).toContain("result_video");
