@@ -66,6 +66,8 @@ export type CanvasNode = {
   assetId?: string;
   assetUrl?: string;
   assetMediaKind?: "image" | "video";
+  videoPosterAssetId?: string;
+  videoPosterUrl?: string;
   referenceItems?: CanvasReferenceItem[];
   resultItems?: CanvasResultItem[];
   videoEngine?: CanvasVideoEngine;
@@ -185,6 +187,8 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     assetId: typeof raw.assetId === "string" ? raw.assetId : undefined,
     assetUrl: typeof raw.assetUrl === "string" ? raw.assetUrl : undefined,
     assetMediaKind: raw.assetMediaKind === "video" ? "video" : raw.assetMediaKind === "image" ? "image" : undefined,
+    videoPosterAssetId: typeof raw.videoPosterAssetId === "string" ? raw.videoPosterAssetId : undefined,
+    videoPosterUrl: typeof raw.videoPosterUrl === "string" ? raw.videoPosterUrl : undefined,
     referenceItems: Array.isArray(raw.referenceItems) ? raw.referenceItems as CanvasReferenceItem[] : undefined,
     resultItems: Array.isArray(raw.resultItems) ? raw.resultItems as CanvasResultItem[] : undefined,
     videoEngine: raw.videoEngine === "seed" ? "seed" : "kling",
