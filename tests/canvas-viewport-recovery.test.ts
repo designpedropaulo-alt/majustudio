@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const canvas = readFileSync("src/client/CanvasPage.tsx", "utf8");
-const recoveryCss = readFileSync("src/client/canvas-recovery.css", "utf8");
+const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+const recoveryCss = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
 
 describe("Canvas viewport recovery", () => {
   it("fits actual node bounds instead of resetting blindly to the origin", () => {
