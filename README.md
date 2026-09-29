@@ -1,5 +1,3 @@
-# majustudio
+# MAJUSTUDIO
 
-Projeto novo e independente.
-
-Status atual: ETAPA 0 — Fundação.
+Estado atual em organização.
