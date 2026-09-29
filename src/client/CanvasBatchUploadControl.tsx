@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CanvasNode, CanvasReferenceItem } from "../shared/canvas";
+import { downloadMediaBatch } from "./media-download";
 import "./canvas-generation.css";
 
 type Props = { projectId: string; node: CanvasNode; onChange: (patch: Partial<CanvasNode>) => void; onNotify: (message: string) => void };
@@ -77,9 +78,12 @@ export function CanvasBatchUploadControl({ projectId, node, onChange, onNotify }
       event.target.value = "";
       void uploadFiles(files);
     }} />
-    <button className="canvasActionButton" type="button" disabled={uploading} onClick={() => inputRef.current?.click()}>
-      {uploading ? `${progress}%` : items.length ? "Adicionar mais imagens" : "Adicionar imagens"}
-    </button>
+    <div className="canvasActionRow">
+      <button className="canvasActionButton" type="button" disabled={uploading} onClick={() => inputRef.current?.click()}>
+        {uploading ? `${progress}%` : items.length ? "Adicionar mais imagens" : "Adicionar imagens"}
+      </button>
+      {items.length > 0 && <button className="canvasActionButton" type="button" onClick={() => void downloadMediaBatch(items.map((item, index) => ({ url: item.assetUrl, name: item.name || `referencia-${index + 1}`, mediaKind: "image" })))}>Baixar mídias</button>}
+    </div>
     <div className="canvasBatchHelp">Cada imagem gera um resultado. Em “Usar como”, diga qual parte daquela referência deve ter prioridade.</div>
     <div className="canvasBatchList" ref={listRef}>
       {items.map((item, index) => <div className="canvasBatchItem" key={item.id}>
