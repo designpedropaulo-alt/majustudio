@@ -6,6 +6,7 @@ const routes = fs.readFileSync("src/server/image-animation-routes.ts", "utf8");
 const entry = fs.readFileSync("src/server/entry.ts", "utf8");
 const client = fs.readFileSync("src/client/CanvasImageAnimationControl.tsx", "utf8");
 const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+const inspector = fs.readFileSync("src/client/CanvasContextInspector.tsx", "utf8");
 const config = fs.readFileSync("src/shared/image-animation-config.ts", "utf8");
 const index = fs.readFileSync("index.html", "utf8");
 
@@ -45,7 +46,9 @@ describe("Image animation pipeline", () => {
     expect(client).toContain("Movimento");
     expect(client).toContain("Estimativa total");
     expect(client).toContain("Gerar animação");
-    expect(canvas).toContain("<CanvasImageAnimationControl");
+    expect(canvas).toContain("<CanvasContextInspector");
+    expect(inspector).toContain("<CanvasImageAnimationControl");
+    expect(canvas).toContain("executeCanvasImageAnimation");
     expect(index).not.toContain("canvas-image-animation.ts");
   });
 
