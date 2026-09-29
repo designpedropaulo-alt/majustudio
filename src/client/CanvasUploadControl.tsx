@@ -17,6 +17,25 @@ type CanvasAsset = {
   durationSeconds: number | null;
 };
 
+type FFmpegInstance = {
+  load: (options: { coreURL: string; wasmURL: string }) => Promise<boolean>;
+  writeFile: (path: string, data: Uint8Array) => Promise<void>;
+  exec: (args: string[]) => Promise<number>;
+  readFile: (path: string) => Promise<Uint8Array | string>;
+  deleteFile?: (path: string) => Promise<void>;
+  terminate?: () => void;
+};
+
+type FFmpegModule = { FFmpeg: new () => FFmpegInstance };
+type FFmpegUtilModule = {
+  fetchFile: (file: Blob | File | string) => Promise<Uint8Array>;
+  toBlobURL: (url: string, mimeType: string) => Promise<string>;
+};
+
+const FFMPEG_MODULE_URL = "https://esm.sh/@ffmpeg/ffmpeg@0.12.15";
+const FFMPEG_UTIL_URL = "https://esm.sh/@ffmpeg/util@0.12.2";
+const FFMPEG_CORE_BASE_URL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
+
 function waitForVideo(video: HTMLVideoElement, eventName: "loadedmetadata" | "loadeddata" | "seeked", timeoutMs = 10000) {
   return new Promise<void>((resolve, reject) => {
     const done = () => finish();
@@ -49,6 +68,74 @@ async function readVideoDuration(file: File) {
     URL.revokeObjectURL(url);
     video.removeAttribute("src");
     video.load();
+  }
+}
+
+async function canDecodeVideoFrame(file: File) {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  video.playsInline = true;
+  video.src = url;
+  try {
+    await waitForVideo(video, "loadedmetadata", 8000);
+    if (!Number.isFinite(video.duration) || video.duration <= 0) return false;
+    const safeEnd = Math.max(0, video.duration - 0.05);
+    video.currentTime = Math.min(Math.max(video.duration * 0.05, 0.03), safeEnd);
+    await waitForVideo(video, "seeked", 8000);
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      await waitForVideo(video, "loadeddata", 8000);
+    }
+    return video.videoWidth > 0 && video.videoHeight > 0;
+  } catch {
+    return false;
+  } finally {
+    URL.revokeObjectURL(url);
+    video.removeAttribute("src");
+    video.load();
+  }
+}
+
+async function transcodeVideoForBrowser(file: File) {
+  const [ffmpegModule, utilModule] = await Promise.all([
+    import(/* @vite-ignore */ FFMPEG_MODULE_URL) as Promise<FFmpegModule>,
+    import(/* @vite-ignore */ FFMPEG_UTIL_URL) as Promise<FFmpegUtilModule>,
+  ]);
+  const ffmpeg = new ffmpegModule.FFmpeg();
+  const inputName = `input-${crypto.randomUUID()}${file.name.toLowerCase().endsWith(".mov") ? ".mov" : ".mp4"}`;
+  const outputName = `compatible-${crypto.randomUUID()}.mp4`;
+  try {
+    const [coreURL, wasmURL] = await Promise.all([
+      utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.js`, "text/javascript"),
+      utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.wasm`, "application/wasm"),
+    ]);
+    await ffmpeg.load({ coreURL, wasmURL });
+    await ffmpeg.writeFile(inputName, await utilModule.fetchFile(file));
+    const exitCode = await ffmpeg.exec([
+      "-i", inputName,
+      "-map", "0:v:0",
+      "-map", "0:a?",
+      "-c:v", "libx264",
+      "-preset", "veryfast",
+      "-crf", "20",
+      "-pix_fmt", "yuv420p",
+      "-c:a", "aac",
+      "-b:a", "128k",
+      "-movflags", "+faststart",
+      outputName,
+    ]);
+    if (exitCode !== 0) throw new Error("video_transcode_failed");
+    const result = await ffmpeg.readFile(outputName);
+    if (!(result instanceof Uint8Array) || result.byteLength === 0) throw new Error("video_transcode_failed");
+    const copy = new Uint8Array(result.byteLength);
+    copy.set(result);
+    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9._-]/g, "_") || "video";
+    return new File([copy.buffer], `${base}-compatible.mp4`, { type: "video/mp4" });
+  } finally {
+    try { await ffmpeg.deleteFile?.(inputName); } catch { /* best effort */ }
+    try { await ffmpeg.deleteFile?.(outputName); } catch { /* best effort */ }
+    ffmpeg.terminate?.();
   }
 }
 
@@ -147,11 +234,31 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       return;
     }
 
-    onChange({ progress: 0, stage: isVideo ? "Preparando vídeo" : "Preparando upload" });
-    const clientDuration = isVideo ? await readVideoDuration(file) : null;
+    onChange({ progress: 0, stage: isVideo ? "Verificando compatibilidade do vídeo" : "Preparando upload" });
+
+    let uploadFile = file;
+    if (isVideo) {
+      const compatible = isVideo ? await canDecodeVideoFrame(file) : true;
+      try {
+        const uploadFileCandidate = isVideo && !compatible
+          ? await (async () => {
+            onChange({ progress: 0, stage: "Convertendo vídeo para compatibilidade" });
+            onNotify("Convertendo vídeo para MP4 compatível…");
+            return transcodeVideoForBrowser(file);
+          })()
+          : file;
+        uploadFile = await uploadFileCandidate;
+      } catch {
+        onChange({ progress: undefined, stage: "Vídeo incompatível com o navegador" });
+        onNotify("Não foi possível converter esse vídeo automaticamente. Tente exportar como MP4/H.264.");
+        return;
+      }
+    }
+
+    const clientDuration = isVideo ? await readVideoDuration(uploadFile) : null;
 
     const form = new FormData();
-    form.append("file", file);
+    form.append("file", uploadFile);
     form.append("projectId", projectId);
     if (clientDuration != null) form.append("durationSeconds", String(clientDuration));
 
