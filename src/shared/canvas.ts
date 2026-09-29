@@ -1,5 +1,5 @@
 import { DEFAULT_IMAGE_ANIMATION_CONFIG, parseImageAnimationConfig, type ImageAnimationConfig } from "./image-animation-config";
-import { parseImageGenerationConfig, type ImageGenerationConfig } from "./image-generation-config";
+import { DEFAULT_IMAGE_GENERATION_CONFIG, parseImageGenerationConfig, type ImageGenerationConfig } from "./image-generation-config";
 import { DEFAULT_MOTION_VIDEO_CONFIG, parseMotionVideoGenerationConfig, type MotionVideoGenerationConfig } from "./video-generation-config";
 
 export type CanvasNodeKind =
@@ -168,9 +168,8 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
   const generationId = typeof raw.generationId === "string" ? raw.generationId : undefined;
   const generationStatus = typeof raw.generationStatus === "string" ? raw.generationStatus as CanvasRunStatus : undefined;
   const imageGenerationConfig = kind === "image" || kind === "result_image"
-    ? parseImageGenerationConfig(raw.imageGenerationConfig)
+    ? (parseImageGenerationConfig(raw.imageGenerationConfig) ?? { ...DEFAULT_IMAGE_GENERATION_CONFIG })
     : undefined;
-  if (kind === "image" && !imageGenerationConfig) return null;
   const videoGenerationConfig = kind === "video_replicate" || kind === "result_video"
     ? (parseMotionVideoGenerationConfig(raw.videoGenerationConfig) ?? { ...DEFAULT_MOTION_VIDEO_CONFIG })
     : undefined;
@@ -202,7 +201,7 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     imageAnimationConfig,
     estimatedCredits: typeof raw.estimatedCredits === "number" ? raw.estimatedCredits : null,
     actualCredits: typeof raw.actualCredits === "number" ? raw.actualCredits : null,
-    imageGenerationConfig: imageGenerationConfig ?? undefined,
+    imageGenerationConfig,
     runId: typeof raw.runId === "string" ? raw.runId : generationId,
     runStatus: typeof raw.runStatus === "string" ? raw.runStatus as CanvasRunStatus : generationStatus,
     progress: typeof raw.progress === "number" ? raw.progress : undefined,
@@ -216,13 +215,17 @@ export function parseCanvasBoard(value: unknown): CanvasBoard | null {
   if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges) || !raw.viewport || typeof raw.viewport !== "object") return null;
   if (raw.version !== 1 && raw.version !== 2) return null;
 
-  const nodes = raw.nodes.map((item) => item && typeof item === "object" ? normalizeNode(item as Record<string, unknown>) : null);
-  if (nodes.some((node) => !node)) return null;
+  const nodes = raw.nodes
+    .map((item) => item && typeof item === "object" ? normalizeNode(item as Record<string, unknown>) : null)
+    .filter((node): node is CanvasNode => node !== null);
+  if (raw.nodes.length > 0 && nodes.length === 0) return null;
 
+  const nodeIds = new Set(nodes.map((node) => node.id));
   const edges = raw.edges.filter((item): item is CanvasEdge => {
     if (!item || typeof item !== "object") return false;
     const edge = item as Record<string, unknown>;
-    return typeof edge.id === "string" && typeof edge.source === "string" && typeof edge.target === "string" && typeof edge.role === "string";
+    return typeof edge.id === "string" && typeof edge.source === "string" && typeof edge.target === "string" && typeof edge.role === "string"
+      && nodeIds.has(edge.source) && nodeIds.has(edge.target);
   });
 
   const viewport = raw.viewport as Record<string, unknown>;
@@ -233,7 +236,7 @@ export function parseCanvasBoard(value: unknown): CanvasBoard | null {
       y: typeof viewport.y === "number" ? viewport.y : 0,
       zoom: typeof viewport.zoom === "number" ? viewport.zoom : 0.8,
     },
-    nodes: nodes as CanvasNode[],
+    nodes,
     edges,
   };
 }
