@@ -8,6 +8,7 @@ import type {
   GenerationReferenceSnapshot,
 } from "../shared/generation";
 import { DEFAULT_IMAGE_GENERATION_CONFIG } from "../shared/image-generation-config";
+import { DEFAULT_MOTION_VIDEO_CONFIG } from "../shared/video-generation-config";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket };
 type CanvasRow = { board_json: string };
@@ -17,6 +18,7 @@ type MediaRow = {
   mime_type: string;
   size_bytes: number;
   media_kind: "image" | "video";
+  duration_seconds: number | null;
 };
 type DnaRow = {
   traits_json: string;
@@ -43,16 +45,20 @@ async function readCanvas(db: D1Database, projectId: string): Promise<CanvasBoar
 
 async function findMedia(db: D1Database, id: string, projectId: string): Promise<MediaRow | null> {
   const input = await db.prepare(
-    `SELECT id,r2_key,mime_type,size_bytes,media_kind FROM canvas_input_assets WHERE id=?1 AND project_id=?2`,
+    `SELECT id,r2_key,mime_type,size_bytes,media_kind,duration_seconds FROM canvas_input_assets WHERE id=?1 AND project_id=?2`,
   ).bind(id, projectId).first<MediaRow>();
   if (input) return input;
   const result = await db.prepare(
-    `SELECT id,r2_key,mime_type,size_bytes,'image' AS media_kind FROM generation_results WHERE id=?1 AND project_id=?2`,
+    `SELECT id,r2_key,mime_type,size_bytes,
+            CASE WHEN mime_type LIKE 'video/%' THEN 'video' ELSE 'image' END AS media_kind,
+            NULL AS duration_seconds
+     FROM generation_results WHERE id=?1 AND project_id=?2`,
   ).bind(id, projectId).first<MediaRow>();
   if (result) return result;
   const library = await db.prepare(
     `SELECT id,r2_key,mime_type,size_bytes,
-            CASE WHEN kind='video' THEN 'video' ELSE 'image' END AS media_kind
+            CASE WHEN kind='video' THEN 'video' ELSE 'image' END AS media_kind,
+            NULL AS duration_seconds
      FROM library_assets WHERE id=?1`,
   ).bind(id).first<MediaRow>();
   return library ?? null;
@@ -180,6 +186,7 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
       mediaKind: media?.media_kind ?? null,
       mimeType: media?.mime_type ?? null,
       sizeBytes: media?.size_bytes ?? null,
+      durationSeconds: media?.duration_seconds ?? null,
     });
   }
 
@@ -210,27 +217,55 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
         mediaKind: media.media_kind,
         mimeType: media.mime_type,
         sizeBytes: media.size_bytes,
+        durationSeconds: null,
       });
     }
   }
+
   const imageReferences = references.filter((reference, index, all) => reference.mediaKind === "image" && !!reference.assetId && all.findIndex((candidate) => candidate.mediaKind === "image" && candidate.assetId === reference.assetId) === index);
   if (kind === "image" && imageReferences.length > 10) {
     issues.push({ code: "image_reference_limit_exceeded", message: "O fluxo permite até 10 imagens de referência por geração." });
   }
+
   const imageGenerationConfig = kind === "image" ? (source.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG) : undefined;
+  const videoGenerationConfig = kind === "video_replicate" ? (source.videoGenerationConfig ?? DEFAULT_MOTION_VIDEO_CONFIG) : undefined;
   const imageDirection = kind === "image" ? [
     direction,
     `Controles do Canvas: composição ${source.composition}; roupa ${source.clothes}; cenário ${source.scene}; identidade ${usesDna ? "MAJU canônica" : "livre"}.`,
     dna ? `Identidade canônica MAJU (siga estas características e regras):\n${JSON.stringify({ traits: dna.traits, rules: dna.rules })}` : "",
     imageReferences.map((reference, index) => `Referência ${index + 1} (${reference.name}; papel: ${reference.role})${reference.text ? `: ${reference.text}` : "."}`).join("\n"),
   ].filter(Boolean).join("\n\n").trim() : direction;
+
+  let finalPrompt = imageDirection;
   if (kind === "video_replicate") {
     const sourceVideo = references.find((ref) => ref.role === "source");
-    if (!sourceVideo?.assetId) issues.push({ code: "video_source_required", message: "Conecte um vídeo fonte ao bloco Replicar." });
-    else if (sourceVideo.mediaKind !== "video") issues.push({ code: "video_source_must_be_video", message: "A fonte do bloco Replicar precisa ser um vídeo válido.", assetId: sourceVideo.assetId });
     const anchor = references.find((ref) => ref.role === "anchor");
-    if (anchor?.assetId && anchor.mediaKind !== "image") issues.push({ code: "video_anchor_must_be_image", message: "A âncora manual precisa ser uma imagem válida.", assetId: anchor.assetId });
+    if (!sourceVideo?.assetId) {
+      issues.push({ code: "video_source_required", message: "Conecte um vídeo fonte ao bloco Replicar." });
+    } else if (sourceVideo.mediaKind !== "video") {
+      issues.push({ code: "video_source_must_be_video", message: "A fonte do bloco Replicar precisa ser um vídeo válido.", assetId: sourceVideo.assetId });
+    } else {
+      const duration = sourceVideo.durationSeconds;
+      if (duration == null) issues.push({ code: "video_duration_required", message: "Não foi possível confirmar a duração do vídeo fonte.", assetId: sourceVideo.assetId });
+      else {
+        if (duration < 3) issues.push({ code: "video_too_short", message: "O Motion Transfer precisa de um vídeo com pelo menos 3 segundos.", assetId: sourceVideo.assetId });
+        const maxDuration = videoGenerationConfig?.characterOrientation === "image" ? 10 : 30;
+        if (duration > maxDuration) issues.push({ code: "video_too_long", message: `Com orientação ${videoGenerationConfig?.characterOrientation === "image" ? "pela imagem" : "pelo vídeo"}, use um vídeo de até ${maxDuration} segundos.`, assetId: sourceVideo.assetId });
+      }
+      if ((sourceVideo.sizeBytes ?? 0) > 40 * 1024 * 1024) issues.push({ code: "video_source_too_large", message: "Para o processamento seguro no Studio, use um vídeo fonte de até 40 MB.", assetId: sourceVideo.assetId });
+    }
+    if (!anchor?.assetId) {
+      issues.push({ code: "video_anchor_required", message: "Conecte uma imagem da MAJU ao bloco Replicar como Âncora." });
+    } else if (anchor.mediaKind !== "image") {
+      issues.push({ code: "video_anchor_must_be_image", message: "A âncora do Motion Transfer precisa ser uma imagem válida.", assetId: anchor.assetId });
+    }
+    finalPrompt = [
+      direction || "Transfira fielmente o movimento do vídeo de referência para a personagem da imagem âncora.",
+      dna ? `Preserve a identidade canônica MAJU e não redesenhe rosto, corpo ou cabelo. Regras: ${JSON.stringify(dna.rules)}` : "Preserve fielmente a identidade e aparência da imagem âncora.",
+      "Preserve o movimento, ritmo corporal e timing do vídeo fonte. Evite alterar proporções corporais ou inventar acessórios.",
+    ].filter(Boolean).join("\n\n");
   }
+
   if (kind === "video_animate") {
     const anchor = references.find((ref) => ref.role === "anchor" || ref.role === "source");
     if (!anchor?.assetId) issues.push({ code: "video_anchor_required", message: "Conecte uma imagem ao bloco Animar." });
@@ -243,7 +278,7 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
     projectId,
     sourceNodeId,
     kind,
-    prompt: imageDirection,
+    prompt: finalPrompt,
     controls: {
       composition: source.composition,
       clothes: source.clothes,
@@ -251,6 +286,7 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
       identity: usesDna ? "maju" : "free",
     },
     imageGenerationConfig,
+    videoGenerationConfig,
     references,
     dna,
     ready: issues.length === 0,
