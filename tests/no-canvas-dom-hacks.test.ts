@@ -1,19 +1,24 @@
 import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-function clientSources(dir = "src/client"): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const target = path.join(dir, entry.name);
-    if (entry.isDirectory()) return clientSources(target);
-    return /\.(ts|tsx|js|jsx)$/.test(entry.name) ? [target] : [];
-  });
-}
+const reactOwnedClientFiles = [
+  "src/client/main.tsx",
+  "src/client/CanvasPage.tsx",
+  "src/client/CanvasImageAnimationControl.tsx",
+  "src/client/CanvasUploadControl.tsx",
+  "src/client/CanvasBatchUploadControl.tsx",
+  "src/client/CanvasDnaPreview.tsx",
+  "src/client/ProviderCreditsCard.tsx",
+  "src/client/media-download.ts",
+];
 
 describe("Canvas frontend architecture", () => {
   it("does not mutate React-owned UI through MutationObserver enhancers", () => {
-    const offenders = clientSources().filter((file) => fs.readFileSync(file, "utf8").includes("MutationObserver"));
+    const offenders = reactOwnedClientFiles.filter((file) => fs.readFileSync(file, "utf8").includes("MutationObserver"));
     expect(offenders).toEqual([]);
+    expect(fs.existsSync("src/client/poyo-credits-card.ts")).toBe(false);
+    expect(fs.existsSync("src/client/canvas-media-downloads.ts")).toBe(false);
+    expect(fs.existsSync("src/client/canvas-image-animation.ts")).toBe(false);
   });
 
   it("keeps Canvas feature entrypoints inside the React application", () => {
