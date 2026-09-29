@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DnaProfile } from "../shared/dna";
+import { downloadMedia, downloadMediaBatch } from "./media-download";
 import "./canvas-media.css";
 
 export function CanvasDnaPreview() {
@@ -45,6 +46,10 @@ export function CanvasDnaPreview() {
     </>;
   }
 
+  const downloadItems = profile.identityBoard
+    ? [{ url: profile.identityBoard.url, name: profile.identityBoard.name || "maju-identity-board", mediaKind: "image" as const }]
+    : fallbackAssets.map((asset) => ({ url: asset.url, name: asset.name, mediaKind: "image" as const }));
+
   return <>
     {profile.identityBoard ? (
       <img className="canvasMediaPreview dna" src={profile.identityBoard.url} alt="Identity Board da MAJU" />
@@ -55,6 +60,7 @@ export function CanvasDnaPreview() {
     ) : (
       <div className="canvasMediaEmpty dna">DNA sem imagens canônicas</div>
     )}
+    {downloadItems.length > 0 && <div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => void (downloadItems.length === 1 ? downloadMedia(downloadItems[0].url, downloadItems[0].name, "image") : downloadMediaBatch(downloadItems))}>{downloadItems.length === 1 ? "Baixar" : "Baixar mídias"}</button></div>}
     <div className="canvasStatus"><i /> DNA canônico sincronizado</div>
   </>;
 }
