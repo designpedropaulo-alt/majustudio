@@ -153,15 +153,18 @@ function enhanceAnimateNode(node: HTMLElement) {
   const modelRow = el("div", "canvasSetting");
   const modelKey = el("span"); modelKey.textContent = "Modelo";
   const modelValue = el("span");
-  modelRow.append(modelKey, modelValue);
+  modelRow.appendChild(modelKey);
+  modelRow.appendChild(modelValue);
   section.appendChild(modelRow);
 
   const resolutionRow = el("div", "canvasSetting");
   const resolutionKey = el("span"); resolutionKey.textContent = "Resolução";
   const resolution = el("select", "canvasNativeSelect");
-  resolution.append(option("720p", "720p"), option("1080p", "1080p"));
+  resolution.appendChild(option("720p", "720p"));
+  resolution.appendChild(option("1080p", "1080p"));
   resolution.value = config.resolution;
-  resolutionRow.append(resolutionKey, resolution);
+  resolutionRow.appendChild(resolutionKey);
+  resolutionRow.appendChild(resolution);
   section.appendChild(resolutionRow);
 
   const durationRow = el("div", "canvasSetting");
@@ -169,27 +172,32 @@ function enhanceAnimateNode(node: HTMLElement) {
   const duration = el("select", "canvasNativeSelect");
   for (let seconds = 3; seconds <= 15; seconds++) duration.appendChild(option(String(seconds), `${seconds}s`));
   duration.value = String(config.durationSeconds);
-  durationRow.append(durationKey, duration);
+  durationRow.appendChild(durationKey);
+  durationRow.appendChild(duration);
   section.appendChild(durationRow);
 
   const movementRow = el("div", "canvasSetting");
   const movementKey = el("span"); movementKey.textContent = "Movimento";
   const movement = el("select", "canvasNativeSelect");
-  movement.append(option("subtle", "Sutil"), option("natural", "Natural"), option("dynamic", "Dinâmico"));
+  movement.appendChild(option("subtle", "Sutil"));
+  movement.appendChild(option("natural", "Natural"));
+  movement.appendChild(option("dynamic", "Dinâmico"));
   movement.value = config.movement;
-  movementRow.append(movementKey, movement);
+  movementRow.appendChild(movementKey);
+  movementRow.appendChild(movement);
   section.appendChild(movementRow);
 
   const cost = el("div", "canvasVideoCost");
   const costStrong = el("strong");
   const costDetail = el("span");
-  cost.append(costStrong, costDetail);
+  cost.appendChild(costStrong);
+  cost.appendChild(costDetail);
   section.appendChild(cost);
 
   const status = el("div", "canvasStatus");
   const dot = el("i");
-  const statusText = document.createTextNode("Pronto para animar imagem");
-  status.append(dot, statusText);
+  status.appendChild(dot);
+  status.appendChild(document.createTextNode("Pronto para animar imagem"));
   section.appendChild(status);
 
   const button = el("button", "canvasActionButton primary");
