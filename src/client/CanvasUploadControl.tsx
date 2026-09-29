@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import type { CanvasNode } from "../shared/canvas";
+import { useRef, useState } from "react";
+import { parseCanvasBoard, type CanvasNode } from "../shared/canvas";
 import "./canvas-media.css";
 
 type Props = {
@@ -17,28 +17,53 @@ type CanvasAsset = {
   durationSeconds: number | null;
 };
 
-async function videoFrame(file: File) {
+function waitForVideo(video: HTMLVideoElement, eventName: "loadedmetadata" | "seeked", timeoutMs = 10000) {
+  return new Promise<void>((resolve, reject) => {
+    const done = () => finish();
+    const fail = () => finish(new Error("video_read_failed"));
+    const timer = window.setTimeout(() => finish(new Error("video_timeout")), timeoutMs);
+    const finish = (error?: Error) => {
+      window.clearTimeout(timer);
+      video.removeEventListener(eventName, done);
+      video.removeEventListener("error", fail);
+      error ? reject(error) : resolve();
+    };
+    video.addEventListener(eventName, done, { once: true });
+    video.addEventListener("error", fail, { once: true });
+  });
+}
+
+async function readVideoDuration(file: File) {
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
   video.preload = "metadata";
   video.muted = true;
   video.playsInline = true;
   video.src = url;
-
-  const wait = (name: "loadedmetadata" | "seeked") => new Promise<void>((resolve, reject) => {
-    const cleanup = () => { video.removeEventListener(name, done); video.removeEventListener("error", fail); };
-    const done = () => { cleanup(); resolve(); };
-    const fail = () => { cleanup(); reject(new Error("video_frame_extract_failed")); };
-    video.addEventListener(name, done, { once: true });
-    video.addEventListener("error", fail, { once: true });
-  });
-
   try {
-    await wait("loadedmetadata");
+    await waitForVideo(video, "loadedmetadata", 7000);
+    return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+    video.removeAttribute("src");
+    video.load();
+  }
+}
+
+async function extractFrameFromVideo(assetUrl: string, name: string) {
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  video.playsInline = true;
+  video.src = assetUrl;
+  try {
+    await waitForVideo(video, "loadedmetadata");
     if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth || !video.videoHeight) throw new Error("video_frame_extract_failed");
     const safeEnd = Math.max(0, video.duration - 0.05);
-    video.currentTime = Math.min(Math.max(video.duration * 0.05, 0.05), safeEnd);
-    await wait("seeked");
+    video.currentTime = Math.min(Math.max(video.duration * 0.1, 0.05), safeEnd);
+    await waitForVideo(video, "seeked");
 
     const maxEdge = 2048;
     const scale = Math.min(1, maxEdge / Math.max(video.videoWidth, video.videoHeight));
@@ -50,19 +75,62 @@ async function videoFrame(file: File) {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("video_frame_extract_failed");
     context.drawImage(video, 0, 0, width, height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.94));
     if (!blob?.size) throw new Error("video_frame_extract_failed");
-    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9._-]/g, "_") || "video";
-    return new File([blob], `${base}-source-frame.jpg`, { type: "image/jpeg" });
+    const base = name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9._-]/g, "_") || "video";
+    return new File([blob], `${base}-frame.jpg`, { type: "image/jpeg" });
   } finally {
-    URL.revokeObjectURL(url);
     video.removeAttribute("src");
     video.load();
   }
 }
 
+async function uploadImageAsset(projectId: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("projectId", projectId);
+  const response = await fetch("/api/canvas-assets", { method: "POST", body: form });
+  const body = await response.json().catch(() => null) as { asset?: CanvasAsset; error?: string } | null;
+  if (!response.ok || !body?.asset) throw new Error(body?.error || "frame_upload_failed");
+  return body.asset;
+}
+
+async function appendFrameNode(projectId: string, sourceNode: CanvasNode, asset: CanvasAsset) {
+  const response = await fetch(`/api/projects/${projectId}/canvas`, { cache: "no-store" });
+  const payload = await response.json().catch(() => null) as { board?: unknown } | null;
+  const board = parseCanvasBoard(payload?.board);
+  if (!response.ok || !board) throw new Error("canvas_load_failed");
+
+  const frameNode: CanvasNode = {
+    id: crypto.randomUUID(),
+    kind: "upload",
+    x: sourceNode.x + 340,
+    y: sourceNode.y,
+    title: "Frame extraído",
+    text: "",
+    composition: "free",
+    clothes: "free",
+    scene: "free",
+    identity: "maju",
+    assetId: asset.id,
+    assetUrl: asset.url,
+    assetMediaKind: "image",
+    progress: 100,
+    stage: "Frame extraído do vídeo",
+  };
+  const next = { ...board, nodes: [...board.nodes, frameNode] };
+  const save = await fetch(`/api/projects/${projectId}/canvas`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ board: next }),
+  });
+  if (!save.ok) throw new Error("canvas_save_failed");
+  localStorage.setItem(`majustudio-canvas:${projectId}`, JSON.stringify(next));
+}
+
 export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [extractingFrame, setExtractingFrame] = useState(false);
 
   const upload = async (file: File) => {
     const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(file.name);
@@ -72,21 +140,13 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       return;
     }
 
-    onChange({ progress: 0, stage: isVideo ? "Extraindo frame do vídeo" : "Preparando upload" });
-    let frame: File | null = null;
-    if (isVideo) {
-      try { frame = await videoFrame(file); }
-      catch {
-        onChange({ progress: undefined, stage: "Falha ao preparar vídeo" });
-        onNotify("Não foi possível extrair o frame de referência do vídeo.");
-        return;
-      }
-    }
+    onChange({ progress: 0, stage: isVideo ? "Preparando vídeo" : "Preparando upload" });
+    const clientDuration = isVideo ? await readVideoDuration(file) : null;
 
     const form = new FormData();
     form.append("file", file);
     form.append("projectId", projectId);
-    if (frame) form.append("frame", frame);
+    if (clientDuration != null) form.append("durationSeconds", String(clientDuration));
 
     const request = new XMLHttpRequest();
     request.open("POST", "/api/canvas-assets");
@@ -95,7 +155,7 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     request.upload.addEventListener("progress", (event) => {
       if (!event.lengthComputable) return;
       const progress = Math.max(1, Math.min(99, Math.round((event.loaded / event.total) * 100)));
-      onChange({ progress, stage: "Enviando referência" });
+      onChange({ progress, stage: isVideo ? "Enviando vídeo" : "Enviando referência" });
     });
 
     request.addEventListener("load", () => {
@@ -103,10 +163,12 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       if (request.status < 200 || request.status >= 300 || !body?.asset) {
         onChange({ progress: undefined, stage: "Falha no upload" });
         const message = body?.error === "video_duration_unavailable"
-          ? "Não foi possível medir a duração real do vídeo."
-          : body?.error === "video_source_frame_required" || body?.error === "invalid_video_source_frame"
-            ? "Não foi possível preparar o frame de referência do vídeo."
-            : "Não foi possível enviar a referência.";
+          ? "Não foi possível medir a duração do vídeo. Tente MP4/H.264."
+          : body?.error === "invalid_file_size"
+            ? "O arquivo excede o limite de upload."
+            : body?.error === "invalid_video_content"
+              ? "Formato de vídeo não reconhecido. Tente MP4 ou MOV."
+              : `Não foi possível enviar o arquivo${body?.error ? ` (${body.error})` : ""}.`;
         onNotify(message);
         return;
       }
@@ -114,12 +176,13 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
         assetId: body.asset.id,
         assetUrl: body.asset.url,
         assetMediaKind: body.asset.mediaKind,
+        videoDurationSeconds: body.asset.mediaKind === "video" && body.asset.durationSeconds != null ? body.asset.durationSeconds : undefined,
         progress: 100,
         stage: body.asset.mediaKind === "video" && body.asset.durationSeconds != null
           ? `Vídeo pronto · ${body.asset.durationSeconds.toFixed(1)}s`
           : "Referência pronta",
       });
-      onNotify("Referência adicionada");
+      onNotify(body.asset.mediaKind === "video" ? "Vídeo adicionado" : "Referência adicionada");
     });
 
     request.addEventListener("error", () => {
@@ -128,6 +191,23 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     });
 
     request.send(form);
+  };
+
+  const extractFrame = async () => {
+    if (extractingFrame || node.assetMediaKind !== "video" || !node.assetUrl) return;
+    setExtractingFrame(true);
+    onNotify("Extraindo frame do vídeo…");
+    try {
+      const frame = await extractFrameFromVideo(node.assetUrl, node.title || "video");
+      const asset = await uploadImageAsset(projectId, frame);
+      await appendFrameNode(projectId, node, asset);
+      onNotify("Frame extraído e criado em outro bloco");
+      window.setTimeout(() => window.location.reload(), 250);
+    } catch {
+      onNotify("Falha ao extrair o frame do vídeo.");
+    } finally {
+      setExtractingFrame(false);
+    }
   };
 
   return <>
@@ -146,6 +226,7 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     <button className="canvasActionButton" type="button" disabled={node.progress !== undefined && node.progress < 100} onClick={() => inputRef.current?.click()}>
       {node.progress !== undefined && node.progress < 100 ? `${node.progress}%` : node.assetId ? "Trocar arquivo" : "Escolher arquivo"}
     </button>
+    {node.assetMediaKind === "video" && node.assetUrl && <button className="canvasActionButton" type="button" disabled={extractingFrame} onClick={() => void extractFrame()}>{extractingFrame ? "Extraindo frame…" : "Extrair frame"}</button>}
     <div className="canvasStatus"><i /> {node.stage || (node.assetId ? "Referência pronta" : "Aguardando arquivo")}</div>
   </>;
 }
