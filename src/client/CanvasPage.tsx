@@ -13,15 +13,32 @@ import {
   type CanvasNodeKind,
 } from "../shared/canvas";
 import { CanvasBatchUploadControl } from "./CanvasBatchUploadControl";
+import { CanvasContextInspector } from "./CanvasContextInspector";
 import { CanvasDnaPreview } from "./CanvasDnaPreview";
-import { CanvasImageAnimationControl } from "./CanvasImageAnimationControl";
-import { CanvasMotionTransferControl } from "./CanvasMotionTransferControl";
 import { CanvasUploadControl } from "./CanvasUploadControl";
-import { StudioSelect } from "./StudioSelect";
-import { executeCanvasImageGeneration } from "./generation-client";
-import { DEFAULT_IMAGE_ANIMATION_CONFIG } from "../shared/image-animation-config";
-import { DEFAULT_IMAGE_GENERATION_CONFIG, IMAGE_ASPECT_RATIOS, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, estimatedImageCredits, type ImageGenerationConfig } from "../shared/image-generation-config";
+import { ProviderCreditsCard } from "./ProviderCreditsCard";
+import {
+  executeCanvasImageAnimation,
+  executeCanvasImageGeneration,
+  executeCanvasVideoReplication,
+} from "./generation-client";
+import {
+  DEFAULT_IMAGE_ANIMATION_CONFIG,
+  estimatedImageAnimationCredits,
+} from "../shared/image-animation-config";
+import {
+  DEFAULT_IMAGE_GENERATION_CONFIG,
+  estimatedImageCredits,
+} from "../shared/image-generation-config";
+import {
+  DEFAULT_MOTION_VIDEO_CONFIG,
+  estimatedMotionCredits,
+} from "../shared/video-generation-config";
 import "./canvas.css";
+import "./canvas-contextual.css";
+
+// The full advanced pipelines remain owned by CanvasMotionTransferControl and
+// CanvasImageAnimationControl, rendered through CanvasContextInspector.
 
 type Theme = "light" | "dark";
 type Props = { project: Project; theme: Theme; onTheme: () => void; onExit: () => void };
@@ -33,18 +50,19 @@ type NodeSize = { width: number; height: number };
 
 const WORLD_W = 7000;
 const WORLD_H = 5000;
-const NODE_W = 286;
+const NODE_W = 190;
+const DRAG_NODE_MIME = "application/x-majustudio-node-kind";
 const NODE_LABEL: Record<CanvasNodeKind, string> = {
-  text: "Texto", image: "Imagem", reference_batch: "Lote de Referências", upload: "Upload", dna: "DNA MAJU",
-  video_replicate: "Vídeo — Replicar", video_animate: "Vídeo — Animar", result_image: "Resultado imagem",
+  text: "Texto", image: "Imagem IA", reference_batch: "Lote de Referências", upload: "Upload", dna: "DNA MAJU",
+  video_replicate: "Replicar movimento", video_animate: "Animar imagem", result_image: "Resultado imagem",
   result_batch: "Resultado em Massa", result_video: "Resultado vídeo", note: "Nota",
 };
 const ROLE_LABEL: Record<CanvasEdgeRole, string> = {
-  prompt: "Prompt", reference: "Principal", composition: "Composição", clothes: "Roupa", scene: "Cenário",
+  prompt: "Prompt", reference: "Referência", composition: "Composição", clothes: "Roupa", scene: "Cenário",
   face: "Rosto", body: "Corpo", identity: "Identidade", source: "Fonte", anchor: "Âncora", frame: "Frame",
   batch: "Lote", other: "Outra", result: "Resultado",
 };
-const PALETTE_KINDS: CanvasNodeKind[] = ["text", "image", "reference_batch", "video_replicate", "video_animate", "upload", "dna", "note"];
+const PALETTE_KINDS: CanvasNodeKind[] = ["upload", "text", "image", "video_animate", "video_replicate", "dna", "reference_batch", "note"];
 
 function makeNode(kind: CanvasNodeKind, x: number, y: number): CanvasNode {
   const isVideo = kind === "video_replicate" || kind === "video_animate";
@@ -55,6 +73,7 @@ function makeNode(kind: CanvasNodeKind, x: number, y: number): CanvasNode {
     resultItems: kind === "result_batch" ? [] : undefined,
     videoEngine: isVideo ? "kling" : undefined,
     videoDurationSeconds: kind === "video_animate" ? 5 : undefined,
+    videoGenerationConfig: kind === "video_replicate" ? { ...DEFAULT_MOTION_VIDEO_CONFIG } : undefined,
     imageAnimationConfig: kind === "video_animate" ? { ...DEFAULT_IMAGE_ANIMATION_CONFIG } : undefined,
     estimatedCredits: undefined,
     imageGenerationConfig: kind === "image" ? { ...DEFAULT_IMAGE_GENERATION_CONFIG } : undefined,
@@ -68,13 +87,19 @@ function loadBoard(projectId: string): CanvasBoard {
 }
 function paletteDescription(kind: CanvasNodeKind) {
   if (kind === "reference_batch") return "Várias referências";
-  if (kind === "video_replicate") return "Preparar replicação de movimento";
-  if (kind === "video_animate") return "Preparar animação de imagem";
-  if (kind === "image") return "Preparar geração de imagem";
+  if (kind === "video_replicate") return "Motion Transfer";
+  if (kind === "video_animate") return "Imagem → vídeo";
+  if (kind === "image") return "Geração de imagem";
   if (kind === "text") return "Prompt / direção";
   if (kind === "upload") return "Imagem ou vídeo";
   if (kind === "dna") return "Identidade oficial";
   return "Organização";
+}
+function qualityLabel(value: string) {
+  return value === "xhigh" ? "XHigh" : value === "max" ? "Max" : value[0].toUpperCase() + value.slice(1);
+}
+function movementLabel(value: string) {
+  return value === "subtle" ? "Sutil" : value === "dynamic" ? "Dinâmico" : "Natural";
 }
 
 export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
@@ -140,6 +165,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   }, [edges, nodes, persistBoard, serverLoaded, viewport]);
 
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+  const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) ?? null : null;
 
   useEffect(() => {
     const world = worldRef.current;
@@ -167,28 +193,6 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     return edge ? nodeMap.get(edge.source)?.assetId : undefined;
   }, [edges, nodeMap]);
   const hasRole = useCallback((nodeId: string, role: CanvasEdgeRole) => edges.some((edge) => edge.target === nodeId && edge.role === role), [edges]);
-  const runImageGeneration = useCallback(async (nodeId: string) => {
-    if (runningGenerationNodeId) return;
-    setRunningGenerationNodeId(nodeId);
-    setSaveLabel("Gerando…");
-    try {
-      const board: CanvasBoard = { version: 2, viewport, nodes, edges };
-      const outcome = await executeCanvasImageGeneration({
-        projectId: project.id,
-        sourceNodeId: nodeId,
-        board,
-      });
-      applyServerBoard(outcome.board);
-      setSaveLabel("Salvo automaticamente");
-      notify("Imagem gerada e adicionada ao Canvas");
-    } catch (error) {
-      setSaveLabel("Erro na geração");
-      notify(error instanceof Error ? error.message : "Falha ao gerar imagem");
-    } finally {
-      setRunningGenerationNodeId(null);
-    }
-  }, [applyServerBoard, edges, nodes, notify, project.id, runningGenerationNodeId, viewport]);
-
   const batchCountFor = useCallback((nodeId: string) => {
     let total = 0;
     for (const edge of edges) if (edge.target === nodeId && edge.role === "batch") {
@@ -198,46 +202,97 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     return total;
   }, [edges, nodeMap]);
 
+  const runImageGeneration = useCallback(async (nodeId: string) => {
+    if (runningGenerationNodeId) return;
+    setRunningGenerationNodeId(nodeId);
+    setSaveLabel("Gerando…");
+    try {
+      const board: CanvasBoard = { version: 2, viewport, nodes, edges };
+      const outcome = await executeCanvasImageGeneration({ projectId: project.id, sourceNodeId: nodeId, board });
+      applyServerBoard(outcome.board);
+      setSaveLabel("Salvo automaticamente");
+      notify("Imagem gerada e adicionada ao Canvas");
+    } catch (error) {
+      setSaveLabel("Erro na geração");
+      notify(error instanceof Error ? error.message : "Falha ao gerar imagem");
+    } finally { setRunningGenerationNodeId(null); }
+  }, [applyServerBoard, edges, nodes, notify, project.id, runningGenerationNodeId, viewport]);
+
+  const runImageAnimation = useCallback(async (nodeId: string) => {
+    if (runningGenerationNodeId) return;
+    const node = nodeMap.get(nodeId); if (!node) return;
+    const sourceAssetId = assetForRoles(nodeId, ["anchor", "source"]);
+    if (!sourceAssetId) { notify("Conecte uma imagem ao bloco Animar."); return; }
+    const config = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
+    setRunningGenerationNodeId(nodeId); setSaveLabel("Gerando animação…");
+    try {
+      const board: CanvasBoard = { version: 2, viewport, nodes, edges };
+      const outcome = await executeCanvasImageAnimation({ projectId: project.id, sourceNodeId: nodeId, board, config });
+      applyServerBoard(outcome.board); setSaveLabel("Salvo automaticamente"); notify("Animação concluída e adicionada ao Canvas");
+    } catch (error) {
+      setSaveLabel("Erro na animação"); notify(error instanceof Error ? error.message : "Falha ao animar imagem");
+    } finally { setRunningGenerationNodeId(null); }
+  }, [applyServerBoard, assetForRoles, edges, nodeMap, nodes, notify, project.id, runningGenerationNodeId, viewport]);
+
+  const runMotionTransfer = useCallback(async (nodeId: string) => {
+    if (runningGenerationNodeId) return;
+    const node = nodeMap.get(nodeId); if (!node) return;
+    const sourceAssetId = assetForRoles(nodeId, ["source"]);
+    if (!sourceAssetId) { notify("Conecte o vídeo de movimento ao bloco Replicar."); return; }
+    if (!hasRole(nodeId, "anchor")) { notify("Conecte uma imagem da MAJU como Âncora."); return; }
+    const config = node.videoGenerationConfig ?? DEFAULT_MOTION_VIDEO_CONFIG;
+    const sourceNode = nodes.find((candidate) => candidate.assetId === sourceAssetId);
+    const durationText = sourceNode?.stage?.match(/(\d+(?:\.\d+)?)s/)?.[1];
+    const duration = sourceNode?.videoDurationSeconds ?? (durationText ? Number(durationText) : null);
+    const maxSeconds = config.characterOrientation === "image" ? 10 : 30;
+    if (duration != null && duration > maxSeconds) { notify(`Este modo aceita no máximo ${maxSeconds}s. Use um vídeo menor ou altere a orientação.`); return; }
+    setRunningGenerationNodeId(nodeId); setSaveLabel("Gerando vídeo…");
+    try {
+      const board: CanvasBoard = { version: 2, viewport, nodes, edges };
+      const outcome = await executeCanvasVideoReplication({ projectId: project.id, sourceNodeId: nodeId, board });
+      applyServerBoard(outcome.board); setSaveLabel("Salvo automaticamente"); notify("Motion Transfer concluído e adicionado ao Canvas");
+    } catch (error) {
+      setSaveLabel("Erro no vídeo"); notify(error instanceof Error ? error.message : "Falha no Motion Transfer");
+    } finally { setRunningGenerationNodeId(null); }
+  }, [applyServerBoard, assetForRoles, edges, hasRole, nodeMap, nodes, notify, project.id, runningGenerationNodeId, viewport]);
+
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect(); if (!rect) return { x: 0, y: 0 };
     return { x: (clientX - rect.left - viewport.x) / viewport.zoom, y: (clientY - rect.top - viewport.y) / viewport.zoom };
   }, [viewport]);
+  const addNodeAt = useCallback((kind: CanvasNodeKind, x: number, y: number) => {
+    setNodes((current) => [...current, makeNode(kind, x, y)]);
+    setPaletteOpen(false);
+  }, []);
   const addNode = useCallback((kind: CanvasNodeKind) => {
     const rect = canvasRef.current?.getBoundingClientRect(); if (!rect) return;
     const center = screenToWorld(rect.left + rect.width * .52, rect.top + rect.height * .46);
-    setNodes((current) => [...current, makeNode(kind, center.x - NODE_W / 2, center.y - 80)]); setPaletteOpen(false);
-  }, [screenToWorld]);
+    addNodeAt(kind, center.x - NODE_W / 2, center.y - 55);
+  }, [addNodeAt, screenToWorld]);
   const addResultTarget = useCallback((source: CanvasNode, kind: "image" | "video_animate", mode: "reference" | "variation" | "animate") => {
     if (!source.assetId || !source.assetUrl) { notify("Resultado sem arquivo disponível."); return; }
     const offsetY = mode === "variation" ? 90 : mode === "animate" ? 180 : 0;
-    const target = makeNode(kind, source.x + 360, source.y + offsetY);
+    const target = makeNode(kind, source.x + 300, source.y + offsetY);
     if (kind === "image") {
       target.imageGenerationConfig = source.imageGenerationConfig ? { ...source.imageGenerationConfig } : { ...DEFAULT_IMAGE_GENERATION_CONFIG };
       if (mode === "variation") {
         target.text = "Crie uma variação desta imagem mantendo a identidade e a coerência visual. Ajuste somente o que eu descrever abaixo.";
-        target.composition = "preserve";
-        target.clothes = "preserve";
-        target.scene = "preserve";
+        target.composition = "preserve"; target.clothes = "preserve"; target.scene = "preserve";
       }
     }
     const nextEdges: CanvasEdge[] = [{ id: crypto.randomUUID(), source: source.id, target: target.id, role: kind === "video_animate" ? "anchor" : "reference" }];
     const originId = edges.find((edge) => edge.target === source.id && edge.role === "result")?.source;
     const identitySourceId = originId ? edges.find((edge) => edge.target === originId && edge.role === "identity")?.source : undefined;
     if (identitySourceId && kind === "image") nextEdges.push({ id: crypto.randomUUID(), source: identitySourceId, target: target.id, role: "identity" });
-    setNodes((current) => [...current, target]);
-    setEdges((current) => [...current, ...nextEdges]);
+    setNodes((current) => [...current, target]); setEdges((current) => [...current, ...nextEdges]);
     setSelectedNodeId(target.id); setSelectedEdgeId(null); setPaletteOpen(false);
     notify(mode === "variation" ? "Variação preparada. Revise e clique em Gerar imagem." : mode === "animate" ? "Imagem conectada ao bloco de animação." : "Resultado conectado como referência.");
   }, [edges, notify]);
   const downloadResult = useCallback((node: CanvasNode) => {
     if (!node.assetUrl) { notify("Resultado sem arquivo disponível."); return; }
     const extension = node.kind === "result_video" || node.assetMediaKind === "video" ? "mp4" : "png";
-    const link = document.createElement("a");
-    link.href = node.assetUrl;
-    link.download = `maju-resultado-${node.id}.${extension}`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    const link = document.createElement("a"); link.href = node.assetUrl; link.download = `maju-resultado-${node.id}.${extension}`;
+    document.body.appendChild(link); link.click(); link.remove();
   }, [notify]);
   const deleteEdge = useCallback((id: string) => {
     setEdges((current) => current.filter((edge) => edge.id !== id));
@@ -266,7 +321,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const canvas = canvasRef.current; if (!canvas) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      if (!event.ctrlKey) { setViewport((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY })); return; }
+      if (!event.ctrlKey && !event.metaKey) { setViewport((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY })); return; }
       const rect = canvas.getBoundingClientRect();
       setViewport((current) => { const old = current.zoom; const zoom = Math.max(.25, Math.min(1.6, old * Math.exp(-event.deltaY * .01))); const mx = event.clientX - rect.left; const my = event.clientY - rect.top; return { zoom, x: mx - (mx - current.x) * (zoom / old), y: my - (my - current.y) * (zoom / old) }; });
     };
@@ -296,54 +351,89 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   const edgeGeometry = useCallback((edge: CanvasEdge) => {
     const source = nodeMap.get(edge.source); const target = nodeMap.get(edge.target); if (!source || !target) return null;
-    const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 240 };
-    const targetSize = nodeSizes[target.id] ?? { width: NODE_W, height: 240 };
-    const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; const x2 = target.x; const y2 = target.y + targetSize.height / 2; const mid = (x1 + x2) / 2;
-    return { x1, y1, x2, y2, mid, labelX: (x1 + x2) / 2, labelY: (y1 + y2) / 2 };
+    const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 120 };
+    const targetSize = nodeSizes[target.id] ?? { width: NODE_W, height: 120 };
+    const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; const x2 = target.x; const y2 = target.y + targetSize.height / 2;
+    const span = Math.max(72, Math.abs(x2 - x1) * .42);
+    return { x1, y1, x2, y2, c1: x1 + span, c2: x2 - span, labelX: (x1 + x2) / 2, labelY: (y1 + y2) / 2 };
   }, [nodeMap, nodeSizes]);
 
-  return <div className="canvasPage">
+  const inspectorPosition = useMemo(() => {
+    if (!selectedNode || !["image", "video_replicate", "video_animate"].includes(selectedNode.kind)) return null;
+    const canvas = canvasRef.current;
+    const width = canvas?.clientWidth ?? window.innerWidth;
+    const height = canvas?.clientHeight ?? Math.max(500, window.innerHeight - 54);
+    const size = nodeSizes[selectedNode.id] ?? { width: NODE_W, height: 120 };
+    const screenLeft = viewport.x + selectedNode.x * viewport.zoom;
+    const screenTop = viewport.y + selectedNode.y * viewport.zoom;
+    const screenRight = viewport.x + (selectedNode.x + size.width) * viewport.zoom;
+    let x = screenRight + 12;
+    if (x + 205 > width - 12) x = Math.max(64, screenLeft - 202);
+    const y = Math.max(12, Math.min(screenTop, height - 300));
+    return { x, y };
+  }, [nodeSizes, selectedNode, viewport]);
+
+  const renderCompactSummary = (node: CanvasNode, dnaConnected: boolean, batchCount: number) => {
+    if (node.kind === "image") {
+      const config = node.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG;
+      const estimated = estimatedImageCredits(config);
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">{config.model.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst"}</span><span className="canvasCompactChip">{qualityLabel(config.quality)}</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.aspectRatio}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}{batchCount > 0 && <span className="canvasCompactChip">Lote · {batchCount}</span>}</div><div className="canvasCompactPrompt">{node.text || "Descreva a imagem..."}</div><div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runImageGeneration(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : `Gerar imagem · ≈ ${estimated.toFixed(2).replace(".", ",")}`}</button></div></div>;
+    }
+    if (node.kind === "video_animate") {
+      const config = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
+      const estimated = estimatedImageAnimationCredits(config);
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 Turbo</span><span className="canvasCompactChip">{config.durationSeconds}s</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{movementLabel(config.movement)}</span></div><div className="canvasCompactPrompt">{node.text || "Movimento natural..."}</div><div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runImageAnimation(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : `Gerar vídeo · ≈ ${estimated.toFixed(2).replace(".", ",")}`}</button></div></div>;
+    }
+    if (node.kind === "video_replicate") {
+      const config = node.videoGenerationConfig ?? DEFAULT_MOTION_VIDEO_CONFIG;
+      const sourceAssetId = assetForRoles(node.id, ["source"]);
+      const source = nodes.find((candidate) => candidate.assetId === sourceAssetId);
+      const durationText = source?.stage?.match(/(\d+(?:\.\d+)?)s/)?.[1];
+      const duration = source?.videoDurationSeconds ?? (durationText ? Number(durationText) : null);
+      const estimated = duration && Number.isFinite(duration) ? estimatedMotionCredits(duration, config.resolution) : null;
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 MC</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.characterOrientation === "video" ? "Seguir vídeo" : "Seguir imagem"}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}</div><div className="canvasCompactPrompt">{sourceAssetId ? "Vídeo fonte ✓" : "Conecte vídeo fonte"} · {hasRole(node.id, "anchor") ? "Âncora ✓" : "Âncora pendente"}</div><div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runMotionTransfer(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : estimated ? `Replicar · ≈ ${estimated.toFixed(2).replace(".", ",")}` : "Replicar"}</button></div></div>;
+    }
+    return null;
+  };
+
+  return <div className="canvasPage contextualCanvas">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.edgeRoleButton,.canvasEdgeHit")) return; setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.providerCreditsCard")) return; setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
       <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
             const g = edgeGeometry(edge); if (!g) return null;
-            const path = `M ${g.x1} ${g.y1} C ${g.mid} ${g.y1}, ${g.mid} ${g.y2}, ${g.x2} ${g.y2}`; const selected = selectedEdgeId === edge.id;
-            return <g key={edge.id}><path d={path} className={`canvasEdgePath ${selected ? "selected" : ""}`} /><path d={path} className="canvasEdgeHit" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu(null); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }} /><foreignObject x={g.labelX - 55} y={g.labelY - 15} width="110" height="30"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject></g>;
+            const path = `M ${g.x1} ${g.y1} C ${g.c1} ${g.y1}, ${g.c2} ${g.y2}, ${g.x2} ${g.y2}`;
+            const selected = selectedEdgeId === edge.id;
+            return <g key={edge.id}><path d={path} className={`canvasEdgePath ${selected ? "selected" : ""}`} /><path d={path} className="canvasEdgeHit" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu(null); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }} /><foreignObject x={g.labelX - 45} y={g.labelY - 12} width="90" height="24"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject></g>;
           })}
-          {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 240 }; const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; const mid = (x1 + point.x) / 2; return <path d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${point.y}, ${point.x} ${point.y}`} className="canvasEdgePath canvasEdgeDraft" />; })()}
+          {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 120 }; const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; const span = Math.max(72, Math.abs(point.x - x1) * .42); return <path d={`M ${x1} ${y1} C ${x1 + span} ${y1}, ${point.x - span} ${point.y}, ${point.x} ${point.y}`} className="canvasEdgePath canvasEdgeDraft" />; })()}
         </svg>
         {nodes.map((node) => {
           const compatible = connecting && connecting.sourceId !== node.id && canConnectCanvasNodes(nodeMap.get(connecting.sourceId)?.kind ?? "note", node.kind);
           const batchCount = node.kind === "image" ? batchCountFor(node.id) : 0;
-          const manualAnchor = node.kind === "video_replicate" && hasRole(node.id, "anchor");
           const dnaConnected = hasRole(node.id, "identity");
-          const replicateSource = node.kind === "video_replicate" ? assetForRoles(node.id, ["source"]) : undefined;
-          const imageConfig = node.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG;
-          const estimatedCredits = estimatedImageCredits(imageConfig);
-          const animateSource = node.kind === "video_animate" ? assetForRoles(node.id, ["anchor", "source"]) : undefined;
           return <article key={node.id} data-canvas-node-id={node.id} className={`canvasNode canvasNode-${node.kind} ${selectedNodeId === node.id ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); }}>
             <button className="canvasPort canvasPortIn" type="button" aria-label="Entrada" onPointerUp={(event) => { event.stopPropagation(); connectTo(node.id); }} /><button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
             <div className="canvasNodeHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); setDrag({ id: node.id, startX: event.clientX, startY: event.clientY, nodeX: node.x, nodeY: node.y }); }}><div className="canvasNodeHeading"><span className="canvasNodeIcon" /><div><strong>{node.title}</strong><span>{NODE_LABEL[node.kind]}</span></div></div><button className="canvasDeleteNode" type="button" onClick={() => deleteNode(node.id)} aria-label="Excluir bloco">×</button></div>
+            {renderCompactSummary(node, dnaConnected, batchCount)}
             <div className="canvasNodeBody">
               {node.kind === "text" && <textarea className="canvasTextarea" placeholder="Descreva aqui o que você quer criar..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} />}
               {node.kind === "note" && <textarea className="canvasTextarea canvasNote" placeholder="Nova nota..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} />}
               {node.kind === "upload" && <CanvasUploadControl projectId={project.id} node={node} onChange={(patch) => updateNode(node.id, patch)} onNotify={notify} />}
               {node.kind === "reference_batch" && <CanvasBatchUploadControl projectId={project.id} node={node} onChange={(patch) => updateNode(node.id, patch)} onNotify={notify} />}
               {node.kind === "dna" && <CanvasDnaPreview />}
-              {node.kind === "image" && <><div className="canvasSectionLabel">DIREÇÃO</div><textarea className="canvasTextarea compact" placeholder="Explique o que deve mudar ou ser preservado..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} /><div className="canvasSetting"><span>Composição</span><StudioSelect ariaLabel="Composição da imagem" value={node.composition} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }]} onChange={(value) => updateNode(node.id, { composition: value as CanvasNode["composition"] })} /></div><div className="canvasSetting"><span>Roupa</span><StudioSelect ariaLabel="Roupa da imagem" value={node.clothes} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { clothes: value as CanvasNode["clothes"] })} /></div><div className="canvasSetting"><span>Cenário</span><StudioSelect ariaLabel="Cenário da imagem" value={node.scene} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => updateNode(node.id, { scene: value as CanvasNode["scene"] })} /></div><div className="canvasSectionLabel">GERAÇÃO</div><div className="canvasSetting"><span>Modelo</span><StudioSelect ariaLabel="Modelo de imagem" value={imageConfig.model} options={IMAGE_MODELS.map((value) => ({ value, label: value.endsWith("flare") ? "GPT Image 2.5 Flare" : "GPT Image 2.5 Sunburst" }))} onChange={(value) => updateNode(node.id, { imageGenerationConfig: { ...imageConfig, model: value as ImageGenerationConfig["model"] } })} /></div><div className="canvasSetting"><span>Qualidade</span><StudioSelect ariaLabel="Qualidade da imagem" value={imageConfig.quality} options={IMAGE_QUALITIES.map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }))} onChange={(value) => updateNode(node.id, { imageGenerationConfig: { ...imageConfig, quality: value as ImageGenerationConfig["quality"] } })} /></div><div className="canvasSetting"><span>Resolução</span><StudioSelect ariaLabel="Resolução da imagem" value={imageConfig.resolution} options={IMAGE_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateNode(node.id, { imageGenerationConfig: { ...imageConfig, resolution: value as ImageGenerationConfig["resolution"], aspectRatio: imageConfig.aspectRatio === "auto" && value !== "1K" ? "1:1" : imageConfig.aspectRatio } })} /></div><div className="canvasSetting"><span>Proporção</span><StudioSelect ariaLabel="Proporção da imagem" value={imageConfig.aspectRatio} options={IMAGE_ASPECT_RATIOS.filter((value) => value !== "auto" || imageConfig.resolution === "1K").map((value) => ({ value, label: value === "auto" ? "Automática" : value }))} onChange={(value) => updateNode(node.id, { imageGenerationConfig: { ...imageConfig, aspectRatio: value as ImageGenerationConfig["aspectRatio"] } })} /></div><div className="canvasVideoCost"><strong>Estimativa: {estimatedCredits.toFixed(2).replace(".", ",")} créditos</strong><span>O valor real aparece no resultado após gerar.</span></div><div className="canvasSetting"><span>Identidade</span><span>{dnaConnected ? "MAJU · via DNA conectado" : "Livre · conecte DNA MAJU para usar identidade"}</span></div><div className="canvasStatus"><i /> {batchCount ? `Modo em massa · ${batchCount} referências` : "Modo único · referências classificáveis pelas ligações"}</div><button className="canvasActionButton primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runImageGeneration(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : `Gerar imagem · ≈ ${estimatedCredits.toFixed(2).replace(".", ",")} créditos`}</button></>}
-              {node.kind === "video_replicate" && <CanvasMotionTransferControl projectId={project.id} node={node} board={{ version: 2, viewport, nodes, edges }} sourceAssetId={replicateSource} anchorConnected={!!manualAnchor} dnaConnected={dnaConnected} onChange={(patch) => updateNode(node.id, patch)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} />}
-              {node.kind === "video_animate" && <CanvasImageAnimationControl projectId={project.id} node={node} board={{ version: 2, viewport, nodes, edges }} sourceAssetId={animateSource} onChange={(patch) => updateNode(node.id, patch)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} />}
-              {node.kind === "result_image" && <><img className="canvasMediaPreview result" src={node.assetUrl} alt="Resultado gerado" />{node.imageGenerationConfig && <div className="canvasVideoCost"><strong>{node.imageGenerationConfig.model === "gpt-image-2.5-flare" ? "GPT Image 2.5 Flare" : "GPT Image 2.5 Sunburst"} · {node.imageGenerationConfig.quality} · {node.imageGenerationConfig.resolution} · {node.imageGenerationConfig.aspectRatio}</strong><span>Estimado: {node.estimatedCredits?.toFixed(2).replace(".", ",") ?? "—"} créditos · Real: {node.actualCredits?.toFixed(2).replace(".", ",") ?? "não informado"} créditos</span></div>}<div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => addResultTarget(node, "image", "reference")}>Usar como referência</button><button className="canvasActionButton" type="button" onClick={() => addResultTarget(node, "image", "variation")}>Gerar variação</button><button className="canvasActionButton" type="button" onClick={() => downloadResult(node)}>Baixar</button><button className="canvasActionButton" type="button" onClick={() => addResultTarget(node, "video_animate", "animate")}>Animar</button></div></>}
+              {node.kind === "result_image" && <><img className="canvasMediaPreview result" src={node.assetUrl} alt="Resultado gerado" />{node.imageGenerationConfig && <div className="canvasVideoCost"><strong>{node.imageGenerationConfig.model === "gpt-image-2.5-flare" ? "GPT Image 2.5 Flare" : "GPT Image 2.5 Sunburst"} · {qualityLabel(node.imageGenerationConfig.quality)} · {node.imageGenerationConfig.resolution} · {node.imageGenerationConfig.aspectRatio}</strong><span>Estimado: {node.estimatedCredits?.toFixed(2).replace(".", ",") ?? "—"} · Real: {node.actualCredits?.toFixed(2).replace(".", ",") ?? "—"}</span></div>}<div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => addResultTarget(node, "image", "reference")}>Referência</button><button className="canvasActionButton" type="button" onClick={() => addResultTarget(node, "image", "variation")}>Variação</button><button className="canvasActionButton" type="button" onClick={() => addResultTarget(node, "video_animate", "animate")}>Animar</button><button className="canvasActionButton" type="button" onClick={() => downloadResult(node)}>Baixar</button></div></>}
               {node.kind === "result_batch" && <><div className="canvasResultGrid">{(node.resultItems ?? []).map((item) => <img key={item.id} src={item.assetUrl} alt={item.name ?? "Resultado"} />)}</div><div className="canvasStatus"><i /> {(node.resultItems ?? []).length} resultados agrupados</div></>}
-              {node.kind === "result_video" && <>{node.assetUrl ? <video className="canvasMediaPreview" src={node.assetUrl} controls preload="metadata" /> : <div className="canvasMediaEmpty video">Vídeo indisponível</div>}<div className="canvasVideoCost"><strong>{node.title === "Resultado animação" ? node.stage ?? "Kling 3.0 Turbo · imagem → vídeo" : `Kling 3.0 Motion Control · ${node.videoGenerationConfig?.resolution ?? "720p"}`}</strong><span>Estimado: {node.estimatedCredits?.toFixed(2).replace(".", ",") ?? "—"} créditos · Real: {node.actualCredits?.toFixed(2).replace(".", ",") ?? "não informado"} créditos</span></div><button className="canvasActionButton" type="button" onClick={() => downloadResult(node)}>Baixar vídeo</button></>}
+              {node.kind === "result_video" && <>{node.assetUrl ? <video className="canvasMediaPreview" src={node.assetUrl} controls preload="metadata" /> : <div className="canvasMediaEmpty video">Vídeo indisponível</div>}<div className="canvasVideoCost"><strong>{node.title === "Resultado animação" ? node.stage ?? "Kling 3.0 Turbo · imagem → vídeo" : `Kling 3.0 Motion Control · ${node.videoGenerationConfig?.resolution ?? "720p"}`}</strong><span>Estimado: {node.estimatedCredits?.toFixed(2).replace(".", ",") ?? "—"} · Real: {node.actualCredits?.toFixed(2).replace(".", ",") ?? "—"}</span></div><div className="canvasActionRow"><button className="canvasActionButton" type="button" onClick={() => downloadResult(node)}>Baixar vídeo</button></div></>}
             </div>
           </article>;
         })}
       </div>
-      <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">CRIAR BLOCO</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} type="button" onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
+      <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">ADICIONAR AO CANVAS</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} draggable type="button" onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(DRAG_NODE_MIME, kind); }} onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
       <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={() => setViewport({ x: 0, y: 0, zoom: .8 })}>Ajustar</button></div>
+      <ProviderCreditsCard />
+      {selectedNode && inspectorPosition && <CanvasContextInspector projectId={project.id} node={selectedNode} board={{ version: 2, viewport, nodes, edges }} x={inspectorPosition.x} y={inspectorPosition.y} batchCount={selectedNode.kind === "image" ? batchCountFor(selectedNode.id) : 0} sourceAssetId={selectedNode.kind === "video_replicate" ? assetForRoles(selectedNode.id, ["source"]) : selectedNode.kind === "video_animate" ? assetForRoles(selectedNode.id, ["anchor", "source"]) : undefined} anchorConnected={selectedNode.kind === "video_replicate" && hasRole(selectedNode.id, "anchor")} dnaConnected={hasRole(selectedNode.id, "identity")} running={runningGenerationNodeId === selectedNode.id} onChange={(patch) => updateNode(selectedNode.id, patch)} onRunImage={() => void runImageGeneration(selectedNode.id)} onRunAnimation={() => void runImageAnimation(selectedNode.id)} onRunMotion={() => void runMotionTransfer(selectedNode.id)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} onClose={() => setSelectedNodeId(null)} />}
     </div>
     {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { setEdges((current) => current.map((item) => item.id === edge.id ? { ...item, role } : item)); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
     {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível.</div>}{toast && <div className="canvasToast">{toast}</div>}
