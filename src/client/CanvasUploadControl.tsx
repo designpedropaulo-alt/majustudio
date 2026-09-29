@@ -24,7 +24,7 @@ type CanvasUploadResponse = {
 };
 
 type FFmpegInstance = {
-  load: (options: { coreURL: string; wasmURL: string }) => Promise<boolean>;
+  load: (options: { coreURL: string; wasmURL: string; classWorkerURL?: string }) => Promise<boolean>;
   writeFile: (path: string, data: Uint8Array) => Promise<void>;
   exec: (args: string[]) => Promise<number>;
   readFile: (path: string) => Promise<Uint8Array | string>;
@@ -116,7 +116,8 @@ async function transcodeVideoForBrowser(file: File) {
       utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.js`, "text/javascript"),
       utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.wasm`, "application/wasm"),
     ]);
-    await ffmpeg.load({ coreURL, wasmURL });
+    const classWorkerURL = `${window.location.origin}/ffmpeg/worker.js`;
+    await ffmpeg.load({ classWorkerURL, coreURL, wasmURL });
     await ffmpeg.writeFile(inputName, await utilModule.fetchFile(file));
     const exitCode = await ffmpeg.exec([
       "-i", inputName,
@@ -255,17 +256,17 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
 
     let uploadFile = file;
     if (isVideo) {
-      const compatible = isVideo ? await canDecodeVideoFrame(file) : true;
+      const compatible = await canDecodeVideoFrame(file);
       try {
-        const uploadFileCandidate = isVideo && !compatible
+        uploadFile = !compatible
           ? await (async () => {
             onChange({ progress: 0, stage: "Convertendo vídeo para compatibilidade" });
             onNotify("Convertendo vídeo para MP4 compatível…");
             return transcodeVideoForBrowser(file);
           })()
           : file;
-        uploadFile = await uploadFileCandidate;
-      } catch {
+      } catch (error) {
+        console.error("video_transcode_failed", error);
         onChange({ progress: undefined, stage: "Vídeo incompatível com o navegador" });
         onNotify("Não foi possível converter esse vídeo automaticamente. Tente exportar como MP4/H.264.");
         return;

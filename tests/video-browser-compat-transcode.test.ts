@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const upload = fs.readFileSync("src/client/CanvasUploadControl.tsx", "utf8");
+const worker = fs.readFileSync("public/ffmpeg/worker.js", "utf8");
 
 describe("Canvas browser video compatibility fallback", () => {
   it("transcodes videos that expose metadata but no decodable video frame", () => {
@@ -12,8 +13,18 @@ describe("Canvas browser video compatibility fallback", () => {
     expect(upload).toContain("yuv420p");
   });
 
+  it("uses a same-origin class worker instead of a cross-origin FFmpeg worker", () => {
+    expect(upload).toContain('const classWorkerURL = `${window.location.origin}/ffmpeg/worker.js`');
+    expect(upload).toContain("ffmpeg.load({ classWorkerURL, coreURL, wasmURL })");
+    expect(worker).toContain('case "LOAD"');
+    expect(worker).toContain('case "EXEC"');
+    expect(worker).toContain('case "WRITE_FILE"');
+    expect(worker).toContain('case "READ_FILE"');
+    expect(worker).toContain('type: "ERROR"');
+  });
+
   it("keeps normal videos on the fast path", () => {
-    expect(upload).toContain("const compatible = isVideo ? await canDecodeVideoFrame(file) : true");
-    expect(upload).toContain("const uploadFileCandidate = isVideo && !compatible");
+    expect(upload).toContain("const compatible = await canDecodeVideoFrame(file)");
+    expect(upload).toContain("uploadFile = !compatible");
   });
 });
