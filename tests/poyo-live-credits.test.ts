@@ -20,14 +20,17 @@ describe("PoYo live credits", () => {
     expect(route).toContain('"Cache-Control": "no-store"');
   });
 
-  it("renders the live balance card as a native React child of Canvas", () => {
+  it("renders exactly one live balance card as a native React child of Canvas", () => {
     const main = fs.readFileSync("src/client/main.tsx", "utf8");
+    const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
     const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
     const html = fs.readFileSync("index.html", "utf8");
     const entry = fs.readFileSync("src/server/entry.ts", "utf8");
 
-    expect(main).toContain('import { ProviderCreditsCard } from "./ProviderCreditsCard"');
-    expect(main).toContain("<ProviderCreditsCard />");
+    expect(canvas).toContain('import { ProviderCreditsCard } from "./ProviderCreditsCard"');
+    expect(canvas).toContain("<ProviderCreditsCard />");
+    expect(main).not.toContain('import { ProviderCreditsCard } from "./ProviderCreditsCard"');
+    expect(main).not.toContain("<ProviderCreditsCard />");
     expect(card).toContain('fetch("/api/provider-account", { cache: "no-store" })');
     expect(card).toContain("15_000");
     expect(card).toContain("Créditos {provider}");
