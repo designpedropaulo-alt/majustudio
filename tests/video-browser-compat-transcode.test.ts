@@ -14,6 +14,6 @@ describe("Canvas browser video compatibility fallback", () => {
 
   it("keeps normal videos on the fast path", () => {
     expect(upload).toContain("const compatible = isVideo ? await canDecodeVideoFrame(file) : true");
-    expect(upload).toContain("const uploadFile = isVideo && !compatible");
+    expect(upload).toContain("const uploadFileCandidate = isVideo && !compatible");
   });
 });
