@@ -28,6 +28,13 @@ function inferVideoMime(file: File): string | null {
   return null;
 }
 
+function clientDuration(form: FormData) {
+  const raw = form.get("durationSeconds");
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 && value <= 3600 ? value : null;
+}
+
 async function projectExists(db: D1Database, projectId: string) {
   return !!(await db.prepare("SELECT id FROM projects WHERE id=?1").bind(projectId).first<{ id: string }>());
 }
@@ -69,15 +76,17 @@ canvasMediaRoutes.post("/canvas-assets", async (c) => {
   if (mediaKind === "video") {
     mimeType = videoMime!;
     if (!looksLikeIsoBaseMedia(buffer)) return c.json({ error: "invalid_video_content" }, 415);
-    durationSeconds = extractIsoDurationSeconds(buffer);
+    durationSeconds = extractIsoDurationSeconds(buffer) ?? clientDuration(form);
     if (durationSeconds == null) return c.json({ error: "video_duration_unavailable" }, 422);
+
     const candidate = form.get("frame");
-    if (!(candidate instanceof File)) return c.json({ error: "video_source_frame_required" }, 422);
-    if (!candidate.type.startsWith("image/") || candidate.size <= 0 || candidate.size > 10 * 1024 * 1024) {
-      return c.json({ error: "invalid_video_source_frame" }, 422);
+    if (candidate instanceof File) {
+      if (!candidate.type.startsWith("image/") || candidate.size <= 0 || candidate.size > 10 * 1024 * 1024) {
+        return c.json({ error: "invalid_video_source_frame" }, 422);
+      }
+      frame = candidate;
+      frameBuffer = await frame.arrayBuffer();
     }
-    frame = candidate;
-    frameBuffer = await frame.arrayBuffer();
   }
 
   const id = crypto.randomUUID();
