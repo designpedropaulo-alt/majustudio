@@ -1,5 +1,8 @@
-import { estimatedImageAnimationCredits, type ImageAnimationConfig, type ImageAnimationMovement } from "../shared/image-animation-config";
+import { estimatedImageAnimationCredits, parseImageAnimationConfig, type ImageAnimationConfig, type ImageAnimationMovement } from "../shared/image-animation-config";
 import { extractIsoDurationSeconds, looksLikeIsoBaseMedia } from "./iso-media";
+
+export { estimatedImageAnimationCredits, parseImageAnimationConfig };
+export type { ImageAnimationConfig };
 
 export type ImageAnimationInput = {
   bytes: Uint8Array;
