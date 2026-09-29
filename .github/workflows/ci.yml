@@ -25,19 +25,7 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - name: Run full audit
-        run: |
-          set +e
-          npm run audit > audit.log 2>&1
-          status=$?
-          cat audit.log
-          exit $status
-      - name: Upload audit diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: audit-diagnostics
-          path: audit.log
+      - run: npm run audit
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
