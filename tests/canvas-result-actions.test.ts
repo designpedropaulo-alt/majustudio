@@ -5,10 +5,13 @@ describe("Canvas generated image result actions", () => {
   const source = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 
   it("offers reusable result actions", () => {
-    expect(source).toContain("Usar como referência");
-    expect(source).toContain("Gerar variação");
-    expect(source).toContain("Baixar");
-    expect(source).toContain("Animar");
+    expect(source).toContain(">Referência</button>");
+    expect(source).toContain(">Variação</button>");
+    expect(source).toContain(">Animar</button>");
+    expect(source).toContain(">Baixar</button>");
+    expect(source).toContain('addResultTarget(node, "image", "reference")');
+    expect(source).toContain('addResultTarget(node, "image", "variation")');
+    expect(source).toContain('addResultTarget(node, "video_animate", "animate")');
   });
 
   it("connects image reuse as reference and animation as anchor", () => {
