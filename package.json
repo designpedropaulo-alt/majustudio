@@ -7,7 +7,7 @@
     "dev": "vite",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build": "vite build && node scripts/diagnose-canvas-state.mjs",
+    "build": "vite build",
     "audit:dead-files": "node scripts/dead-files-audit.mjs",
     "audit": "node scripts/audit.mjs && npm run audit:dead-files && npm run test && npm run typecheck && npm run build",
     "deploy": "wrangler deploy"
