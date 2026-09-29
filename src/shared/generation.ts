@@ -1,5 +1,6 @@
 import type { CanvasEdgeRole, CanvasImageMode, CanvasNodeKind } from "./canvas";
 import type { ImageGenerationConfig } from "./image-generation-config";
+import type { MotionVideoGenerationConfig } from "./video-generation-config";
 
 export type GenerationKind = "image" | "video_replicate" | "video_animate";
 
@@ -20,6 +21,7 @@ export type GenerationReferenceSnapshot = {
   mediaKind: "image" | "video" | null;
   mimeType: string | null;
   sizeBytes: number | null;
+  durationSeconds: number | null;
 };
 
 export type GenerationDnaSnapshot = {
@@ -49,6 +51,7 @@ export type GenerationPreflightSnapshot = {
     identity: "maju" | "free";
   };
   imageGenerationConfig?: ImageGenerationConfig;
+  videoGenerationConfig?: MotionVideoGenerationConfig;
   references: GenerationReferenceSnapshot[];
   dna: GenerationDnaSnapshot | null;
   ready: boolean;
