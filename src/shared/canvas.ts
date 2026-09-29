@@ -1,4 +1,5 @@
 import { parseImageGenerationConfig, type ImageGenerationConfig } from "./image-generation-config";
+import { DEFAULT_MOTION_VIDEO_CONFIG, parseMotionVideoGenerationConfig, type MotionVideoGenerationConfig } from "./video-generation-config";
 
 export type CanvasNodeKind =
   | "text"
@@ -69,6 +70,7 @@ export type CanvasNode = {
   resultItems?: CanvasResultItem[];
   videoEngine?: CanvasVideoEngine;
   videoDurationSeconds?: number;
+  videoGenerationConfig?: MotionVideoGenerationConfig;
   estimatedCredits?: number | null;
   actualCredits?: number | null;
   imageGenerationConfig?: ImageGenerationConfig;
@@ -165,6 +167,9 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     ? parseImageGenerationConfig(raw.imageGenerationConfig)
     : undefined;
   if (kind === "image" && !imageGenerationConfig) return null;
+  const videoGenerationConfig = kind === "video_replicate" || kind === "result_video"
+    ? (parseMotionVideoGenerationConfig(raw.videoGenerationConfig) ?? { ...DEFAULT_MOTION_VIDEO_CONFIG })
+    : undefined;
 
   return {
     id,
@@ -184,6 +189,7 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     resultItems: Array.isArray(raw.resultItems) ? raw.resultItems as CanvasResultItem[] : undefined,
     videoEngine: raw.videoEngine === "seed" ? "seed" : "kling",
     videoDurationSeconds: typeof raw.videoDurationSeconds === "number" ? raw.videoDurationSeconds : 5,
+    videoGenerationConfig,
     estimatedCredits: typeof raw.estimatedCredits === "number" ? raw.estimatedCredits : null,
     actualCredits: typeof raw.actualCredits === "number" ? raw.actualCredits : null,
     imageGenerationConfig: imageGenerationConfig ?? undefined,
