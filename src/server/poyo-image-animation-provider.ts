@@ -1,13 +1,8 @@
+import { estimatedImageAnimationCredits, parseImageAnimationConfig, type ImageAnimationConfig, type ImageAnimationMovement } from "../shared/image-animation-config";
 import { extractIsoDurationSeconds, looksLikeIsoBaseMedia } from "./iso-media";
 
-export type ImageAnimationResolution = "720p" | "1080p";
-export type ImageAnimationMovement = "subtle" | "natural" | "dynamic";
-export type ImageAnimationConfig = {
-  model: "kling-3.0-turbo/standard" | "kling-3.0-turbo/pro";
-  resolution: ImageAnimationResolution;
-  durationSeconds: number;
-  movement: ImageAnimationMovement;
-};
+export { estimatedImageAnimationCredits, parseImageAnimationConfig };
+export type { ImageAnimationConfig };
 
 export type ImageAnimationInput = {
   bytes: Uint8Array;
@@ -34,22 +29,6 @@ const STATUS_POLL_INTERVAL_MS = 10_000;
 const RETRYABLE_STATUS_HTTP = new Set([429, 500, 502, 503, 504]);
 const SUPPORTED_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-
-export function estimatedImageAnimationCredits(config: Pick<ImageAnimationConfig, "resolution" | "durationSeconds">) {
-  const rate = config.resolution === "1080p" ? 22 : 17;
-  return Math.max(0, config.durationSeconds) * rate;
-}
-
-export function parseImageAnimationConfig(value: unknown): ImageAnimationConfig | null {
-  if (!value || typeof value !== "object") return null;
-  const raw = value as Record<string, unknown>;
-  const resolution = raw.resolution === "1080p" ? "1080p" : raw.resolution === "720p" ? "720p" : null;
-  const expectedModel = resolution === "1080p" ? "kling-3.0-turbo/pro" : resolution === "720p" ? "kling-3.0-turbo/standard" : null;
-  const durationSeconds = typeof raw.durationSeconds === "number" ? Math.round(raw.durationSeconds) : NaN;
-  const movement = raw.movement === "subtle" || raw.movement === "natural" || raw.movement === "dynamic" ? raw.movement : null;
-  if (!resolution || !expectedModel || raw.model !== expectedModel || !Number.isFinite(durationSeconds) || durationSeconds < 3 || durationSeconds > 15 || !movement) return null;
-  return { model: expectedModel, resolution, durationSeconds, movement };
-}
 
 function base64(bytes: Uint8Array) {
   let binary = "";

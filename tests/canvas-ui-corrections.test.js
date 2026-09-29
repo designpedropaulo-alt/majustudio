@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const canvas = readFileSync("src/client/CanvasPage.tsx", "utf8");
 const motion = readFileSync("src/client/CanvasMotionTransferControl.tsx", "utf8");
+const animation = readFileSync("src/client/CanvasImageAnimationControl.tsx", "utf8");
 const canvasCss = readFileSync("src/client/canvas.css", "utf8");
 const mediaCss = readFileSync("src/client/canvas-media.css", "utf8");
 const generationCss = readFileSync("src/client/canvas-generation.css", "utf8");
@@ -34,13 +35,15 @@ describe("Canvas correction package", () => {
     expect(canvas).not.toContain("NODE_HEIGHT");
   });
 
-  it("connects image generation and Motion Transfer while animation stays separate", () => {
+  it("connects image generation, Motion Transfer and native image animation as separate pipelines", () => {
     expect(canvas).toContain("executeCanvasImageGeneration");
     expect(canvas).toContain("runImageGeneration");
     expect(canvas).toContain("Gerar imagem");
     expect(canvas).toContain("CanvasMotionTransferControl");
     expect(motion).toContain("Gerar Motion Transfer");
-    expect(canvas).toContain("Animar imagem será conectado separadamente do Motion Transfer.");
+    expect(canvas).toContain("CanvasImageAnimationControl");
+    expect(animation).toContain("Gerar animação");
+    expect(animation).toContain("/api/assets/");
     expect(canvas).not.toContain("/api/generation-runs");
     expect(canvas).not.toContain("/api/video-quote");
     expect(canvas).not.toContain("PoYo");

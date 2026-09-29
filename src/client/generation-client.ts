@@ -1,4 +1,5 @@
 import { parseCanvasBoard, type CanvasBoard } from "../shared/canvas";
+import type { ImageAnimationConfig } from "../shared/image-animation-config";
 import type { GenerationPreflightSnapshot } from "../shared/generation";
 import type { GenerationJob, GenerationResult } from "../shared/generation-execution";
 
@@ -72,6 +73,30 @@ export async function executeCanvasVideoReplication(args: {
   const jobPayload = await json<JobResponse>(jobResponse);
   if (!jobResponse.ok || !jobPayload.job || !jobPayload.result || jobPayload.job.status !== "succeeded") {
     throw new Error(jobPayload.job?.errorCode || jobPayload.error || "motion_transfer_failed");
+  }
+  return { board: await reloadCanvas(args.projectId), job: jobPayload.job, result: jobPayload.result };
+}
+
+export async function executeCanvasImageAnimation(args: {
+  projectId: string;
+  sourceNodeId: string;
+  board: CanvasBoard;
+  config: ImageAnimationConfig;
+}): Promise<{ board: CanvasBoard; job: GenerationJob; result: GenerationResult }> {
+  const preflight = await preparePreflight(args);
+  if (preflight.kind !== "video_animate") throw new Error("invalid_image_animation_preflight");
+  const jobResponse = await fetch("/api/image-animation-jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      preflightId: preflight.id,
+      idempotencyKey: `canvas-animate:${args.sourceNodeId}:${preflight.id}`,
+      config: args.config,
+    }),
+  });
+  const jobPayload = await json<JobResponse>(jobResponse);
+  if (!jobResponse.ok || !jobPayload.job || !jobPayload.result || jobPayload.job.status !== "succeeded") {
+    throw new Error(jobPayload.job?.errorCode || jobPayload.error || "image_animation_failed");
   }
   return { board: await reloadCanvas(args.projectId), job: jobPayload.job, result: jobPayload.result };
 }
