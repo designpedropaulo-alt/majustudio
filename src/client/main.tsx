@@ -5,7 +5,6 @@ import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
 import { CanvasPage } from "./CanvasPage";
 import { HomeWorkspace } from "./HomeWorkspace";
-import { ProviderCreditsCard } from "./ProviderCreditsCard";
 import "./styles.css";
 import "./projects.css";
 
@@ -109,10 +108,7 @@ function App() {
   if (!navigationReady) return null;
 
   if (page === "canvas" && activeProject) {
-    return <>
-      <CanvasPage project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />
-      <ProviderCreditsCard />
-    </>;
+    return <CanvasPage key={activeProject.id} project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />;
   }
 
   return (
