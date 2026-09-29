@@ -35,8 +35,11 @@ export function CanvasMotionTransferControl({
   const maxSeconds = config.characterOrientation === "image" ? 10 : 30;
   const sourceNode = useMemo(() => board.nodes.find((candidate) => candidate.assetId === sourceAssetId), [board.nodes, sourceAssetId]);
   const durationText = sourceNode?.stage?.match(/(\d+(?:\.\d+)?)s/)?.[1];
-  const duration = durationText ? Number(durationText) : null;
+  const duration = sourceNode?.videoDurationSeconds ?? (durationText ? Number(durationText) : null);
   const estimated = duration && Number.isFinite(duration) ? estimatedMotionCredits(duration, config.resolution) : null;
+  const durationLabel = duration && Number.isFinite(duration) ? `${duration.toFixed(1).replace(".", ",")}s` : null;
+  const estimateLabel = estimated != null ? estimated.toFixed(2).replace(".", ",") : null;
+  const exceedsLimit = duration != null && duration > maxSeconds;
 
   const updateConfig = (patch: Partial<MotionVideoGenerationConfig>) => {
     onChange({ videoGenerationConfig: { ...config, ...patch } });
@@ -46,6 +49,7 @@ export function CanvasMotionTransferControl({
     if (running) return;
     if (!sourceAssetId) { onNotify("Conecte o vídeo de movimento ao bloco Replicar."); return; }
     if (!anchorConnected) { onNotify("Conecte uma imagem da MAJU como Âncora."); return; }
+    if (exceedsLimit) { onNotify(`Este modo aceita no máximo ${maxSeconds}s. Use um vídeo menor ou altere a orientação.`); return; }
     setRunning(true);
     onSaveLabel("Gerando vídeo…");
     try {
@@ -73,8 +77,12 @@ export function CanvasMotionTransferControl({
     <div className="canvasSetting"><span>Orientação</span><StudioSelect ariaLabel="Orientação do personagem" value={config.characterOrientation} options={MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "video" ? "Seguir vídeo · até 30s" : "Seguir imagem · até 10s" }))} onChange={(value) => updateConfig({ characterOrientation: value as MotionVideoGenerationConfig["characterOrientation"] })} /></div>
     <div className="canvasSetting"><span>Âncora</span><span>{anchorConnected ? "Imagem conectada" : "Conecte uma imagem da MAJU"}</span></div>
     <div className="canvasSetting"><span>Identidade</span><span>{dnaConnected ? "MAJU · via DNA conectado" : "Imagem âncora · DNA opcional"}</span></div>
-    <div className="canvasVideoCost"><strong>{rate} créditos/s · {config.resolution}</strong><span>{estimated != null ? `Estimativa pela duração detectada: ≈ ${estimated.toFixed(2).replace(".", ",")} créditos.` : `Limite desta orientação: ${maxSeconds}s. O valor final depende da duração real do vídeo.`}</span></div>
-    <div className="canvasStatus"><i /> {sourceAssetId && anchorConnected ? "Pronto para Motion Transfer" : "Conecte vídeo fonte + imagem âncora"}</div>
-    <button className="canvasActionButton primary" type="button" disabled={running || !sourceAssetId || !anchorConnected} onClick={() => void run()}>{running ? "Gerando vídeo…" : "Gerar Motion Transfer"}</button>
+    <div className="canvasVideoCost">
+      <strong>{estimateLabel ? `Estimativa total: ≈ ${estimateLabel} créditos` : `${rate} créditos/s · ${config.resolution}`}</strong>
+      <span>{estimateLabel && durationLabel ? `${durationLabel} × ${rate} créditos/s · ${config.resolution}. O valor real aparece no resultado após gerar.` : `Conecte o vídeo para calcular o total antes de gerar. Limite: ${maxSeconds}s.`}</span>
+      {exceedsLimit && <span>O vídeo excede o limite de {maxSeconds}s desta orientação.</span>}
+    </div>
+    <div className="canvasStatus"><i /> {sourceAssetId && anchorConnected && !exceedsLimit ? "Pronto para Motion Transfer" : exceedsLimit ? "Ajuste a duração ou orientação" : "Conecte vídeo fonte + imagem âncora"}</div>
+    <button className="canvasActionButton primary" type="button" disabled={running || !sourceAssetId || !anchorConnected || exceedsLimit} onClick={() => void run()}>{running ? "Gerando vídeo…" : estimateLabel ? `Gerar Motion Transfer · ≈ ${estimateLabel} créditos` : "Gerar Motion Transfer"}</button>
   </>;
 }
