@@ -1,9 +1,9 @@
-import readFileSync from "node:fs";
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const upload = readFileSync("src/client/CanvasUploadControl.tsx", "utf8");
-const mediaRoutes = readFileSync("src/server/canvas-media-routes.ts", "utf8");
-const motion = readFileSync("src/client/CanvasMotionTransferControl.tsx", "utf8");
+const upload = fs.readFileSync("src/client/CanvasUploadControl.tsx", "utf8");
+const mediaRoutes = fs.readFileSync("src/server/canvas-media-routes.ts", "utf8");
+const motion = fs.readFileSync("src/client/CanvasMotionTransferControl.tsx", "utf8");
 
 describe("video upload, frame extraction and Motion Transfer cost", () => {
   it("uploads video without requiring frame extraction first", () => {
