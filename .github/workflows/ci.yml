@@ -25,7 +25,16 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npm run audit
+      - name: Audit isolation
+        run: node scripts/audit.mjs
+      - name: Audit dead files
+        run: npm run audit:dead-files
+      - name: Tests
+        run: npm run test
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
