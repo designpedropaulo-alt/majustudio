@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
+import "./provider-credits.css";
 
 type BalancePayload = {
   provider?: string;
@@ -8,30 +9,6 @@ type BalancePayload = {
 };
 
 const POLL_MS = 15_000;
-
-const cardStyle: CSSProperties = {
-  position: "fixed",
-  right: 18,
-  bottom: 18,
-  zIndex: 10000,
-  width: 220,
-  padding: "13px 14px",
-  border: "1px solid var(--line)",
-  borderRadius: 16,
-  background: "color-mix(in srgb, var(--surface) 94%, transparent)",
-  color: "var(--text)",
-  boxShadow: "0 14px 40px rgba(0,0,0,.14)",
-  backdropFilter: "blur(16px)",
-  fontFamily: "inherit",
-  userSelect: "none",
-};
-
-const rowStyle: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: 8,
-};
 
 function formatCredits(value: number) {
   return new Intl.NumberFormat("pt-BR", {
@@ -78,20 +55,18 @@ export function ProviderCreditsCard() {
   }, [refresh]);
 
   return (
-    <aside data-provider-credits-card style={cardStyle} aria-live="polite">
-      <div style={rowStyle}>
-        <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", opacity: .62 }}>
-          Créditos {provider}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, opacity: .66 }}>
-          <i style={{ width: 7, height: 7, borderRadius: 999, background: error ? "#b55a52" : "#45a36a", display: "block" }} />
+    <aside data-provider-credits-card className="providerCreditsCard" aria-live="polite">
+      <div className="providerCreditsHead">
+        <div className="providerCreditsLabel">Créditos {provider}</div>
+        <div className={`providerCreditsLive ${error ? "error" : ""}`}>
+          <i />
           <span>{error ? "indisponível" : "ao vivo"}</span>
         </div>
       </div>
-      <div style={{ marginTop: 5, fontSize: 25, fontWeight: 700, lineHeight: 1.1, letterSpacing: "-.03em" }}>
-        {credits === null ? "—" : formatCredits(credits)} <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: 0, opacity: .58 }}>créditos</span>
+      <div className="providerCreditsValue">
+        {credits === null ? "—" : formatCredits(credits)} <span>créditos</span>
       </div>
-      <div style={{ ...rowStyle, marginTop: 9, fontSize: 10, opacity: .64 }}>
+      <div className="providerCreditsMeta">
         <span title={error || undefined}>
           {loading
             ? "atualizando…"
@@ -101,15 +76,9 @@ export function ProviderCreditsCard() {
                 ? `atualizado ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
                 : "ao vivo"}
         </span>
-        <button
-          type="button"
-          onClick={() => void refresh()}
-          disabled={loading}
-          style={{ border: 0, background: "transparent", color: "inherit", font: "inherit", padding: 0, cursor: "pointer" }}
-        >
-          Atualizar
-        </button>
+        <button type="button" onClick={() => void refresh()} disabled={loading}>Atualizar</button>
       </div>
+      <div className="providerCreditsFoot">Saldo disponível para gerações</div>
     </aside>
   );
 }

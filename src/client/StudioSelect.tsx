@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "./studio-select.css";
 
 type Option<T extends string> = {
   value: T;

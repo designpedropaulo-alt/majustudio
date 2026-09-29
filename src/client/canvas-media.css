@@ -4,29 +4,32 @@
   max-height: none;
   display: block;
   object-fit: contain;
-  border: 1px solid color-mix(in srgb,var(--line) 60%,transparent);
-  border-radius: 12px;
-  background: var(--surface-2);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb,var(--line) 52%,transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb,var(--surface-2) 92%,var(--surface));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.02);
 }
 
 .canvasMediaPreview.dna,
 .canvasMediaPreview.result { object-position: center; }
 
 .canvasMediaEmpty {
-  height: 180px;
+  height: 190px;
   display: grid;
   place-items: center;
-  padding: 16px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
-  background: var(--surface-2);
+  padding: 18px;
+  border: 1px dashed color-mix(in srgb,var(--text) 16%,var(--line));
+  border-radius: 13px;
+  background: color-mix(in srgb,var(--surface-2) 93%,var(--surface));
   color: var(--muted);
   font-size: 9px;
+  line-height: 1.45;
   text-align: center;
 }
 
-.canvasMediaEmpty.video { background: color-mix(in srgb,var(--surface-2) 88%,#8d98a4 12%); }
-.canvasMediaEmpty.dna { background: color-mix(in srgb,var(--surface-2) 90%,#b9aa9d 10%); }
+.canvasMediaEmpty.video { background: color-mix(in srgb,var(--surface-2) 91%,#8d98a4 9%); }
+.canvasMediaEmpty.dna { background: color-mix(in srgb,var(--surface-2) 92%,#b9aa9d 8%); }
 
 .canvasActionRow {
   display: flex;
@@ -37,18 +40,19 @@
 }
 
 .canvasActionRow .canvasActionButton {
+  flex: 0 0 auto;
   margin: 0;
 }
 
 .canvasDnaMosaic {
-  min-height: 180px;
+  min-height: 190px;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, minmax(88px,1fr));
-  gap: 2px;
+  grid-template-rows: repeat(2, minmax(92px,1fr));
+  gap: 3px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1px solid color-mix(in srgb,var(--line) 70%,transparent);
+  border-radius: 13px;
   background: var(--surface-2);
 }
 
@@ -62,4 +66,4 @@
 }
 
 .canvasStatus.error { color: #9a5555; }
-.canvasStatus.error i { background: #9a5555; }
+.canvasStatus.error i { background: #9a5555; box-shadow: 0 0 0 3px rgba(154,85,85,.08); }
