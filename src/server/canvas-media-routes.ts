@@ -53,6 +53,33 @@ function toAsset(row: InputRow) {
   };
 }
 
+function parseByteRange(value: string, size: number): { offset: number; length: number; end: number } | null {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(value.trim());
+  if (!match) return null;
+
+  const startText = match[1];
+  const endText = match[2];
+  if (!startText && !endText) return null;
+
+  let start: number;
+  let end: number;
+
+  if (!startText) {
+    const suffixLength = Number(endText);
+    if (!Number.isInteger(suffixLength) || suffixLength <= 0) return null;
+    start = Math.max(0, size - suffixLength);
+    end = size - 1;
+  } else {
+    start = Number(startText);
+    end = endText ? Number(endText) : size - 1;
+    if (!Number.isInteger(start) || !Number.isInteger(end)) return null;
+    if (start < 0 || start >= size || end < start) return null;
+    end = Math.min(end, size - 1);
+  }
+
+  return { offset: start, length: end - start + 1, end };
+}
+
 canvasMediaRoutes.post("/canvas-assets", async (c) => {
   await drainStorageCleanupQueue(c.env);
   const form = await c.req.formData();
@@ -168,11 +195,32 @@ canvasMediaRoutes.get("/assets/:id/content", async (c) => {
   const input = await c.env.DB.prepare("SELECT r2_key,mime_type FROM canvas_input_assets WHERE id=?1").bind(id).first<LibraryMediaRow>();
   const media = input ?? await c.env.DB.prepare("SELECT r2_key,mime_type FROM library_assets WHERE id=?1").bind(id).first<LibraryMediaRow>();
   if (!media) return c.text("Not found", 404);
-  const object = await c.env.MEDIA.get(media.r2_key);
-  if (!object) return c.text("Not found", 404);
+
+  const metadata = await c.env.MEDIA.head(media.r2_key);
+  if (!metadata) return c.text("Not found", 404);
+
   const headers = new Headers();
-  object.writeHttpMetadata(headers);
+  metadata.writeHttpMetadata(headers);
   if (!headers.get("Content-Type")) headers.set("Content-Type", media.mime_type);
   headers.set("Cache-Control", "private, max-age=600");
-  return new Response(object.body, { headers });
+  headers.set("Accept-Ranges", "bytes");
+
+  const rangeHeader = c.req.header("Range");
+  if (rangeHeader) {
+    const range = parseByteRange(rangeHeader, metadata.size);
+    if (!range) {
+      headers.set("Content-Range", `bytes */${metadata.size}`);
+      return new Response(null, { status: 416, headers });
+    }
+    const object = await c.env.MEDIA.get(media.r2_key, { range: { offset: range.offset, length: range.length } });
+    if (!object) return c.text("Not found", 404);
+    headers.set("Content-Range", `bytes ${range.offset}-${range.end}/${metadata.size}`);
+    headers.set("Content-Length", String(range.length));
+    return new Response(object.body, { status: 206, headers });
+  }
+
+  const object = await c.env.MEDIA.get(media.r2_key);
+  if (!object) return c.text("Not found", 404);
+  headers.set("Content-Length", String(metadata.size));
+  return new Response(object.body, { status: 200, headers });
 });

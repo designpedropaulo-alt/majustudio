@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const upload = fs.readFileSync("src/client/CanvasUploadControl.tsx", "utf8");
 const mediaRoutes = fs.readFileSync("src/server/canvas-media-routes.ts", "utf8");
+const mediaCss = fs.readFileSync("src/client/canvas-media.css", "utf8");
 const motion = fs.readFileSync("src/client/CanvasMotionTransferControl.tsx", "utf8");
 
 describe("video upload, frame extraction and Motion Transfer cost", () => {
@@ -26,5 +27,20 @@ describe("video upload, frame extraction and Motion Transfer cost", () => {
     expect(upload).toContain('kind: "upload"');
     expect(upload).toContain("nodes: [...board.nodes, frameNode]");
     expect(upload).toContain("/api/projects/${projectId}/canvas");
+    expect(upload).toContain('waitForVideo(video, "loadeddata"');
+  });
+
+  it("streams Canvas video with byte range support", () => {
+    expect(mediaRoutes).toContain('c.req.header("Range")');
+    expect(mediaRoutes).toContain('headers.set("Accept-Ranges", "bytes")');
+    expect(mediaRoutes).toContain('headers.set("Content-Range"');
+    expect(mediaRoutes).toContain("status: 206");
+    expect(mediaRoutes).toContain("status: 416");
+  });
+
+  it("spaces upload and frame extraction actions", () => {
+    expect(upload).toContain('className="canvasActionRow"');
+    expect(mediaCss).toContain(".canvasActionRow");
+    expect(mediaCss).toContain("gap: 8px");
   });
 });

@@ -17,7 +17,7 @@ type CanvasAsset = {
   durationSeconds: number | null;
 };
 
-function waitForVideo(video: HTMLVideoElement, eventName: "loadedmetadata" | "seeked", timeoutMs = 10000) {
+function waitForVideo(video: HTMLVideoElement, eventName: "loadedmetadata" | "loadeddata" | "seeked", timeoutMs = 10000) {
   return new Promise<void>((resolve, reject) => {
     const done = () => finish();
     const fail = () => finish(new Error("video_read_failed"));
@@ -57,13 +57,20 @@ async function extractFrameFromVideo(assetUrl: string, name: string) {
   video.preload = "auto";
   video.muted = true;
   video.playsInline = true;
+  video.crossOrigin = "anonymous";
   video.src = assetUrl;
   try {
-    await waitForVideo(video, "loadedmetadata");
-    if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth || !video.videoHeight) throw new Error("video_frame_extract_failed");
+    await waitForVideo(video, "loadedmetadata", 15000);
+    if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error("video_frame_extract_failed");
+
     const safeEnd = Math.max(0, video.duration - 0.05);
-    video.currentTime = Math.min(Math.max(video.duration * 0.1, 0.05), safeEnd);
-    await waitForVideo(video, "seeked");
+    const target = Math.min(Math.max(video.duration * 0.1, 0.05), safeEnd);
+    video.currentTime = target;
+    await waitForVideo(video, "seeked", 15000);
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      await waitForVideo(video, "loadeddata", 15000);
+    }
+    if (!video.videoWidth || !video.videoHeight) throw new Error("video_frame_extract_failed");
 
     const maxEdge = 2048;
     const scale = Math.min(1, maxEdge / Math.max(video.videoWidth, video.videoHeight));
@@ -218,15 +225,17 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
     }} />
     {node.assetUrl ? (
       node.assetMediaKind === "video"
-        ? <video className="canvasMediaPreview" src={node.assetUrl} muted controls preload="metadata" />
+        ? <video className="canvasMediaPreview" src={node.assetUrl} muted controls playsInline preload="metadata" />
         : <img className="canvasMediaPreview" src={node.assetUrl} alt="Referência" />
     ) : (
       <div className="canvasMediaEmpty">Selecione uma imagem ou vídeo</div>
     )}
-    <button className="canvasActionButton" type="button" disabled={node.progress !== undefined && node.progress < 100} onClick={() => inputRef.current?.click()}>
-      {node.progress !== undefined && node.progress < 100 ? `${node.progress}%` : node.assetId ? "Trocar arquivo" : "Escolher arquivo"}
-    </button>
-    {node.assetMediaKind === "video" && node.assetUrl && <button className="canvasActionButton" type="button" disabled={extractingFrame} onClick={() => void extractFrame()}>{extractingFrame ? "Extraindo frame…" : "Extrair frame"}</button>}
+    <div className="canvasActionRow">
+      <button className="canvasActionButton" type="button" disabled={node.progress !== undefined && node.progress < 100} onClick={() => inputRef.current?.click()}>
+        {node.progress !== undefined && node.progress < 100 ? `${node.progress}%` : node.assetId ? "Trocar arquivo" : "Escolher arquivo"}
+      </button>
+      {node.assetMediaKind === "video" && node.assetUrl && <button className="canvasActionButton" type="button" disabled={extractingFrame} onClick={() => void extractFrame()}>{extractingFrame ? "Extraindo frame…" : "Extrair frame"}</button>}
+    </div>
     <div className="canvasStatus"><i /> {node.stage || (node.assetId ? "Referência pronta" : "Aguardando arquivo")}</div>
   </>;
 }
