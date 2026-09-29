@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { parseCanvasBoard, type CanvasNode } from "../shared/canvas";
+import { downloadMedia } from "./media-download";
 import "./canvas-media.css";
 
 type Props = {
@@ -379,6 +380,7 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       <button className="canvasActionButton" type="button" disabled={node.progress !== undefined && node.progress < 100} onClick={() => inputRef.current?.click()}>
         {node.progress !== undefined && node.progress < 100 ? `${node.progress}%` : node.assetId ? "Trocar arquivo" : "Escolher arquivo"}
       </button>
+      {node.assetUrl && <button className="canvasActionButton" type="button" onClick={() => void downloadMedia(node.assetUrl!, node.title || "majustudio-media", node.assetMediaKind)}>Baixar</button>}
       {node.assetMediaKind === "video" && node.assetUrl && <button className="canvasActionButton" type="button" disabled={extractingFrame} onClick={() => void extractFrame()}>{extractingFrame ? "Extraindo frame…" : "Extrair frame"}</button>}
     </div>
     <div className="canvasStatus"><i /> {node.stage || (node.assetId ? "Referência pronta" : "Aguardando arquivo")}</div>
