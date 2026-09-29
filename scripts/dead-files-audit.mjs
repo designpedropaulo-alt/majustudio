@@ -11,7 +11,6 @@ const entrypoints = [
   "src/client/poyo-credits-card.ts",
   "src/client/canvas-image-viewer.ts",
   "src/client/canvas-media-downloads.ts",
-  "src/client/canvas-image-animation.ts",
   "src/server/entry.ts",
 ];
 const exempt = new Set(["src/vite-env.d.ts"]);
