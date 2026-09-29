@@ -28,6 +28,18 @@
 .canvasMediaEmpty.video { background: color-mix(in srgb,var(--surface-2) 88%,#8d98a4 12%); }
 .canvasMediaEmpty.dna { background: color-mix(in srgb,var(--surface-2) 90%,#b9aa9d 10%); }
 
+.canvasActionRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.canvasActionRow .canvasActionButton {
+  margin: 0;
+}
+
 .canvasDnaMosaic {
   min-height: 180px;
   display: grid;
