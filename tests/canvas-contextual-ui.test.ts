@@ -1,9 +1,9 @@
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const canvas = readFileSync("src/client/CanvasPage.tsx", "utf8");
-const inspector = readFileSync("src/client/CanvasContextInspector.tsx", "utf8");
-const css = readFileSync("src/client/canvas-contextual.css", "utf8");
+const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+const inspector = fs.readFileSync("src/client/CanvasContextInspector.tsx", "utf8");
+const css = fs.readFileSync("src/client/canvas-contextual.css", "utf8");
 
 describe("contextual Canvas UI", () => {
   it("keeps generation nodes compact and moves heavy controls to a contextual inspector", () => {
