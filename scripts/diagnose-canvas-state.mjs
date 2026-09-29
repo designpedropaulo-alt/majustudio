@@ -5,44 +5,19 @@ if (!process.env.CLOUDFLARE_API_TOKEN || !process.env.CLOUDFLARE_ACCOUNT_ID) {
   process.exit(0);
 }
 
-const sql = `
-SELECT
-  p.id,
-  p.name,
-  pc.updated_at,
-  CASE WHEN pc.board_json IS NULL THEN 0 ELSE length(pc.board_json) END AS board_bytes,
-  CASE
-    WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL
-    ELSE json_array_length(json_extract(pc.board_json, '$.nodes'))
-  END AS node_count,
-  CASE
-    WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL
-    ELSE json_array_length(json_extract(pc.board_json, '$.edges'))
-  END AS edge_count,
-  CASE
-    WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL
-    ELSE json_extract(pc.board_json, '$.viewport.x')
-  END AS viewport_x,
-  CASE
-    WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL
-    ELSE json_extract(pc.board_json, '$.viewport.y')
-  END AS viewport_y,
-  CASE
-    WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL
-    ELSE json_extract(pc.board_json, '$.viewport.zoom')
-  END AS viewport_zoom
-FROM projects p
-LEFT JOIN project_canvases pc ON pc.project_id = p.id
-ORDER BY COALESCE(pc.updated_at, p.updated_at) DESC
-LIMIT 20;
-`.replace(/\s+/g, " ").trim();
+const queries = [
+  `SELECT p.id, p.name, pc.updated_at, CASE WHEN pc.board_json IS NULL THEN 0 ELSE length(pc.board_json) END AS board_bytes, CASE WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL ELSE json_array_length(json_extract(pc.board_json, '$.nodes')) END AS node_count, CASE WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL ELSE json_array_length(json_extract(pc.board_json, '$.edges')) END AS edge_count, CASE WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL ELSE json_extract(pc.board_json, '$.viewport.x') END AS viewport_x, CASE WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL ELSE json_extract(pc.board_json, '$.viewport.y') END AS viewport_y, CASE WHEN pc.board_json IS NULL OR json_valid(pc.board_json) = 0 THEN NULL ELSE json_extract(pc.board_json, '$.viewport.zoom') END AS viewport_zoom FROM projects p LEFT JOIN project_canvases pc ON pc.project_id = p.id ORDER BY COALESCE(pc.updated_at, p.updated_at) DESC LIMIT 20;`,
+  `WITH recent AS (SELECT p.id, p.name, pc.updated_at, pc.board_json FROM projects p JOIN project_canvases pc ON pc.project_id = p.id WHERE json_valid(pc.board_json) = 1 ORDER BY pc.updated_at DESC LIMIT 1) SELECT recent.id AS project_id, recent.name AS project_name, node.key AS node_index, json_extract(node.value, '$.id') AS node_id, json_extract(node.value, '$.kind') AS kind, json_extract(node.value, '$.x') AS x, json_extract(node.value, '$.y') AS y FROM recent, json_each(json_extract(recent.board_json, '$.nodes')) AS node ORDER BY node.key;`,
+];
 
 console.log("BEGIN Canvas D1 diagnostic");
-const result = spawnSync("npx", ["wrangler", "d1", "execute", "majustudio-db", "--remote", "--command", sql], {
-  encoding: "utf8",
-  stdio: ["ignore", "pipe", "pipe"],
-});
-if (result.stdout) process.stdout.write(result.stdout);
-if (result.stderr) process.stderr.write(result.stderr);
+for (const sql of queries) {
+  const result = spawnSync("npx", ["wrangler", "d1", "execute", "majustudio-db", "--remote", "--command", sql], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
 console.log("END Canvas D1 diagnostic");
-if (result.status !== 0) process.exit(result.status ?? 1);
