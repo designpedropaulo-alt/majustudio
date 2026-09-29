@@ -36,6 +36,7 @@ import {
 } from "../shared/video-generation-config";
 import "./canvas.css";
 import "./canvas-contextual.css";
+import "./canvas-recovery.css";
 
 // The full advanced pipelines remain owned by CanvasMotionTransferControl and
 // CanvasImageAnimationControl, rendered through CanvasContextInspector.
@@ -122,6 +123,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
+  const autoRecoveredProjectId = useRef<string | null>(null);
   void theme;
 
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2400); }, []);
@@ -140,6 +142,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    autoRecoveredProjectId.current = null;
     void (async () => {
       try {
         const response = await fetch(`/api/projects/${project.id}/canvas`);
@@ -166,6 +169,46 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) ?? null : null;
+
+  const fitCanvasToNodes = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!nodes.length) { setViewport({ x: 0, y: 0, zoom: .8 }); return; }
+    const minX = Math.min(...nodes.map((node) => node.x));
+    const minY = Math.min(...nodes.map((node) => node.y));
+    const maxX = Math.max(...nodes.map((node) => node.x + (nodeSizes[node.id]?.width ?? NODE_W)));
+    const maxY = Math.max(...nodes.map((node) => node.y + (nodeSizes[node.id]?.height ?? 140)));
+    const boundsWidth = Math.max(1, maxX - minX);
+    const boundsHeight = Math.max(1, maxY - minY);
+    const padding = 76;
+    const availableWidth = Math.max(260, canvas.clientWidth - padding * 2);
+    const availableHeight = Math.max(220, canvas.clientHeight - padding * 2);
+    const zoom = Math.max(.25, Math.min(1.2, Math.min(availableWidth / boundsWidth, availableHeight / boundsHeight)));
+    setViewport({
+      zoom,
+      x: (canvas.clientWidth - boundsWidth * zoom) / 2 - minX * zoom,
+      y: (canvas.clientHeight - boundsHeight * zoom) / 2 - minY * zoom,
+    });
+  }, [nodeSizes, nodes]);
+
+  useEffect(() => {
+    if (!serverLoaded || !nodes.length || autoRecoveredProjectId.current === project.id) return;
+    autoRecoveredProjectId.current = project.id;
+    const frame = window.requestAnimationFrame(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const hasVisibleNode = nodes.some((node) => {
+        const size = nodeSizes[node.id] ?? { width: NODE_W, height: 140 };
+        const left = viewport.x + node.x * viewport.zoom;
+        const top = viewport.y + node.y * viewport.zoom;
+        const right = left + size.width * viewport.zoom;
+        const bottom = top + size.height * viewport.zoom;
+        return right > 0 && bottom > 0 && left < canvas.clientWidth && top < canvas.clientHeight;
+      });
+      if (!hasVisibleNode) fitCanvasToNodes();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [fitCanvasToNodes, nodeSizes, nodes, project.id, serverLoaded, viewport]);
 
   useEffect(() => {
     const world = worldRef.current;
@@ -398,7 +441,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   return <div className="canvasPage contextualCanvas">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.providerCreditsCard")) return; setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.providerCreditsCard")) return; setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
       <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
@@ -430,8 +473,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           </article>;
         })}
       </div>
+      {serverLoaded && nodes.length === 0 && <div className="canvasEmptyState" onPointerDown={(event) => event.stopPropagation()}><strong>Comece pelo que você quer criar</strong><span>Adicione uma mídia existente ou abra um bloco de geração. O Canvas continua livre para você organizar depois.</span><div className="canvasEmptyActions"><button type="button" onClick={() => addNode("upload")}>Adicionar mídia</button><button className="primary" type="button" onClick={() => addNode("image")}>Adicionar imagem IA</button></div></div>}
       <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">ADICIONAR AO CANVAS</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} draggable type="button" onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(DRAG_NODE_MIME, kind); }} onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
-      <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={() => setViewport({ x: 0, y: 0, zoom: .8 })}>Ajustar</button></div>
+      <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={fitCanvasToNodes}>Ajustar</button></div>
       <ProviderCreditsCard />
       {selectedNode && inspectorPosition && <CanvasContextInspector projectId={project.id} node={selectedNode} board={{ version: 2, viewport, nodes, edges }} x={inspectorPosition.x} y={inspectorPosition.y} batchCount={selectedNode.kind === "image" ? batchCountFor(selectedNode.id) : 0} sourceAssetId={selectedNode.kind === "video_replicate" ? assetForRoles(selectedNode.id, ["source"]) : selectedNode.kind === "video_animate" ? assetForRoles(selectedNode.id, ["anchor", "source"]) : undefined} anchorConnected={selectedNode.kind === "video_replicate" && hasRole(selectedNode.id, "anchor")} dnaConnected={hasRole(selectedNode.id, "identity")} running={runningGenerationNodeId === selectedNode.id} onChange={(patch) => updateNode(selectedNode.id, patch)} onRunImage={() => void runImageGeneration(selectedNode.id)} onRunAnimation={() => void runImageAnimation(selectedNode.id)} onRunMotion={() => void runMotionTransfer(selectedNode.id)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} onClose={() => setSelectedNodeId(null)} />}
     </div>
