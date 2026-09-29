@@ -1,3 +1,5 @@
+import "./canvas-image-animation.css";
+
 type AnimationConfig = {
   resolution: "720p" | "1080p";
   durationSeconds: number;
