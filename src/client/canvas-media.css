@@ -44,6 +44,37 @@
   margin: 0;
 }
 
+/* Upload node spacing: keep the media-first layout, but give each section
+   enough room to read as a separate layer instead of one compressed stack. */
+.contextualCanvas .canvasNode-upload .canvasNodeHeader {
+  min-height: 34px !important;
+  padding: 4px 10px 10px !important;
+}
+
+.contextualCanvas .canvasNode-upload .canvasNodeBody {
+  padding: 0 10px 12px !important;
+}
+
+.contextualCanvas .canvasNode-upload .canvasMediaEmpty,
+.contextualCanvas .canvasNode-upload .canvasMediaPreview {
+  margin-top: 2px;
+}
+
+.contextualCanvas .canvasNode-upload .canvasActionRow {
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.contextualCanvas .canvasNode-upload .canvasActionButton {
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.contextualCanvas .canvasNode-upload .canvasStatus {
+  margin-top: 13px;
+  padding: 0 2px 2px;
+}
+
 .canvasDnaMosaic {
   min-height: 190px;
   display: grid;
