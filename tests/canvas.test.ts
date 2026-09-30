@@ -43,11 +43,13 @@ describe("Canvas V2 contract", () => {
   });
 
   it("adds backward-compatible generation defaults to older image nodes and preserves their settings", () => {
+    const defaults = { model: "gpt-image-2.5-flare", quality: "medium", resolution: "1K", aspectRatio: "1:1" };
     const board = { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [node("img", "image")], edges: [] };
-    expect(parseCanvasBoard(board)?.nodes[0].imageGenerationConfig).toEqual({ model: "gpt-image-2.5-flare", quality: "medium", resolution: "1K", aspectRatio: "1:1" });
+    expect(parseCanvasBoard(board)?.nodes[0].imageGenerationConfig).toEqual(defaults);
     const configured = { ...board, nodes: [{ ...node("img", "image"), imageGenerationConfig: { model: "gpt-image-2.5-sunburst", quality: "high", resolution: "2K", aspectRatio: "9:16" } }] };
     expect(parseCanvasBoard(configured)?.nodes[0].imageGenerationConfig).toEqual(configured.nodes[0].imageGenerationConfig);
-    expect(parseCanvasBoard({ ...configured, nodes: [{ ...configured.nodes[0], imageGenerationConfig: { ...configured.nodes[0].imageGenerationConfig, aspectRatio: "unsupported" } }] })).toBeNull();
+    const malformed = { ...configured, nodes: [{ ...configured.nodes[0], imageGenerationConfig: { ...configured.nodes[0].imageGenerationConfig, aspectRatio: "unsupported" } }] };
+    expect(parseCanvasBoard(malformed)?.nodes[0].imageGenerationConfig).toEqual(defaults);
   });
 
   it("preserves generation configuration on generated image results after reload", () => {
