@@ -8,12 +8,12 @@ Este documento separa o que roda em produção, o que existe para build/CI, o qu
 - `main.tsx`: entrada React e navegação.
 - `CanvasPage.tsx`: Canvas e orquestração visual.
 - `CanvasContextInspector.tsx`: inspector contextual compacto.
-- `CanvasUploadControl.tsx`: upload, vídeo compatível e extração de frame.
+- `CanvasUploadControl.tsx`: upload direto de imagem/vídeo e extração de frame.
 - `CanvasBatchUploadControl.tsx`: lotes de referências.
 - `CanvasDnaPreview.tsx`: DNA/Identity Board no Canvas.
 - `CanvasImageAnimationControl.tsx`: animação de imagem.
 - `CanvasMotionTransferControl.tsx`: Motion Transfer.
-- `ProviderCreditsCard.tsx`: saldo PoYo.
+- `ProviderCreditsCard.tsx`: saldo do provider com último valor válido persistido no navegador.
 - `generation-client.ts`: chamadas de geração.
 - páginas Home, Projetos, Biblioteca, DNA e mídia preparada.
 - CSS importado pelas entradas/componentes acima.
@@ -30,7 +30,6 @@ Tipos, validações e configurações usadas por frontend/backend: Canvas, DNA, 
 
 ### Assets públicos (`public`)
 - `brand.css`, logo e ícone do MAJUSTUDIO.
-- `ffmpeg/worker.js`, necessário para compatibilidade de vídeo no navegador.
 
 ## Build / deploy / qualidade
 - `.github/workflows/ci.yml`: CI + deploy.

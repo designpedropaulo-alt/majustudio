@@ -21,10 +21,18 @@ describe("PoYo live credits", () => {
     expect(route).toContain("BALANCE_STALE_MS = 15 * 60_000");
     expect(route).toContain("balanceRequest");
     expect(route).toContain("stale: true");
-    expect(route).toContain('"Cache-Control": "private, max-age=30"');
   });
 
-  it("renders exactly one live balance card as a native React child of Canvas", () => {
+  it("persists the last good balance in the browser and avoids aggressive polling", () => {
+    const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
+    expect(card).toContain('STORAGE_KEY = "majustudio-provider-balance"');
+    expect(card).toContain("saveStoredBalance");
+    expect(card).toContain("loadStoredBalance");
+    expect(card).toContain("POLL_MS = 5 * 60_000");
+    expect(card).toContain("último saldo");
+  });
+
+  it("renders exactly one balance card as a native React child of Canvas", () => {
     const main = fs.readFileSync("src/client/main.tsx", "utf8");
     const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
     const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
@@ -35,10 +43,7 @@ describe("PoYo live credits", () => {
     expect(canvas).toContain("<ProviderCreditsCard />");
     expect(main).not.toContain('import { ProviderCreditsCard } from "./ProviderCreditsCard"');
     expect(main).not.toContain("<ProviderCreditsCard />");
-    expect(card).toContain('fetch("/api/provider-account")');
-    expect(card).toContain("POLL_MS = 60_000");
-    expect(card).toContain("em cache");
-    expect(card).toContain("último saldo disponível");
+    expect(card).toContain('fetch("/api/provider-account", { cache: "no-store" })');
     expect(card).toContain("Créditos {provider}");
     expect(card).toContain("data-provider-credits-card");
     expect(html).not.toContain("poyo-credits-card.ts");

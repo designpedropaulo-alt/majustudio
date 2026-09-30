@@ -24,35 +24,6 @@ type CanvasUploadResponse = {
   error?: string;
 };
 
-type FFmpegInstance = {
-  load: (options: { coreURL: string; wasmURL: string; classWorkerURL?: string }) => Promise<boolean>;
-  writeFile: (path: string, data: Uint8Array) => Promise<void>;
-  exec: (args: string[]) => Promise<number>;
-  readFile: (path: string) => Promise<Uint8Array | string>;
-  deleteFile?: (path: string) => Promise<void>;
-  terminate?: () => void;
-};
-
-type FFmpegModule = { FFmpeg: new () => FFmpegInstance };
-type FFmpegUtilModule = {
-  fetchFile: (file: Blob | File | string) => Promise<Uint8Array>;
-  toBlobURL: (url: string, mimeType: string) => Promise<string>;
-};
-
-const FFMPEG_MODULE_URL = "https://esm.sh/@ffmpeg/ffmpeg@0.12.15";
-const FFMPEG_UTIL_URL = "https://esm.sh/@ffmpeg/util@0.12.2";
-const FFMPEG_CORE_BASE_URL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, code: string) {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error(code)), timeoutMs);
-    promise.then(
-      (value) => { window.clearTimeout(timer); resolve(value); },
-      (error) => { window.clearTimeout(timer); reject(error); },
-    );
-  });
-}
-
 function waitForVideo(video: HTMLVideoElement, eventName: "loadedmetadata" | "loadeddata" | "seeked", timeoutMs = 10000) {
   return new Promise<void>((resolve, reject) => {
     const done = () => finish();
@@ -67,94 +38,6 @@ function waitForVideo(video: HTMLVideoElement, eventName: "loadedmetadata" | "lo
     video.addEventListener(eventName, done, { once: true });
     video.addEventListener("error", fail, { once: true });
   });
-}
-
-async function readVideoDuration(file: File) {
-  const url = URL.createObjectURL(file);
-  const video = document.createElement("video");
-  video.preload = "metadata";
-  video.muted = true;
-  video.playsInline = true;
-  video.src = url;
-  try {
-    await waitForVideo(video, "loadedmetadata", 7000);
-    return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null;
-  } catch {
-    return null;
-  } finally {
-    URL.revokeObjectURL(url);
-    video.removeAttribute("src");
-    video.load();
-  }
-}
-
-async function canDecodeVideoFrame(file: File) {
-  const url = URL.createObjectURL(file);
-  const video = document.createElement("video");
-  video.preload = "auto";
-  video.muted = true;
-  video.playsInline = true;
-  video.src = url;
-  try {
-    await waitForVideo(video, "loadedmetadata", 8000);
-    if (!Number.isFinite(video.duration) || video.duration <= 0) return false;
-    const safeEnd = Math.max(0, video.duration - 0.05);
-    video.currentTime = Math.min(Math.max(video.duration * 0.05, 0.03), safeEnd);
-    await waitForVideo(video, "seeked", 8000);
-    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-      await waitForVideo(video, "loadeddata", 8000);
-    }
-    return video.videoWidth > 0 && video.videoHeight > 0;
-  } catch {
-    return false;
-  } finally {
-    URL.revokeObjectURL(url);
-    video.removeAttribute("src");
-    video.load();
-  }
-}
-
-async function transcodeVideoForBrowser(file: File) {
-  const [ffmpegModule, utilModule] = await withTimeout(Promise.all([
-    import(/* @vite-ignore */ FFMPEG_MODULE_URL) as Promise<FFmpegModule>,
-    import(/* @vite-ignore */ FFMPEG_UTIL_URL) as Promise<FFmpegUtilModule>,
-  ]), 15_000, "video_transcode_module_timeout");
-  const ffmpeg = new ffmpegModule.FFmpeg();
-  const inputName = `input-${crypto.randomUUID()}${file.name.toLowerCase().endsWith(".mov") ? ".mov" : ".mp4"}`;
-  const outputName = `compatible-${crypto.randomUUID()}.mp4`;
-  try {
-    const [coreURL, wasmURL] = await withTimeout(Promise.all([
-      utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.js`, "text/javascript"),
-      utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.wasm`, "application/wasm"),
-    ]), 15_000, "video_transcode_core_timeout");
-    const classWorkerURL = `${window.location.origin}/ffmpeg/worker.js`;
-    await withTimeout(ffmpeg.load({ classWorkerURL, coreURL, wasmURL }), 20_000, "video_transcode_load_timeout");
-    await withTimeout(ffmpeg.writeFile(inputName, await utilModule.fetchFile(file)), 15_000, "video_transcode_write_timeout");
-    const exitCode = await withTimeout(ffmpeg.exec([
-      "-i", inputName,
-      "-map", "0:v:0",
-      "-map", "0:a?",
-      "-c:v", "libx264",
-      "-preset", "veryfast",
-      "-crf", "20",
-      "-pix_fmt", "yuv420p",
-      "-c:a", "aac",
-      "-b:a", "128k",
-      "-movflags", "+faststart",
-      outputName,
-    ]), 60_000, "video_transcode_exec_timeout");
-    if (exitCode !== 0) throw new Error("video_transcode_failed");
-    const result = await withTimeout(ffmpeg.readFile(outputName), 10_000, "video_transcode_read_timeout");
-    if (!(result instanceof Uint8Array) || result.byteLength === 0) throw new Error("video_transcode_failed");
-    const copy = new Uint8Array(result.byteLength);
-    copy.set(result);
-    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9._-]/g, "_") || "video";
-    return new File([copy.buffer], `${base}-compatible.mp4`, { type: "video/mp4" });
-  } finally {
-    try { await ffmpeg.deleteFile?.(inputName); } catch { /* best effort */ }
-    try { await ffmpeg.deleteFile?.(outputName); } catch { /* best effort */ }
-    ffmpeg.terminate?.();
-  }
 }
 
 async function extractFrameFromVideo(assetUrl: string, name: string) {
@@ -194,17 +77,6 @@ async function extractFrameFromVideo(assetUrl: string, name: string) {
   } finally {
     video.removeAttribute("src");
     video.load();
-  }
-}
-
-async function extractPosterFrame(file: File) {
-  const url = URL.createObjectURL(file);
-  try {
-    const frame = await extractFrameFromVideo(url, file.name);
-    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9._-]/g, "_") || "video";
-    return new File([frame], `${base}-poster-frame.jpg`, { type: "image/jpeg" });
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 
@@ -263,47 +135,16 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       return;
     }
 
-    onChange({ progress: 0, stage: isVideo ? "Verificando compatibilidade do vídeo" : "Preparando upload" });
-
-    let uploadFile = file;
-    if (isVideo) {
-      const compatible = await canDecodeVideoFrame(file);
-      try {
-        uploadFile = !compatible
-          ? await (async () => {
-            onChange({ progress: 0, stage: "Convertendo vídeo para compatibilidade" });
-            onNotify("Convertendo vídeo para MP4 compatível…");
-            return transcodeVideoForBrowser(file);
-          })()
-          : file;
-      } catch (error) {
-        console.error("video_transcode_failed", error);
-        uploadFile = file;
-        onChange({ progress: 0, stage: "Conversão indisponível · enviando original" });
-        onNotify("A conversão automática não respondeu. Enviando o vídeo original…");
-      }
-    }
-
-    const clientDuration = isVideo ? await readVideoDuration(uploadFile) : null;
-    let posterFrame: File | null = null;
-    if (isVideo) {
-      try {
-        onChange({ progress: 0, stage: "Preparando miniatura do vídeo" });
-        posterFrame = await extractPosterFrame(uploadFile);
-      } catch {
-        posterFrame = null;
-      }
-    }
+    onChange({ progress: 0, stage: isVideo ? "Enviando vídeo original" : "Preparando upload" });
 
     const form = new FormData();
-    form.append("file", uploadFile);
+    form.append("file", file);
     form.append("projectId", projectId);
-    if (clientDuration != null) form.append("durationSeconds", String(clientDuration));
-    if (posterFrame) form.append("frame", posterFrame);
 
     const request = new XMLHttpRequest();
     request.open("POST", "/api/canvas-assets");
     request.responseType = "json";
+    request.timeout = 120_000;
 
     request.upload.addEventListener("progress", (event) => {
       if (!event.lengthComputable) return;
@@ -316,7 +157,7 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       if (request.status < 200 || request.status >= 300 || !body?.asset) {
         onChange({ progress: undefined, stage: "Falha no upload" });
         const message = body?.error === "video_duration_unavailable"
-          ? "Não foi possível medir a duração do vídeo. Tente MP4/H.264."
+          ? "O vídeo foi lido, mas a duração não pôde ser identificada. Exporte em MP4 ou MOV padrão."
           : body?.error === "invalid_file_size"
             ? "O arquivo excede o limite de upload."
             : body?.error === "invalid_video_content"
@@ -340,10 +181,13 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
       onNotify(body.asset.mediaKind === "video" ? "Vídeo adicionado" : "Referência adicionada");
     });
 
-    request.addEventListener("error", () => {
+    const failUpload = (message: string) => {
       onChange({ progress: undefined, stage: "Falha no upload" });
-      onNotify("Falha de rede no upload.");
-    });
+      onNotify(message);
+    };
+    request.addEventListener("error", () => failUpload("Falha de rede no upload."));
+    request.addEventListener("timeout", () => failUpload("O upload demorou demais. Tente novamente."));
+    request.addEventListener("abort", () => failUpload("Upload cancelado."));
 
     request.send(form);
   };
