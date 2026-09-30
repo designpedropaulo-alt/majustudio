@@ -1,0 +1,205 @@
+/* MAJUSTUDIO Canvas Nodes V3
+   Dreamina-inspired interaction model layered over the existing MAJUSTUDIO canvas.
+   Keeps existing canvas mechanics, semantic edges, jobs and zoom intact. */
+
+.canvasPage.contextualCanvas {
+  --cv3-media-width: 270px;
+  --cv3-action-width: 246px;
+  --cv3-composer-width: 360px;
+}
+
+/* Reduce technical noise: connections stay real, but labels only surface when useful. */
+.canvasPage.contextualCanvas .edgeRoleButton {
+  opacity: 0;
+  transform: scale(.94);
+  transition: opacity .14s ease, transform .14s ease;
+}
+.canvasPage.contextualCanvas .canvasEdges:hover .edgeRoleButton,
+.canvasPage.contextualCanvas .edgeRoleButton.selected,
+.canvasPage.contextualCanvas .edgeRoleButton:focus-visible {
+  opacity: .88;
+  transform: scale(1);
+}
+.canvasPage.contextualCanvas .canvasEdgePath {
+  opacity: .62;
+}
+
+/* MEDIA NODES — media is the protagonist. */
+.canvasPage.contextualCanvas .canvasNode-upload,
+.canvasPage.contextualCanvas .canvasNode-result_image,
+.canvasPage.contextualCanvas .canvasNode-result_video {
+  width: var(--cv3-media-width) !important;
+  border-radius: 18px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-upload .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeHeader {
+  min-height: 48px !important;
+  padding: 10px 12px 8px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-upload .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeBody {
+  padding: 4px 12px 12px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-upload .canvasMediaPreview,
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasMediaPreview,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaPreview,
+.canvasPage.contextualCanvas .canvasNode-upload .canvasMediaEmpty {
+  width: 100% !important;
+  min-height: 190px;
+  max-height: 420px;
+  border-radius: 14px !important;
+  object-fit: cover;
+}
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasMediaPreview.result {
+  min-height: 250px;
+  object-fit: cover;
+}
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaPreview.result {
+  min-height: 175px;
+}
+
+/* ACTION NODES — compact operation cards, no technical-form appearance. */
+.canvasPage.contextualCanvas .canvasNode-image,
+.canvasPage.contextualCanvas .canvasNode-video_animate,
+.canvasPage.contextualCanvas .canvasNode-video_replicate {
+  width: var(--cv3-action-width) !important;
+  border-radius: 18px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasNodeHeader {
+  min-height: 48px !important;
+  padding: 10px 12px 8px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactSummary,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactSummary,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactSummary {
+  padding: 2px 12px 12px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactChips,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactChips,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactChips {
+  gap: 5px;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactChip,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactChip,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactChip {
+  min-height: 21px;
+  padding: 4px 7px;
+  font-size: 8.5px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactPrompt,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactPrompt,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactPrompt {
+  margin-top: 9px;
+  padding: 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb,var(--surface-2) 82%,var(--surface));
+  color: var(--muted);
+  font-size: 10px !important;
+  line-height: 1.42 !important;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactActions,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactActions,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactActions {
+  margin-top: 9px;
+}
+
+/* Legacy text nodes remain compatible, but visually become composers instead of technical nodes. */
+.canvasPage.contextualCanvas .canvasNode-text {
+  width: var(--cv3-composer-width) !important;
+  border-radius: 17px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-text .canvasNodeHeader {
+  min-height: 44px !important;
+  padding: 9px 12px 6px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-text .canvasNodeBody {
+  padding: 4px 12px 12px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-text .canvasTextarea {
+  min-height: 92px !important;
+  border: 1px solid color-mix(in srgb,var(--line) 86%,transparent) !important;
+  border-radius: 13px !important;
+  background: color-mix(in srgb,var(--surface-2) 58%,var(--surface)) !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+/* Composer / prompt popovers feel like action composers, not settings forms. */
+.canvasPage.contextualCanvas .canvasContextInspector {
+  border-radius: 16px !important;
+  box-shadow: 0 18px 48px rgba(0,0,0,.11) !important;
+}
+.canvasPage.contextualCanvas .canvasContextInspector .canvasMentionPrompt {
+  min-width: 300px;
+}
+.canvasPage.contextualCanvas .canvasContextInspector .canvasMentionPrompt .canvasTextarea {
+  min-height: 104px !important;
+  border-radius: 13px !important;
+  background: color-mix(in srgb,var(--surface-2) 64%,var(--surface)) !important;
+}
+.canvasPage.contextualCanvas .canvasMentionMenu {
+  border-radius: 12px;
+  box-shadow: 0 16px 38px rgba(0,0,0,.11);
+}
+.canvasPage.contextualCanvas .canvasMentionChips {
+  gap: 6px;
+}
+.canvasPage.contextualCanvas .canvasMentionChips span {
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 9px;
+}
+
+/* DNA stays compact but visual. */
+.canvasPage.contextualCanvas .canvasNode-dna {
+  width: 244px !important;
+}
+.canvasPage.contextualCanvas .canvasNode-dna .canvasDnaMosaic {
+  min-height: 180px;
+}
+
+/* Result/media actions should read as contextual actions. */
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasCompactActions,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasCompactActions,
+.canvasPage.contextualCanvas .canvasNode-upload .canvasUploadActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.canvasPage.contextualCanvas .canvasNode-result_image button,
+.canvasPage.contextualCanvas .canvasNode-result_video button,
+.canvasPage.contextualCanvas .canvasNode-upload button {
+  border-radius: 10px;
+}
+
+/* Keep ports available without making the UI look like a graph editor. */
+.canvasPage.contextualCanvas .canvasPort {
+  opacity: .12;
+}
+.canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
+.canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
+.canvasPage.contextualCanvas .canvasNode.connectable .canvasPort {
+  opacity: .92;
+}
+
+/* The old text launcher is no longer the primary path. Keep existing text nodes compatible,
+   but de-emphasize adding new ones from the launcher. */
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2) {
+  opacity: .38;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2):hover {
+  opacity: .72;
+}
+
+@media (max-width: 760px) {
+  .canvasPage.contextualCanvas {
+    --cv3-media-width: 244px;
+    --cv3-action-width: 228px;
+    --cv3-composer-width: 300px;
+  }
+  .canvasPage.contextualCanvas .canvasContextInspector .canvasMentionPrompt { min-width: 0; }
+}
