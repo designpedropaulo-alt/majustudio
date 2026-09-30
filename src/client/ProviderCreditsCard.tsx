@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import "./provider-credits.css";
+import "./canvas-final.css";
 
 type BalancePayload = {
   provider?: string;
