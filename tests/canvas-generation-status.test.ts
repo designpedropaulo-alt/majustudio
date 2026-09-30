@@ -19,9 +19,7 @@ describe("Canvas generation status UX", () => {
   });
 
   it("does not invent intermediate provider progress percentages", () => {
-    expect(client).not.toContain('progress: 10');
-    expect(client).not.toContain('progress: 25');
-    expect(client).not.toContain('progress: 65');
+    expect(client).not.toMatch(/progress:\s*(10|25|65)\b/);
     expect(client).toContain('status: "succeeded", progress: 100');
   });
 
