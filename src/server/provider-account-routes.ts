@@ -1,15 +1,16 @@
 import { Hono } from "hono";
 
-type Bindings = { POYO_API_KEY?: string; POYO_BASE_URL?: string };
+type Bindings = { DB: D1Database; POYO_API_KEY?: string; POYO_BASE_URL?: string };
 type JsonRecord = Record<string, unknown>;
 type BalanceSnapshot = { provider: "poyo"; credits: number; fetchedAt: string; cachedAt: number; cacheKey: string };
+type BalanceCacheRow = { cache_key: string; provider: string; credits: number; fetched_at: string; updated_at: string };
 
 export const providerAccountRoutes = new Hono<{ Bindings: Bindings }>();
 
 const BALANCE_TTL_MS = 60_000;
-const BALANCE_STALE_MS = 15 * 60_000;
 let balanceSnapshot: BalanceSnapshot | null = null;
 let balanceRequest: Promise<BalanceSnapshot> | null = null;
+let balanceRequestKey: string | null = null;
 
 function asRecord(value: unknown): JsonRecord | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as JsonRecord : null;
@@ -71,12 +72,45 @@ export function extractPoyoCredits(payload: unknown): number | null {
   return findBalance(root);
 }
 
+async function loadPersistedBalance(db: D1Database, cacheKey: string): Promise<BalanceSnapshot | null> {
+  const row = await db.prepare(
+    `SELECT cache_key, provider, credits, fetched_at, updated_at
+     FROM provider_balance_cache
+     WHERE cache_key = ?1`
+  ).bind(cacheKey).first<BalanceCacheRow>();
+  if (!row || row.provider !== "poyo" || !Number.isFinite(row.credits)) return null;
+  const cachedAt = Date.parse(row.updated_at);
+  return {
+    provider: "poyo",
+    credits: row.credits,
+    fetchedAt: row.fetched_at,
+    cachedAt: Number.isFinite(cachedAt) ? cachedAt : 0,
+    cacheKey: row.cache_key,
+  };
+}
+
+async function persistBalance(db: D1Database, snapshot: BalanceSnapshot) {
+  const updatedAt = new Date(snapshot.cachedAt).toISOString();
+  await db.prepare(
+    `INSERT INTO provider_balance_cache(cache_key, provider, credits, fetched_at, updated_at)
+     VALUES(?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT(cache_key) DO UPDATE SET
+       provider = excluded.provider,
+       credits = excluded.credits,
+       fetched_at = excluded.fetched_at,
+       updated_at = excluded.updated_at`
+  ).bind(snapshot.cacheKey, snapshot.provider, snapshot.credits, snapshot.fetchedAt, updatedAt).run();
+}
+
 async function fetchBalance(base: string, apiKey: string, cacheKey: string): Promise<BalanceSnapshot> {
   const response = await fetch(`${base}/api/user/balance`, {
     headers: { Authorization: `Bearer ${apiKey}`, "X-PoYo-Source": "majustudio" },
   });
   const payload = await response.json<unknown>().catch(() => null);
   if (!response.ok) throw new Error(`provider_balance_${response.status}`);
+  const root = asRecord(payload);
+  const businessCode = finiteNumber(root?.code);
+  if (businessCode !== null && businessCode >= 400) throw new Error(`provider_balance_${businessCode}`);
   const credits = extractPoyoCredits(payload);
   if (credits === null) throw new Error("provider_balance_unrecognized");
   return { provider: "poyo", credits, fetchedAt: new Date().toISOString(), cachedAt: Date.now(), cacheKey };
@@ -88,30 +122,45 @@ providerAccountRoutes.get("/provider-account", async (c) => {
   const base = (c.env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
   const cacheKey = `${base}:${apiKey.slice(-8)}`;
   const now = Date.now();
-  const cached = balanceSnapshot?.cacheKey === cacheKey ? balanceSnapshot : null;
 
-  if (cached && now - cached.cachedAt < BALANCE_TTL_MS) {
-    return c.json({ provider: cached.provider, credits: cached.credits, fetchedAt: cached.fetchedAt, cached: true }, 200, {
+  const memoryCached = balanceSnapshot?.cacheKey === cacheKey ? balanceSnapshot : null;
+  if (memoryCached && now - memoryCached.cachedAt < BALANCE_TTL_MS) {
+    return c.json({ provider: memoryCached.provider, credits: memoryCached.credits, fetchedAt: memoryCached.fetchedAt, cached: true }, 200, {
+      "Cache-Control": "private, max-age=30",
+    });
+  }
+
+  const persisted = memoryCached ?? await loadPersistedBalance(c.env.DB, cacheKey);
+  if (persisted && now - persisted.cachedAt < BALANCE_TTL_MS) {
+    balanceSnapshot = persisted;
+    return c.json({ provider: persisted.provider, credits: persisted.credits, fetchedAt: persisted.fetchedAt, cached: true }, 200, {
       "Cache-Control": "private, max-age=30",
     });
   }
 
   try {
-    if (!balanceRequest) {
-      balanceRequest = fetchBalance(base, apiKey, cacheKey).finally(() => { balanceRequest = null; });
+    if (!balanceRequest || balanceRequestKey !== cacheKey) {
+      balanceRequestKey = cacheKey;
+      balanceRequest = fetchBalance(base, apiKey, cacheKey).finally(() => {
+        balanceRequest = null;
+        balanceRequestKey = null;
+      });
     }
     const fresh = await balanceRequest;
     balanceSnapshot = fresh;
+    await persistBalance(c.env.DB, fresh);
     return c.json({ provider: fresh.provider, credits: fresh.credits, fetchedAt: fresh.fetchedAt, cached: false }, 200, {
       "Cache-Control": "private, max-age=30",
     });
   } catch (cause) {
     const error = cause instanceof Error ? cause.message : "provider_balance_unavailable";
-    if (cached && now - cached.cachedAt < BALANCE_STALE_MS) {
+    const fallback = persisted ?? await loadPersistedBalance(c.env.DB, cacheKey);
+    if (fallback) {
+      balanceSnapshot = fallback;
       return c.json({
-        provider: cached.provider,
-        credits: cached.credits,
-        fetchedAt: cached.fetchedAt,
+        provider: fallback.provider,
+        credits: fallback.credits,
+        fetchedAt: fallback.fetchedAt,
         cached: true,
         stale: true,
         warning: error,
