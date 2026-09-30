@@ -146,7 +146,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [toast, setToast] = useState("");
   const [serverLoaded, setServerLoaded] = useState(false);
   const [nodeSizes, setNodeSizes] = useState<Record<string, NodeSize>>({});
-  const [runningGenerationNodeId, setRunningGenerationNodeId] = useState<string | null>(null);
+  const [runningGenerationNodeIds, setRunningGenerationNodeIds] = useState<Set<string>>(() => new Set());
   const canvasRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
@@ -155,6 +155,13 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2400); }, []);
   const updateNode = useCallback((id: string, patch: Partial<CanvasNode>) => setNodes((current) => current.map((node) => node.id === id ? { ...node, ...patch } : node)), []);
+  const markGenerationRunning = useCallback((nodeId: string, running: boolean) => {
+    setRunningGenerationNodeIds((current) => {
+      const next = new Set(current);
+      if (running) next.add(nodeId); else next.delete(nodeId);
+      return next;
+    });
+  }, []);
   const applyServerBoard = useCallback((board: CanvasBoard) => {
     setNodes(board.nodes);
     setEdges(board.edges);
@@ -273,10 +280,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   }, [edges, nodeMap]);
 
   const runImageGeneration = useCallback(async (nodeId: string) => {
-    if (runningGenerationNodeId) return;
+    if (runningGenerationNodeIds.has(nodeId)) return;
     const node = nodeMap.get(nodeId); if (!node) return;
     const resuming = isGenerationPending(node);
-    setRunningGenerationNodeId(nodeId);
+    markGenerationRunning(nodeId, true);
     updateNode(nodeId, { runStatus: "pending", progress: undefined, stage: resuming ? "Retomando geração" : "Preparando" });
     setSaveLabel(resuming ? "Retomando geração…" : "Gerando…");
     try {
@@ -289,17 +296,17 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: "Erro na geração" });
       setSaveLabel("Erro na geração");
       notify(error instanceof Error ? error.message : "Falha ao gerar imagem");
-    } finally { setRunningGenerationNodeId(null); }
-  }, [applyServerBoard, edges, nodeMap, nodes, notify, project.id, runningGenerationNodeId, updateNode, viewport]);
+    } finally { markGenerationRunning(nodeId, false); }
+  }, [applyServerBoard, edges, markGenerationRunning, nodeMap, nodes, notify, project.id, runningGenerationNodeIds, updateNode, viewport]);
 
   const runImageAnimation = useCallback(async (nodeId: string) => {
-    if (runningGenerationNodeId) return;
+    if (runningGenerationNodeIds.has(nodeId)) return;
     const node = nodeMap.get(nodeId); if (!node) return;
     const sourceAssetId = assetForRoles(nodeId, ["anchor", "source"]);
     if (!sourceAssetId) { notify("Conecte uma imagem ao bloco Animar."); return; }
     const config = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
     const resuming = isGenerationPending(node);
-    setRunningGenerationNodeId(nodeId);
+    markGenerationRunning(nodeId, true);
     updateNode(nodeId, { runStatus: "pending", progress: undefined, stage: resuming ? "Retomando geração" : "Preparando" });
     setSaveLabel(resuming ? "Retomando animação…" : "Gerando animação…");
     try {
@@ -309,11 +316,11 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     } catch (error) {
       updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: "Erro na geração" });
       setSaveLabel("Erro na animação"); notify(error instanceof Error ? error.message : "Falha ao animar imagem");
-    } finally { setRunningGenerationNodeId(null); }
-  }, [applyServerBoard, assetForRoles, edges, nodeMap, nodes, notify, project.id, runningGenerationNodeId, updateNode, viewport]);
+    } finally { markGenerationRunning(nodeId, false); }
+  }, [applyServerBoard, assetForRoles, edges, markGenerationRunning, nodeMap, nodes, notify, project.id, runningGenerationNodeIds, updateNode, viewport]);
 
   const runMotionTransfer = useCallback(async (nodeId: string) => {
-    if (runningGenerationNodeId) return;
+    if (runningGenerationNodeIds.has(nodeId)) return;
     const node = nodeMap.get(nodeId); if (!node) return;
     const sourceAssetId = assetForRoles(nodeId, ["source"]);
     if (!sourceAssetId) { notify("Conecte o vídeo de movimento ao bloco Replicar."); return; }
@@ -325,7 +332,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const maxSeconds = config.characterOrientation === "image" ? 10 : 30;
     if (duration != null && duration > maxSeconds) { notify(`Este modo aceita no máximo ${maxSeconds}s. Use um vídeo menor ou altere a orientação.`); return; }
     const resuming = isGenerationPending(node);
-    setRunningGenerationNodeId(nodeId);
+    markGenerationRunning(nodeId, true);
     updateNode(nodeId, { runStatus: "pending", progress: undefined, stage: resuming ? "Retomando geração" : "Preparando" });
     setSaveLabel(resuming ? "Retomando vídeo…" : "Gerando vídeo…");
     try {
@@ -335,8 +342,8 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     } catch (error) {
       updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: "Erro na geração" });
       setSaveLabel("Erro no vídeo"); notify(error instanceof Error ? error.message : "Falha no Motion Transfer");
-    } finally { setRunningGenerationNodeId(null); }
-  }, [applyServerBoard, assetForRoles, edges, hasRole, nodeMap, nodes, notify, project.id, runningGenerationNodeId, updateNode, viewport]);
+    } finally { markGenerationRunning(nodeId, false); }
+  }, [applyServerBoard, assetForRoles, edges, hasRole, markGenerationRunning, nodeMap, nodes, notify, project.id, runningGenerationNodeIds, updateNode, viewport]);
 
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect(); if (!rect) return { x: 0, y: 0 };
@@ -466,7 +473,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   }, [nodeSizes, selectedNode, viewport]);
 
   const renderCompactSummary = (node: CanvasNode, dnaConnected: boolean, batchCount: number) => {
-    const running = runningGenerationNodeId === node.id;
+    const running = runningGenerationNodeIds.has(node.id);
     const pending = isGenerationPending(node);
     const failed = node.runStatus === "failed";
     if (node.kind === "image") {
@@ -532,7 +539,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">ADICIONAR AO CANVAS</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} draggable type="button" onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(DRAG_NODE_MIME, kind); }} onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
       <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={fitCanvasToNodes}>Ajustar</button></div>
       <ProviderCreditsCard />
-      {selectedNode && inspectorPosition && <CanvasContextInspector projectId={project.id} node={selectedNode} board={{ version: 2, viewport, nodes, edges }} x={inspectorPosition.x} y={inspectorPosition.y} batchCount={selectedNode.kind === "image" ? batchCountFor(selectedNode.id) : 0} sourceAssetId={selectedNode.kind === "video_replicate" ? assetForRoles(selectedNode.id, ["source"]) : selectedNode.kind === "video_animate" ? assetForRoles(selectedNode.id, ["anchor", "source"]) : undefined} anchorConnected={selectedNode.kind === "video_replicate" && hasRole(selectedNode.id, "anchor")} dnaConnected={hasRole(selectedNode.id, "identity")} running={runningGenerationNodeId === selectedNode.id} onChange={(patch) => updateNode(selectedNode.id, patch)} onRunImage={() => void runImageGeneration(selectedNode.id)} onRunAnimation={() => void runImageAnimation(selectedNode.id)} onRunMotion={() => void runMotionTransfer(selectedNode.id)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} onClose={() => setSelectedNodeId(null)} />}
+      {selectedNode && inspectorPosition && <CanvasContextInspector projectId={project.id} node={selectedNode} board={{ version: 2, viewport, nodes, edges }} x={inspectorPosition.x} y={inspectorPosition.y} batchCount={selectedNode.kind === "image" ? batchCountFor(selectedNode.id) : 0} sourceAssetId={selectedNode.kind === "video_replicate" ? assetForRoles(selectedNode.id, ["source"]) : selectedNode.kind === "video_animate" ? assetForRoles(selectedNode.id, ["anchor", "source"]) : undefined} anchorConnected={selectedNode.kind === "video_replicate" && hasRole(selectedNode.id, "anchor")} dnaConnected={hasRole(selectedNode.id, "identity")} running={runningGenerationNodeIds.has(selectedNode.id)} onChange={(patch) => updateNode(selectedNode.id, patch)} onRunImage={() => void runImageGeneration(selectedNode.id)} onRunAnimation={() => void runImageAnimation(selectedNode.id)} onRunMotion={() => void runMotionTransfer(selectedNode.id)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} onClose={() => setSelectedNodeId(null)} />}
     </div>
     {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { setEdges((current) => current.map((item) => item.id === edge.id ? { ...item, role } : item)); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
     {nodeMenu && (() => { const node = nodeMap.get(nodeMenu.nodeId); if (!node) return null; return <div className="canvasNodeMenu" role="menu" style={{ left: Math.min(nodeMenu.x, window.innerWidth - 180), top: Math.min(nodeMenu.y + 8, window.innerHeight - 110) }}><button type="button" role="menuitem" onClick={() => { duplicateNode(node); setNodeMenu(null); notify("Bloco duplicado"); }}>Duplicar bloco</button><button className="danger" type="button" role="menuitem" onClick={() => { deleteNode(node.id); setNodeMenu(null); notify("Bloco excluído"); }}>Excluir bloco</button></div>; })()}
