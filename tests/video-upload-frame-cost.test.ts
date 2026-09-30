@@ -7,15 +7,17 @@ const mediaCss = fs.readFileSync("src/client/canvas-media.css", "utf8");
 const motion = fs.readFileSync("src/client/CanvasMotionTransferControl.tsx", "utf8");
 
 describe("video upload, frame extraction and Motion Transfer cost", () => {
-  it("uploads video without requiring frame extraction first", () => {
-    expect(upload).toContain('form.append("durationSeconds"');
+  it("uploads the original video directly without requiring frame extraction first", () => {
+    expect(upload).toContain('form.append("file", file)');
+    expect(upload).toContain('stage: isVideo ? "Enviando vídeo original" : "Preparando upload"');
     expect(upload).not.toContain('form.append("frame", frame)');
     expect(mediaRoutes).toContain("extractIsoDurationSeconds(buffer) ?? clientDuration(form)");
     expect(mediaRoutes).not.toContain('return c.json({ error: "video_source_frame_required" }');
   });
 
-  it("stores duration on the Canvas node and shows a total credit estimate", () => {
+  it("stores server-measured duration on the Canvas node and shows a total credit estimate", () => {
     expect(upload).toContain("videoDurationSeconds:");
+    expect(upload).toContain("body.asset.durationSeconds");
     expect(motion).toContain("sourceNode?.videoDurationSeconds");
     expect(motion).toContain("Estimativa total:");
     expect(motion).toContain("Gerar Motion Transfer · ≈");
