@@ -38,7 +38,7 @@ const allowed: Record<CanvasNodeKind, CanvasNodeKind[]> = {
 
 const canvasSource = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 const inspectorSource = fs.readFileSync("src/client/CanvasContextInspector.tsx", "utf8");
-const densityCss = fs.readFileSync("src/client/canvas-density.css", "utf8");
+const finalCss = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
 
 describe("Canvas hardening audit", () => {
   it("keeps the complete connection compatibility matrix explicit", () => {
@@ -103,11 +103,15 @@ describe("Canvas hardening audit", () => {
     expect(board?.edges).toEqual([]);
   });
 
-  it("keeps the global density layer and mobile inspector safeguards", () => {
-    expect(canvasSource).toContain('import "./canvas-density.css"');
-    expect(densityCss).toContain("@media (max-width: 760px)");
-    expect(densityCss).toContain(".canvasContextInspector");
-    expect(densityCss).toContain("max-width: calc(100vw - 20px)");
-    expect(densityCss).toContain(".canvasInspectorPopover");
+  it("keeps global density and mobile safeguards in the final loaded stylesheet", () => {
+    expect(canvasSource).toContain('import "./canvas-recovery.css"');
+    expect(finalCss).toContain(".contextualCanvas .canvasNodeHeader");
+    expect(finalCss).toContain("font-size: 8px");
+    expect(finalCss).toContain(".contextualCanvas .canvasActionButton");
+    expect(finalCss).toContain("font-size: 7px");
+    expect(finalCss).toContain("@media (max-width: 760px)");
+    expect(finalCss).toContain(".contextualCanvas .canvasContextInspector");
+    expect(finalCss).toContain("max-width: calc(100vw - 20px)");
+    expect(finalCss).toContain(".contextualCanvas .canvasInspectorPopover");
   });
 });
