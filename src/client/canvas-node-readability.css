@@ -1,0 +1,128 @@
+/* Final readability guard for Canvas nodes. Keeps every node visibly bounded and prevents tiny/overlapping labels. */
+.canvasPage.contextualCanvas .canvasNode {
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent) !important;
+  background: color-mix(in srgb, var(--surface) 97%, transparent) !important;
+  box-shadow: 0 10px 28px rgba(24,24,24,.055) !important;
+  backdrop-filter: blur(14px);
+  overflow: visible;
+}
+
+.canvasPage.contextualCanvas .canvasNode-upload,
+.canvasPage.contextualCanvas .canvasNode-result_image,
+.canvasPage.contextualCanvas .canvasNode-result_video,
+.canvasPage.contextualCanvas .canvasNode-dna {
+  width: 210px;
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent) !important;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 98%, transparent) !important;
+  box-shadow: 0 10px 28px rgba(24,24,24,.055) !important;
+}
+
+.canvasPage.contextualCanvas .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-upload .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeHeader,
+.canvasPage.contextualCanvas .canvasNode-dna .canvasNodeHeader {
+  min-height: 48px;
+  padding: 10px 11px 9px;
+  gap: 8px;
+  align-items: center;
+}
+
+.canvasPage.contextualCanvas .canvasNodeHeading {
+  min-width: 0;
+  align-items: center;
+}
+
+.canvasPage.contextualCanvas .canvasNodeHeading > div {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.canvasPage.contextualCanvas .canvasNodeHeading strong {
+  display: block;
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 560;
+  line-height: 1.25;
+  letter-spacing: -.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasPage.contextualCanvas .canvasNodeHeading span:not(.canvasNodeIcon) {
+  display: block;
+  margin: 0;
+  font-size: 7.5px;
+  font-weight: 430;
+  line-height: 1.3;
+  letter-spacing: .055em;
+  opacity: .72;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasPage.contextualCanvas .canvasNode-upload .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-dna .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasCompactSummary {
+  padding: 4px 11px 13px;
+}
+
+.canvasPage.contextualCanvas .canvasMediaPreview,
+.canvasPage.contextualCanvas .canvasMediaEmpty,
+.canvasPage.contextualCanvas .canvasDnaMosaic {
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.canvasPage.contextualCanvas .canvasStatus {
+  margin-top: 10px;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.canvasPage.contextualCanvas .canvasCompactChip {
+  font-size: 7px;
+  line-height: 1.1;
+}
+
+.canvasPage.contextualCanvas .canvasCompactPrompt {
+  font-size: 7.5px;
+  line-height: 1.45;
+}
+
+/* Semantic role labels must not sit on top of node copy. Show them only while the edge is selected/hovered. */
+.canvasPage.contextualCanvas .edgeRoleButton {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.canvasPage.contextualCanvas .edgeRoleButton.selected,
+.canvasPage.contextualCanvas .edgeRoleButton:hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.canvasPage.contextualCanvas .canvasEdgeGroup:hover .edgeRoleButton {
+  opacity: .9;
+  pointer-events: auto;
+}
+
+@media (max-width: 760px) {
+  .canvasPage.contextualCanvas .canvasNode-upload,
+  .canvasPage.contextualCanvas .canvasNode-result_image,
+  .canvasPage.contextualCanvas .canvasNode-result_video,
+  .canvasPage.contextualCanvas .canvasNode-dna {
+    width: 196px;
+  }
+
+  .canvasPage.contextualCanvas .canvasNodeHeading strong { font-size: 10px; }
+  .canvasPage.contextualCanvas .canvasNodeHeading span:not(.canvasNodeIcon) { font-size: 7.2px; }
+}
