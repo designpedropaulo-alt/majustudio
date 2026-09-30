@@ -29,13 +29,13 @@ describe("contextual Canvas UI", () => {
     expect(canvas).toContain("setNodeMenu(null); setDrag({ id: node.id");
   });
 
-  it("keeps curved semantic edges visible and stronger when selected", () => {
+  it("keeps semantic edges visually quiet without hiding selected edges", () => {
     expect(canvas).toContain("C ${g.c1} ${g.y1}, ${g.c2} ${g.y2}");
     expect(canvas).toContain("ROLE_LABEL");
     expect(recoveryCss).toContain(".contextualCanvas .edgeRoleButton");
-    expect(recoveryCss).toContain("opacity: .62");
-    expect(recoveryCss).toContain(".contextualCanvas .canvasEdgePath.selected");
-    expect(recoveryCss).toContain("stroke-width: 2");
+    expect(recoveryCss).toContain("opacity: 0");
+    expect(recoveryCss).toContain(".contextualCanvas .edgeRoleButton.selected");
+    expect(recoveryCss).toContain("opacity: 1");
   });
 
   it("keeps image, animation and motion settings from the approved contextual Canvas", () => {
@@ -52,12 +52,15 @@ describe("contextual Canvas UI", () => {
     expect(inspector).toContain("CanvasMotionTransferControl");
   });
 
-  it("keeps typed semantic connection roles available", () => {
+  it("keeps typed semantic connection roles and media-aware defaults available", () => {
     for (const role of ["prompt", "reference", "composition", "clothes", "scene", "identity", "source", "anchor", "batch", "frame"]) {
       expect(sharedCanvas).toContain(`\"${role}\"`);
     }
     expect(sharedCanvas).toContain("canvasRolesForTarget");
     expect(sharedCanvas).toContain("defaultCanvasEdgeRole");
+    expect(sharedCanvas).toContain("defaultCanvasEdgeRoleForNodes");
+    expect(sharedCanvas).toContain('source.assetMediaKind === "image"');
+    expect(sharedCanvas).toContain('source.assetMediaKind === "video"');
   });
 
   it("keeps breathing room inside the upload node", () => {
@@ -69,16 +72,13 @@ describe("contextual Canvas UI", () => {
     expect(mediaCss).toContain("margin-top: 13px");
   });
 
-  it("applies one spacing and typography scale to every Canvas node", () => {
+  it("keeps the final recovery layer intentionally small and readable", () => {
     expect(canvas).toContain('import "./canvas-recovery.css"');
-    expect(recoveryCss).toContain(".contextualCanvas .canvasNodeHeader");
-    expect(recoveryCss).toContain("padding: 8px 10px");
-    expect(recoveryCss).toContain(".contextualCanvas .canvasNodeBody");
-    expect(recoveryCss).toContain("padding: 2px 10px 12px");
-    expect(recoveryCss).toContain(".contextualCanvas .canvasCompactSummary");
-    expect(recoveryCss).toContain(".contextualCanvas .canvasActionButton");
-    expect(recoveryCss).toContain("font-size: 7px");
-    expect(recoveryCss).toContain(".contextualCanvas .canvasSetting .studioSelectTrigger");
+    expect(recoveryCss).toContain("Canvas foundation overrides");
+    expect(recoveryCss).toContain(".contextualCanvas .canvasNodeHeading strong");
+    expect(recoveryCss).toContain("font-size: 9px");
+    expect(recoveryCss).toContain(".contextualCanvas .canvasCompactPrompt");
     expect(recoveryCss).toContain("font-size: 7.5px");
+    expect(recoveryCss).toContain("max-height: min(320px, calc(100vh - 96px))");
   });
 });
