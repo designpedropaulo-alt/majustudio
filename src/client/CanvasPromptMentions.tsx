@@ -46,6 +46,18 @@ function kindLabel(node: CanvasNode) {
   return "Node";
 }
 
+function MentionThumbnail({ node }: { node: CanvasNode }) {
+  const isVideo = node.assetMediaKind === "video" || node.kind === "result_video";
+  const isImage = node.assetMediaKind === "image" || node.kind === "result_image";
+  if (node.assetUrl && isVideo) {
+    return <span className="canvasMentionThumb"><video src={node.assetUrl} muted playsInline preload="metadata" aria-hidden="true" /></span>;
+  }
+  if (node.assetUrl && isImage) {
+    return <span className="canvasMentionThumb"><img src={node.assetUrl} alt="" /></span>;
+  }
+  return <span className="canvasMentionThumb canvasMentionThumbFallback">@</span>;
+}
+
 export function CanvasPromptMentions({ node, board, onChange }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [trigger, setTrigger] = useState<Trigger>(null);
@@ -111,7 +123,7 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
     }
   };
 
-  return <div className="canvasMentionPrompt">
+  return <div className="canvasMentionPrompt" onWheelCapture={(event) => event.stopPropagation()}>
     <textarea
       ref={textareaRef}
       className="canvasTextarea compact"
@@ -133,7 +145,7 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose(option)}
           >
-            <span className="canvasMentionIcon">@</span>
+            <MentionThumbnail node={option.node} />
             <span><strong>{option.node.title}</strong><small>{kindLabel(option.node)} · {option.role}</small></span>
           </button>)}
     </div>}
