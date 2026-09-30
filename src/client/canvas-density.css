@@ -203,4 +203,22 @@
     padding-left: 9px;
     padding-right: 9px;
   }
+
+  /* Keep inspector and its secondary popovers inside the phone viewport even
+     when a selected node sits close to the right or bottom edge. */
+  .contextualCanvas .canvasContextInspector {
+    max-width: calc(100vw - 20px);
+  }
+
+  .contextualCanvas .canvasInspectorPopover,
+  .contextualCanvas .canvasInspectorPopover.wide {
+    width: min(200px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
+  }
+
+  .contextualCanvas .canvasEdgeMenu {
+    max-width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px);
+    overflow: auto;
+  }
 }
