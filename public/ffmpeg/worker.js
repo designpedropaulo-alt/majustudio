@@ -1,21 +1,29 @@
 const ERROR_NOT_LOADED = new Error("ffmpeg is not loaded, call `await ffmpeg.load()` first");
 const ERROR_UNKNOWN_MESSAGE_TYPE = new Error("unknown message type");
 const ERROR_IMPORT_FAILURE = new Error("failed to import ffmpeg-core.js");
+const DEFAULT_LOAD_TIMEOUT_MS = 30000;
 const DEFAULT_EXEC_TIMEOUT_MS = 90000;
 
 let ffmpeg;
 
+function withTimeout(promise, timeoutMs, code) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(code)), timeoutMs)),
+  ]);
+}
+
 async function load({ coreURL, wasmURL, workerURL }) {
   const first = !ffmpeg;
   if (!coreURL) throw ERROR_IMPORT_FAILURE;
-  const imported = await import(coreURL);
+  const imported = await withTimeout(import(coreURL), DEFAULT_LOAD_TIMEOUT_MS, "ffmpeg_load_timeout");
   const createFFmpegCore = imported.default;
   if (!createFFmpegCore) throw ERROR_IMPORT_FAILURE;
   const resolvedWasmURL = wasmURL || coreURL.replace(/\.js$/g, ".wasm");
   const resolvedWorkerURL = workerURL || coreURL.replace(/\.js$/g, ".worker.js");
-  ffmpeg = await createFFmpegCore({
+  ffmpeg = await withTimeout(createFFmpegCore({
     mainScriptUrlOrBlob: `${coreURL}#${btoa(JSON.stringify({ wasmURL: resolvedWasmURL, workerURL: resolvedWorkerURL }))}`,
-  });
+  }), DEFAULT_LOAD_TIMEOUT_MS, "ffmpeg_core_timeout");
   ffmpeg.setLogger((data) => self.postMessage({ type: "LOG", data }));
   ffmpeg.setProgress((data) => self.postMessage({ type: "PROGRESS", data }));
   return first;
