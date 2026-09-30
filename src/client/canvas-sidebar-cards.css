@@ -1,22 +1,22 @@
-/* Sidebar card system approved from the visual mock. Presentation only. */
+/* Sidebar card system. Presentation only. */
 .contextualCanvas .canvasPalette,
 .contextualCanvas .canvasPalette.open {
-  width: 196px !important;
-  padding: 11px !important;
-  border-radius: 15px;
+  width: 230px !important;
+  padding: 14px !important;
+  border-radius: 16px;
 }
 
 .contextualCanvas .canvasPaletteTitle {
-  margin: 2px 3px 12px;
-  font-size: 6.5px;
-  font-weight: 620;
+  margin: 2px 4px 14px;
+  font-size: 10px;
+  font-weight: 700;
   letter-spacing: .12em;
 }
 
 .contextualCanvas .canvasPaletteGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  gap: 9px;
 }
 
 .contextualCanvas .canvasPaletteGrid button {
@@ -40,54 +40,54 @@
   place-items: center;
   color: color-mix(in srgb, var(--text) 88%, var(--muted));
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-weight: 500;
+  font-weight: 600;
 }
 
-/* Quick actions: three compact square cards. */
+/* Quick actions: three readable cards. */
 .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) {
-  min-height: 64px;
-  padding: 9px 4px 8px;
-  border-radius: 10px;
+  min-height: 76px;
+  padding: 11px 5px 10px;
+  border-radius: 11px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 7px;
   text-align: center;
 }
 
 .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3)::before {
-  width: 23px;
-  height: 23px;
-  font-size: 15px;
+  width: 28px;
+  height: 28px;
+  font-size: 19px;
   line-height: 1;
 }
 
-.contextualCanvas .canvasPaletteGrid button:nth-child(1)::before { content: "↥"; font-size: 18px; }
-.contextualCanvas .canvasPaletteGrid button:nth-child(2)::before { content: "T"; font-family: Georgia, serif; font-size: 17px; }
-.contextualCanvas .canvasPaletteGrid button:nth-child(3)::before { content: "▧"; font-size: 17px; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(1)::before { content: "↥"; font-size: 22px; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(2)::before { content: "T"; font-family: Georgia, serif; font-size: 21px; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(3)::before { content: "▧"; font-size: 21px; }
 
 .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) strong {
-  font-size: 6.2px;
-  font-weight: 560;
-  line-height: 1.15;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
 }
 
 .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span {
   display: none !important;
 }
 
-/* Remaining tools: same card language, horizontal layout with icon tile. */
+/* Remaining tools: uniform horizontal cards with clear two-line hierarchy. */
 .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) {
   grid-column: 1 / -1;
-  min-height: 52px;
-  padding: 7px 9px;
-  border-radius: 10px;
+  min-height: 66px;
+  padding: 9px 11px;
+  border-radius: 11px;
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: 42px minmax(0, 1fr);
   grid-template-rows: auto auto;
-  column-gap: 10px;
-  row-gap: 2px;
+  column-gap: 12px;
+  row-gap: 4px;
   align-items: center;
   justify-content: stretch;
   text-align: left;
@@ -96,27 +96,28 @@
 .contextualCanvas .canvasPaletteGrid button:nth-child(n+4)::before {
   grid-column: 1;
   grid-row: 1 / 3;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--surface) 58%, var(--surface-2));
-  font-size: 17px;
+  font-size: 20px;
   line-height: 1;
 }
 
-.contextualCanvas .canvasPaletteGrid button:nth-child(4)::before { content: "▷"; font-size: 19px; }
-.contextualCanvas .canvasPaletteGrid button:nth-child(5)::before { content: "⧉"; font-size: 17px; }
-.contextualCanvas .canvasPaletteGrid button:nth-child(6)::before { content: "⌁"; font-size: 21px; transform: rotate(90deg); }
-.contextualCanvas .canvasPaletteGrid button:nth-child(7)::before { content: "▱"; font-size: 18px; }
-.contextualCanvas .canvasPaletteGrid button:nth-child(8)::before { content: "▤"; font-size: 17px; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(4)::before { content: "▷"; font-size: 23px; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(5)::before { content: "⧉"; font-size: 20px; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(6)::before { content: "⌁"; font-size: 24px; transform: rotate(90deg); }
+.contextualCanvas .canvasPaletteGrid button:nth-child(7)::before { content: "▱"; font-size: 21px; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(8)::before { content: "▤"; font-size: 20px; }
 
 .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) strong {
   grid-column: 2;
   grid-row: 1;
   align-self: end;
-  font-size: 7px;
-  font-weight: 590;
-  line-height: 1.2;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: normal;
 }
 
 .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span {
@@ -127,69 +128,89 @@
   max-width: none;
   margin: 0;
   color: var(--muted);
-  font-size: 5.9px;
-  line-height: 1.2;
+  font-size: 9px;
+  line-height: 1.3;
   text-align: left;
+  white-space: normal;
+}
+
+.contextualCanvas .canvasZoom {
+  left: 254px !important;
 }
 
 @media (min-width: 761px) and (max-width: 1100px) {
   .contextualCanvas .canvasPalette,
   .contextualCanvas .canvasPalette.open {
-    width: 176px !important;
-    padding: 9px !important;
+    width: 210px !important;
+    padding: 11px !important;
   }
 
   .contextualCanvas .canvasPaletteGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 7px;
   }
 
   .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) {
     grid-column: auto;
-    min-height: 58px;
-    padding: 7px 3px;
+    min-height: 68px;
+    padding: 9px 4px;
+  }
+
+  .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) strong {
+    font-size: 9px;
   }
 
   .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) {
     grid-column: 1 / -1;
-    min-height: 48px;
-    grid-template-columns: 32px minmax(0, 1fr);
-    padding: 6px 7px;
+    min-height: 60px;
+    grid-template-columns: 38px minmax(0, 1fr);
+    padding: 8px 9px;
   }
 
   .contextualCanvas .canvasPaletteGrid button:nth-child(n+4)::before {
-    width: 32px;
-    height: 32px;
+    width: 38px;
+    height: 38px;
   }
 
-  .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span {
-    display: block !important;
-  }
+  .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) strong { font-size: 10px; }
+  .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span { font-size: 8.5px; }
+  .contextualCanvas .canvasZoom { left: 232px !important; }
 }
 
 @media (max-width: 760px) {
   .contextualCanvas .canvasPalette.open {
-    width: min(214px, calc(100vw - 20px)) !important;
-    padding: 9px !important;
+    width: min(244px, calc(100vw - 20px)) !important;
+    padding: 10px !important;
   }
 
   .contextualCanvas .canvasPalette.open .canvasPaletteGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 6px;
+    gap: 7px;
   }
 
   .contextualCanvas .canvasPalette.open .canvasPaletteGrid button:nth-child(-n+3) {
     grid-column: auto;
-    min-height: 58px;
-    padding: 7px 3px;
+    min-height: 66px;
+    padding: 8px 4px;
     align-items: center;
     text-align: center;
   }
 
+  .contextualCanvas .canvasPalette.open .canvasPaletteGrid button:nth-child(-n+3) strong { font-size: 9px; }
+
   .contextualCanvas .canvasPalette.open .canvasPaletteGrid button:nth-child(n+4) {
     grid-column: 1 / -1;
-    min-height: 48px;
-    padding: 6px 7px;
-    flex-direction: initial;
-    align-items: center;
+    min-height: 58px;
+    padding: 8px 9px;
+    grid-template-columns: 36px minmax(0, 1fr);
   }
+
+  .contextualCanvas .canvasPalette.open .canvasPaletteGrid button:nth-child(n+4)::before {
+    width: 36px;
+    height: 36px;
+  }
+
+  .contextualCanvas .canvasPalette.open .canvasPaletteGrid button:nth-child(n+4) strong { font-size: 10px; }
+  .contextualCanvas .canvasPalette.open .canvasPaletteGrid button:nth-child(n+4) span { font-size: 8px; }
+  .contextualCanvas .canvasZoom { left: 10px !important; }
 }
