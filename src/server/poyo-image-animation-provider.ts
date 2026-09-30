@@ -1,4 +1,4 @@
-import { estimatedImageAnimationCredits, parseImageAnimationConfig, type ImageAnimationConfig, type ImageAnimationMovement } from "../shared/image-animation-config";
+import { estimatedImageAnimationCredits, parseImageAnimationConfig, providerModelForImageAnimation, type ImageAnimationConfig, type ImageAnimationMovement } from "../shared/image-animation-config";
 import { extractIsoDurationSeconds, looksLikeIsoBaseMedia } from "./iso-media";
 
 export { estimatedImageAnimationCredits, parseImageAnimationConfig };
@@ -86,19 +86,29 @@ export class PoyoKlingImageAnimationProvider {
     const base = (this.env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
     const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
     const imageUrl = await uploadImage(base, headers, image);
-    const finalPrompt = [prompt.trim() || "Animate this still image naturally while preserving the original subject and scene.", movementInstruction(config.movement)].join("\n\n").slice(0, 2500);
+    const isSeedance = config.model.startsWith("seedance-");
+    const providerModel = providerModelForImageAnimation(config.model);
+    const finalPrompt = [prompt.trim() || "Animate this still image naturally while preserving the original subject and scene.", movementInstruction(config.movement)]
+      .join("\n\n")
+      .slice(0, isSeedance ? 20_000 : 2_500);
+    const input = isSeedance
+      ? {
+          prompt: finalPrompt,
+          image_urls: [imageUrl],
+          duration: config.durationSeconds,
+          resolution: config.resolution,
+          aspect_ratio: config.aspectRatio,
+        }
+      : {
+          prompt: finalPrompt,
+          image_urls: [imageUrl],
+          duration: config.durationSeconds,
+        };
 
     const submit = await fetch(`${base}/api/generate/submit`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model: config.model,
-        input: {
-          prompt: finalPrompt,
-          image_urls: [imageUrl],
-          duration: config.durationSeconds,
-        },
-      }),
+      body: JSON.stringify({ model: providerModel, input }),
     });
     if (!submit.ok) throw new Error(`poyo_animation_submit_${submit.status}`);
     const submitted = await submit.json<SubmitResponse>();
@@ -144,8 +154,10 @@ export class PoyoKlingImageAnimationProvider {
       durationSeconds,
       metadata: {
         providerTaskId: taskId,
-        providerModel: config.model,
+        providerModel,
+        studioModel: config.model,
         resolution: config.resolution,
+        aspectRatio: config.aspectRatio,
         requestedDurationSeconds: config.durationSeconds,
         movement: config.movement,
         estimatedCredits: estimatedImageAnimationCredits(config),
