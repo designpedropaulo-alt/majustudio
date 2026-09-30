@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { GenerationHistoryEntry, GenerationHistoryResponse } from "../shared/generation-history";
+import "./canvas-generation-history.css";
 
 type Props = {
   projectId: string;
