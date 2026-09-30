@@ -1,0 +1,130 @@
+/* Readability pass for the contextual inspector.
+   Loaded after the other Canvas visual layers so older compact rules cannot win. */
+
+.contextualCanvas .canvasContextInspector {
+  width: 286px;
+  padding: 14px;
+  border-radius: 15px;
+  max-height: min(78vh, 720px);
+  overflow: auto;
+}
+
+.contextualCanvas .canvasContextInspectorHead {
+  margin-bottom: 12px;
+  gap: 10px;
+}
+
+.contextualCanvas .canvasContextInspectorHead > div > strong {
+  font-size: 11.5px;
+  line-height: 1.25;
+  font-weight: 620;
+}
+
+.contextualCanvas .canvasContextInspectorHead > div > span {
+  margin-top: 3px;
+  font-size: 8px;
+  line-height: 1.3;
+}
+
+.contextualCanvas .canvasInspectorRows {
+  gap: 8px;
+}
+
+.contextualCanvas .canvasInspectorRow {
+  min-height: 40px;
+  padding: 0 11px;
+  border-radius: 10px;
+  column-gap: 12px;
+}
+
+.contextualCanvas .canvasInspectorRow > span {
+  font-size: 8.4px;
+  line-height: 1.3;
+}
+
+.contextualCanvas .canvasInspectorRow > strong {
+  font-size: 8.8px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.contextualCanvas .canvasInspectorPrompt {
+  margin-top: 9px;
+  padding: 11px;
+  border-radius: 10px;
+}
+
+.contextualCanvas .canvasInspectorPrompt label,
+.contextualCanvas .canvasInspectorPrompt span,
+.contextualCanvas .canvasInspectorPrompt strong,
+.contextualCanvas .canvasInspectorPrompt textarea,
+.contextualCanvas .canvasInspectorPrompt input {
+  font-size: 8.6px;
+  line-height: 1.45;
+}
+
+.contextualCanvas .canvasContextInspector .canvasTextarea {
+  min-height: 70px;
+  padding: 10px 11px;
+  font-size: 8.8px;
+  line-height: 1.45;
+}
+
+.contextualCanvas .canvasContextInspector .canvasActionButton,
+.contextualCanvas .canvasContextInspector button:not(.canvasContextInspectorClose) {
+  min-height: 34px;
+  padding-left: 11px;
+  padding-right: 11px;
+  font-size: 8.4px;
+}
+
+.contextualCanvas .canvasContextInspector .canvasSectionLabel {
+  margin: 16px 0 9px;
+  font-size: 7.6px;
+  letter-spacing: .08em;
+}
+
+.contextualCanvas .canvasContextInspector .canvasStatus,
+.contextualCanvas .canvasContextInspector p,
+.contextualCanvas .canvasContextInspector small {
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.contextualCanvas .canvasInspectorPopover,
+.contextualCanvas .canvasInspectorPopover.wide {
+  width: 244px;
+  max-width: calc(100vw - 24px);
+  padding: 11px;
+}
+
+.contextualCanvas .canvasInspectorPopoverTitle {
+  font-size: 9px;
+  margin-bottom: 8px;
+}
+
+.contextualCanvas .canvasInspectorConnectionState {
+  font-size: 8.2px;
+  min-height: 28px;
+}
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .contextualCanvas .canvasContextInspector {
+    width: 258px;
+    padding: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .contextualCanvas .canvasContextInspector {
+    width: min(286px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
+    max-height: min(74vh, 620px);
+    padding: 12px;
+  }
+
+  .contextualCanvas .canvasInspectorPopover,
+  .contextualCanvas .canvasInspectorPopover.wide {
+    width: min(244px, calc(100vw - 20px));
+  }
+}
