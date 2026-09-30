@@ -7,7 +7,7 @@ import {
   type ImageAnimationConfig,
 } from "../shared/image-animation-config";
 import { StudioSelect } from "./StudioSelect";
-import { executeCanvasImageAnimation } from "./generation-client";
+import { executeCanvasImageAnimation, type GenerationExecutionStatus } from "./generation-client";
 
 type Props = {
   projectId: string;
@@ -19,6 +19,22 @@ type Props = {
   onSaveLabel: (label: string) => void;
   onNotify: (message: string) => void;
 };
+
+function nodePatchForStatus(status: GenerationExecutionStatus): Partial<CanvasNode> {
+  return {
+    runId: status.jobId,
+    runStatus: status.status === "succeeded" ? "completed" : status.status === "failed" ? "failed" : status.status === "running" ? "running" : "pending",
+    progress: status.progress,
+    stage: status.stage,
+  };
+}
+
+function withCompletedSource(board: CanvasBoard, nodeId: string, jobId: string): CanvasBoard {
+  return {
+    ...board,
+    nodes: board.nodes.map((item) => item.id === nodeId ? { ...item, runId: jobId, runStatus: "completed", progress: 100, stage: "Concluído" } : item),
+  };
+}
 
 export function CanvasImageAnimationControl({
   projectId,
@@ -35,6 +51,9 @@ export function CanvasImageAnimationControl({
   const estimated = estimatedImageAnimationCredits(config);
   const estimateLabel = estimated.toFixed(2).replace(".", ",");
   const rate = config.resolution === "1080p" ? 22 : 17;
+  const canResume = !running && (node.runStatus === "pending" || node.runStatus === "claimed" || node.runStatus === "running");
+  const failed = node.runStatus === "failed";
+  const statusLabel = running || canResume || failed ? (node.stage || (failed ? "Erro na geração" : "Gerando")) : sourceAssetId ? "Pronto para animar imagem" : "Conecte uma imagem fonte";
 
   const updateConfig = (patch: Partial<ImageAnimationConfig>) => {
     const resolution = patch.resolution ?? config.resolution;
@@ -51,24 +70,35 @@ export function CanvasImageAnimationControl({
     if (running) return;
     if (!sourceAssetId) { onNotify("Conecte uma imagem ao bloco Animar."); return; }
     setRunning(true);
-    onSaveLabel("Gerando animação…");
+    onChange({ runStatus: "pending", progress: 10, stage: canResume ? "Retomando geração" : "Preparando" });
+    onSaveLabel(canResume ? "Retomando animação…" : "Gerando animação…");
     try {
       const outcome = await executeCanvasImageAnimation({
         projectId,
         sourceNodeId: node.id,
         board,
         config,
+        onStatus: (status) => onChange(nodePatchForStatus(status)),
       });
-      onBoard(outcome.board);
+      onBoard(withCompletedSource(outcome.board, node.id, outcome.job.id));
       onSaveLabel("Salvo automaticamente");
       onNotify("Animação concluída e adicionada ao Canvas");
     } catch (error) {
+      onChange({ runStatus: "failed", progress: 100, stage: "Erro na geração" });
       onSaveLabel("Erro na animação");
       onNotify(error instanceof Error ? error.message : "Falha ao animar imagem");
     } finally {
       setRunning(false);
     }
   };
+
+  const buttonLabel = running
+    ? "Gerando vídeo…"
+    : canResume
+      ? "Retomar animação"
+      : failed
+        ? "Tentar novamente"
+        : `Gerar animação · ≈ ${estimateLabel} créditos`;
 
   return <>
     {sourceAssetId
@@ -82,7 +112,7 @@ export function CanvasImageAnimationControl({
     <div className="canvasSetting"><span>Duração</span><StudioSelect ariaLabel="Duração da animação" value={String(config.durationSeconds)} options={Array.from({ length: 13 }, (_, index) => index + 3).map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateConfig({ durationSeconds: Number(value) })} /></div>
     <div className="canvasSetting"><span>Movimento</span><StudioSelect ariaLabel="Movimento da animação" value={config.movement} options={[{ value: "subtle", label: "Sutil" }, { value: "natural", label: "Natural" }, { value: "dynamic", label: "Dinâmico" }]} onChange={(value) => updateConfig({ movement: value as ImageAnimationConfig["movement"] })} /></div>
     <div className="canvasVideoCost"><strong>Estimativa total: ≈ {estimateLabel} créditos</strong><span>{config.durationSeconds}s × {rate} créditos/s · {config.resolution}. O valor real aparece no resultado após gerar.</span></div>
-    <div className="canvasStatus"><i /> {sourceAssetId ? "Pronto para animar imagem" : "Conecte uma imagem fonte"}</div>
-    <button className="canvasActionButton primary" type="button" disabled={running || !sourceAssetId} onClick={() => void run()}>{running ? "Gerando vídeo…" : `Gerar animação · ≈ ${estimateLabel} créditos`}</button>
+    <div className={`canvasStatus${failed ? " failed" : running || canResume ? " running" : ""}`}><i /> {statusLabel}{typeof node.progress === "number" && (running || canResume) ? ` · ${node.progress}%` : ""}</div>
+    <button className="canvasActionButton primary" type="button" disabled={running || !sourceAssetId} onClick={() => void run()}>{buttonLabel}</button>
   </>;
 }
