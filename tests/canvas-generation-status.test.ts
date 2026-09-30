@@ -18,6 +18,13 @@ describe("Canvas generation status UX", () => {
     expect(client).toContain('stage: "Concluído"');
   });
 
+  it("does not invent intermediate provider progress percentages", () => {
+    expect(client).not.toContain('progress: 10');
+    expect(client).not.toContain('progress: 25');
+    expect(client).not.toContain('progress: 65');
+    expect(client).toContain('status: "succeeded", progress: 100');
+  });
+
   it("persists status on animation and Motion source nodes", () => {
     for (const source of [animation, motion]) {
       expect(source).toContain("runStatus:");
@@ -26,6 +33,8 @@ describe("Canvas generation status UX", () => {
       expect(source).toContain("onStatus:");
       expect(source).toContain('runStatus: "failed"');
       expect(source).toContain('runStatus: "completed"');
+      expect(source).toContain('node.runStatus === "completed"');
+      expect(source).toContain('" · 100%"');
     }
   });
 
@@ -41,11 +50,12 @@ describe("Canvas generation status UX", () => {
     expect(canvas).toContain("compactGenerationStatus");
     expect(canvas).toContain('runStatus: "failed"');
     expect(canvas).toContain('runStatus: "completed"');
+    expect(canvas).toContain('node.runStatus === "completed"');
+    expect(canvas).toContain('" · 100%"');
     expect(canvas).toContain("Retomar geração");
     expect(canvas).toContain("Retomar animação");
     expect(canvas).toContain("Retomar Motion Transfer");
     expect(canvas.match(/Tentar novamente/g)?.length).toBe(3);
-    expect(canvas).toContain("node.progress");
     expect(canvas.match(/onStatus:/g)?.length).toBeGreaterThanOrEqual(3);
   });
 });
