@@ -24,6 +24,15 @@ export type GenerationReferenceSnapshot = {
   durationSeconds: number | null;
 };
 
+export type GenerationPromptMentionSnapshot = {
+  token: string;
+  label: string;
+  sourceNodeId: string;
+  sourceKind: CanvasNodeKind;
+  role: CanvasEdgeRole;
+  assetId: string | null;
+};
+
 export type GenerationDnaSnapshot = {
   profileId: "maju";
   traits: unknown;
@@ -44,6 +53,7 @@ export type GenerationPreflightSnapshot = {
   sourceNodeId: string;
   kind: GenerationKind;
   prompt: string;
+  promptMentions?: GenerationPromptMentionSnapshot[];
   controls: {
     composition: Exclude<CanvasImageMode, "replace">;
     clothes: CanvasImageMode;
