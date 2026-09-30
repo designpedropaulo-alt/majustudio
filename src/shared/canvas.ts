@@ -243,6 +243,37 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
   };
 }
 
+function recoverMotionTransferFlows(nodes: CanvasNode[], edges: CanvasEdge[]) {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  for (const target of nodes) {
+    if (target.kind !== "video_animate") continue;
+    const incoming = edges.filter((edge) => edge.target === target.id);
+    const hasVideoInput = incoming.some((edge) => {
+      const source = nodeById.get(edge.source);
+      return source?.assetMediaKind === "video" || source?.kind === "result_video";
+    });
+    const hasImageInput = incoming.some((edge) => {
+      const source = nodeById.get(edge.source);
+      return source?.assetMediaKind === "image" || source?.kind === "image" || source?.kind === "result_image";
+    });
+    if (!hasVideoInput || !hasImageInput) continue;
+
+    target.kind = "video_replicate";
+    target.title = "Replicar movimento";
+    target.videoGenerationConfig = { ...DEFAULT_MOTION_VIDEO_CONFIG };
+    target.imageAnimationConfig = undefined;
+
+    for (const edge of incoming) {
+      const source = nodeById.get(edge.source);
+      if (!source) continue;
+      if (source.kind === "text") edge.role = "prompt";
+      else if (source.kind === "dna") edge.role = "identity";
+      else if (source.assetMediaKind === "video" || source.kind === "result_video") edge.role = "source";
+      else if (source.assetMediaKind === "image" || source.kind === "image" || source.kind === "result_image") edge.role = "anchor";
+    }
+  }
+}
+
 export function parseCanvasBoard(value: unknown): CanvasBoard | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
@@ -260,7 +291,9 @@ export function parseCanvasBoard(value: unknown): CanvasBoard | null {
     const edge = item as Record<string, unknown>;
     return typeof edge.id === "string" && typeof edge.source === "string" && typeof edge.target === "string" && typeof edge.role === "string"
       && nodeIds.has(edge.source) && nodeIds.has(edge.target);
-  });
+  }).map((edge) => ({ ...edge }));
+
+  recoverMotionTransferFlows(nodes, edges);
 
   const viewport = raw.viewport as Record<string, unknown>;
   return {
