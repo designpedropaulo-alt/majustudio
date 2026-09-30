@@ -28,4 +28,11 @@ describe("Canvas viewport recovery", () => {
     expect(recoveryCss).toContain("width: 206px");
     expect(recoveryCss).toContain("overflow: auto");
   });
+
+  it("keeps the zoom toolbar pinned to bottom-left without stretching over the Canvas", () => {
+    const zoomRule = recoveryCss.match(/\.contextualCanvas \.canvasZoom\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+    expect(zoomRule).toContain("inset: auto auto 12px 12px");
+    expect(zoomRule).toContain("width: max-content");
+    expect(zoomRule).toContain("height: auto");
+  });
 });
