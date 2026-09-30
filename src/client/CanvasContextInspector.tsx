@@ -80,6 +80,22 @@ function roleLabel(role: string) {
   return labels[role] ?? role;
 }
 
+function MotionInputCard({ node, label }: { node?: CanvasNode; label: string }) {
+  return <div className={`canvasMotionInputCard ${node ? "ready" : "empty"}`}>
+    <span className="canvasMotionInputLabel">{label}</span>
+    {node ? <>
+      <div className="canvasMotionInputPreview">
+        {node.assetMediaKind === "video" || node.kind === "result_video"
+          ? <video src={node.assetUrl} poster={node.videoPosterUrl} muted playsInline preload="metadata" />
+          : node.assetUrl
+            ? <img src={node.assetUrl} alt="" />
+            : <span>Sem preview</span>}
+      </div>
+      <div className="canvasMotionInputMeta"><strong>{node.title}</strong><small>{node.assetMediaKind === "video" || node.kind === "result_video" ? "Vídeo de movimento" : "Imagem âncora"}</small></div>
+    </> : <div className="canvasMotionInputMissing">Conecte uma referência</div>}
+  </div>;
+}
+
 export function CanvasContextInspector({
   projectId,
   node,
@@ -128,6 +144,9 @@ export function CanvasContextInspector({
       .map((edge) => ({ edge, source: nodes.get(edge.source) }))
       .filter((item): item is { edge: (typeof board.edges)[number]; source: CanvasNode } => Boolean(item.source));
   }, [board.edges, board.nodes, node.id]);
+
+  const motionAnchor = connectedRefs.find(({ edge, source }) => edge.role === "anchor" && (source.assetMediaKind === "image" || source.kind === "image" || source.kind === "result_image"))?.source;
+  const motionSource = connectedRefs.find(({ edge, source }) => edge.role === "source" && (source.assetMediaKind === "video" || source.kind === "result_video"))?.source;
 
   const updateImageConfig = (patch: Partial<ImageGenerationConfig>) => {
     const resolution = patch.resolution ?? imageConfig.resolution;
@@ -206,12 +225,18 @@ export function CanvasContextInspector({
         <label><span>Movimento</span><StudioSelect ariaLabel="Movimento" value={animationConfig.movement} options={[{ value: "subtle", label: "Sutil" }, { value: "natural", label: "Natural" }, { value: "dynamic", label: "Dinâmico" }]} onChange={(value) => updateAnimationConfig({ movement: value as ImageAnimationConfig["movement"] })} /></label>
       </div>}
 
-      {isMotion && <div className="canvasComposerQuickGrid motion">
-        <label><span>Modelo</span><strong className="canvasComposerStaticValue">Kling 3.0 Motion Control</strong></label>
-        <label><span>Resolução</span><StudioSelect ariaLabel="Resolução do Motion Transfer" value={motionConfig.resolution} options={MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateMotionConfig({ resolution: value as MotionVideoGenerationConfig["resolution"] })} /></label>
-        <label><span>Orientação</span><StudioSelect ariaLabel="Orientação" value={motionConfig.characterOrientation} options={MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "video" ? "Seguir vídeo" : "Seguir imagem" }))} onChange={(value) => updateMotionConfig({ characterOrientation: value as MotionVideoGenerationConfig["characterOrientation"] })} /></label>
-        <label><span>Status</span><strong className={`canvasComposerStaticValue ${sourceAssetId && anchorConnected ? "ready" : "warning"}`}>{sourceAssetId && anchorConnected ? "Fonte + âncora prontas" : "Conexões pendentes"}</strong></label>
-      </div>}
+      {isMotion && <>
+        <div className="canvasMotionInputs" aria-label="Entradas do Motion Control">
+          <MotionInputCard node={motionAnchor} label="Imagem de referência" />
+          <MotionInputCard node={motionSource} label="Vídeo de movimento" />
+        </div>
+        <div className="canvasComposerQuickGrid motion">
+          <label><span>Modelo</span><strong className="canvasComposerStaticValue">Kling 3.0 Motion Control</strong></label>
+          <label><span>Resolução</span><StudioSelect ariaLabel="Resolução do Motion Transfer" value={motionConfig.resolution} options={MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateMotionConfig({ resolution: value as MotionVideoGenerationConfig["resolution"] })} /></label>
+          <label><span>Character Orientation</span><StudioSelect ariaLabel="Orientação" value={motionConfig.characterOrientation} options={MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "video" ? "Seguir vídeo" : "Seguir imagem" }))} onChange={(value) => updateMotionConfig({ characterOrientation: value as MotionVideoGenerationConfig["characterOrientation"] })} /></label>
+          <label><span>Status</span><strong className={`canvasComposerStaticValue ${motionSource && motionAnchor ? "ready" : "warning"}`}>{motionSource && motionAnchor ? "Imagem + vídeo prontos" : "Conexões pendentes"}</strong></label>
+        </div>
+      </>}
 
       <div className="canvasComposerBadges">
         {isAnimation && <span>{movementLabel(animationConfig.movement)}</span>}
