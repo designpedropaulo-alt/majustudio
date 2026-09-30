@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import type { CanvasBoard, CanvasNode } from "../shared/canvas";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CanvasBoard, CanvasEdge, CanvasNode } from "../shared/canvas";
 import {
   DEFAULT_IMAGE_ANIMATION_CONFIG,
   estimatedImageAnimationCredits,
@@ -28,6 +28,7 @@ import { CanvasMotionTransferControl } from "./CanvasMotionTransferControl";
 import { CanvasPromptMentions } from "./CanvasPromptMentions";
 import { StudioSelect } from "./StudioSelect";
 import "./canvas-v4-studio.css";
+import "./canvas-v4-polish.css";
 
 type Props = {
   projectId: string;
@@ -48,6 +49,20 @@ type Props = {
   onSaveLabel: (label: string) => void;
   onNotify: (message: string) => void;
   onClose: () => void;
+};
+
+type CanvasAsset = {
+  id: string;
+  url: string;
+  mediaKind: "image" | "video";
+  mimeType: string;
+  durationSeconds: number | null;
+};
+
+type CanvasUploadResponse = {
+  asset?: CanvasAsset;
+  frameAsset?: { id: string; url: string } | null;
+  error?: string;
 };
 
 /* Compatibility vocabulary remains part of the Canvas contract even though V4 keeps it out of the primary composer. */
@@ -86,17 +101,21 @@ function mediaThumb(source: CanvasNode) {
 }
 
 function ratioLabel(value: string) {
-  if (value === "9:16") return "▯ 9:16";
-  if (value === "3:4") return "▯ 3:4";
-  if (value === "1:1") return "□ 1:1";
-  if (value === "16:9") return "▭ 16:9";
-  if (value === "3:2") return "▭ 3:2";
-  if (value === "2:3") return "▯ 2:3";
-  if (value === "4:5") return "▯ 4:5";
-  if (value === "5:4") return "▭ 5:4";
-  if (value === "4:3") return "▭ 4:3";
-  if (value === "21:9") return "▭ 21:9";
-  return value === "auto" ? "Automático" : value;
+  if (value === "9:16") return "9:16";
+  if (value === "3:4") return "3:4";
+  if (value === "1:1") return "1:1";
+  if (value === "16:9") return "16:9";
+  if (value === "3:2") return "3:2";
+  if (value === "2:3") return "2:3";
+  if (value === "4:5") return "4:5";
+  if (value === "5:4") return "5:4";
+  if (value === "4:3") return "4:3";
+  if (value === "21:9") return "21:9";
+  return value === "auto" ? "Auto" : value;
+}
+
+function ratioClass(value: string) {
+  return `ratio-${value.replace(":", "-")}`;
 }
 
 export function CanvasContextInspector({
@@ -120,6 +139,10 @@ export function CanvasContextInspector({
   const isImage = node.kind === "image";
   const isAnimation = node.kind === "video_animate";
   const isMotion = node.kind === "video_replicate";
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const quickSettingsRef = useRef<HTMLDivElement>(null);
+  const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   if (!isImage && !isAnimation && !isMotion) return null;
 
   const imageConfig = node.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG;
@@ -143,6 +166,15 @@ export function CanvasContextInspector({
   const motionEstimate = motionDuration && Number.isFinite(motionDuration)
     ? estimatedMotionCredits(motionDuration, motionConfig.resolution)
     : null;
+
+  useEffect(() => {
+    if (!quickSettingsOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!quickSettingsRef.current?.contains(event.target as Node)) setQuickSettingsOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [quickSettingsOpen]);
 
   const updateImageConfig = (patch: Partial<ImageGenerationConfig>) => {
     const resolution = patch.resolution ?? imageConfig.resolution;
@@ -185,6 +217,54 @@ export function CanvasContextInspector({
     }
   };
 
+  const attachFile = async (file: File) => {
+    const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(file.name);
+    const isImageFile = file.type.startsWith("image/");
+    if (!isVideo && !isImageFile) {
+      onNotify("Escolha uma imagem ou vídeo.");
+      return;
+    }
+    setAttaching(true);
+    onNotify("Anexando referência…");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("projectId", projectId);
+      const response = await fetch("/api/canvas-assets", { method: "POST", body: form });
+      const body = await response.json().catch(() => null) as CanvasUploadResponse | null;
+      if (!response.ok || !body?.asset) throw new Error(body?.error || "canvas_asset_upload_failed");
+
+      const uploadNode: CanvasNode = {
+        id: crypto.randomUUID(),
+        kind: "upload",
+        x: node.x - 170,
+        y: node.y + 8,
+        title: file.name.replace(/\.[^.]+$/, "") || "Referência",
+        text: "",
+        composition: "free",
+        clothes: "free",
+        scene: "free",
+        identity: "maju",
+        assetId: body.asset.id,
+        assetUrl: body.asset.url,
+        assetMediaKind: body.asset.mediaKind,
+        videoPosterAssetId: body.asset.mediaKind === "video" ? body.frameAsset?.id : undefined,
+        videoPosterUrl: body.asset.mediaKind === "video" ? body.frameAsset?.url : undefined,
+        videoDurationSeconds: body.asset.mediaKind === "video" && body.asset.durationSeconds != null ? body.asset.durationSeconds : undefined,
+        progress: 100,
+        stage: body.asset.mediaKind === "video" && body.asset.durationSeconds != null ? `Vídeo pronto · ${body.asset.durationSeconds.toFixed(1)}s` : "Referência pronta",
+      };
+      const role: CanvasEdge["role"] = isImage ? "reference" : isAnimation ? "anchor" : body.asset.mediaKind === "video" ? "source" : "anchor";
+      const edge: CanvasEdge = { id: crypto.randomUUID(), source: uploadNode.id, target: node.id, role };
+      onBoard({ ...board, nodes: [...board.nodes, uploadNode], edges: [...board.edges, edge] });
+      onNotify(body.asset.mediaKind === "video" ? "Vídeo anexado e conectado" : "Imagem anexada e conectada");
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : "Falha ao anexar referência.");
+    } finally {
+      setAttaching(false);
+    }
+  };
+
   const estimate = isImage
     ? estimatedImageCredits(imageConfig)
     : isAnimation
@@ -198,8 +278,14 @@ export function CanvasContextInspector({
     onPointerDown={(event) => event.stopPropagation()}
     onWheelCapture={(event) => event.stopPropagation()}
   >
+    <input ref={fileInputRef} type="file" accept="image/*,video/mp4,video/quicktime,.m4v" hidden onChange={(event) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (file) void attachFile(file);
+    }} />
+
     <div className="canvasV4PromptRow">
-      <div className="canvasV4AddReference" aria-hidden="true">＋</div>
+      <button className="canvasV4AddReference" type="button" disabled={attaching} aria-label="Anexar imagem ou vídeo" title="Anexar imagem ou vídeo" onClick={() => fileInputRef.current?.click()}>{attaching ? "…" : "＋"}</button>
       <CanvasPromptMentions node={node} board={board} onChange={onChange} />
     </div>
 
@@ -213,9 +299,34 @@ export function CanvasContextInspector({
     <div className="canvasV4ControlsRow">
       {isImage ? <>
         <div className="canvasV4Control model"><StudioSelect ariaLabel="Modelo de imagem" value={imageConfig.model} options={IMAGE_MODELS.map((value) => ({ value, label: value.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst" }))} onChange={(value) => updateImageConfig({ model: value as ImageGenerationConfig["model"] })} /></div>
-        <div className="canvasV4Control compact"><StudioSelect ariaLabel="Proporção" value={imageConfig.aspectRatio} options={IMAGE_ASPECT_RATIOS.filter((value) => value !== "auto" || imageConfig.resolution === "1K").map((value) => ({ value, label: ratioLabel(value) }))} onChange={(value) => updateImageConfig({ aspectRatio: value as ImageGenerationConfig["aspectRatio"] })} /></div>
-        <div className="canvasV4Control compact"><StudioSelect ariaLabel="Resolução" value={imageConfig.resolution} options={IMAGE_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateImageConfig({ resolution: value as ImageGenerationConfig["resolution"] })} /></div>
-        <div className="canvasV4Control compact"><StudioSelect ariaLabel="Qualidade" value={imageConfig.quality} options={IMAGE_QUALITIES.map((value) => ({ value, label: qualityLabel(value) }))} onChange={(value) => updateImageConfig({ quality: value as ImageGenerationConfig["quality"] })} /></div>
+        <div className="canvasV4QuickSettings" ref={quickSettingsRef}>
+          <button className="canvasV4QuickSettingsTrigger" type="button" aria-haspopup="dialog" aria-expanded={quickSettingsOpen} onClick={() => setQuickSettingsOpen((current) => !current)}>
+            <span>{ratioLabel(imageConfig.aspectRatio)}</span><i />
+            <span>{imageConfig.resolution}</span><i />
+            <span>{qualityLabel(imageConfig.quality)}</span>
+            <b aria-hidden="true">⌄</b>
+          </button>
+          {quickSettingsOpen && <div className="canvasV4QuickSettingsPanel" role="dialog" aria-label="Ajustes de imagem">
+            <section>
+              <label>Proporção</label>
+              <div className="canvasV4SegmentGrid ratios">
+                {IMAGE_ASPECT_RATIOS.filter((value) => value !== "auto" || imageConfig.resolution === "1K").map((value) => <button key={value} type="button" className={imageConfig.aspectRatio === value ? "active" : ""} onClick={() => updateImageConfig({ aspectRatio: value as ImageGenerationConfig["aspectRatio"] })}><span className={`canvasV4RatioIcon ${ratioClass(value)}`} /><em>{ratioLabel(value)}</em></button>)}
+              </div>
+            </section>
+            <section>
+              <label>Resolução</label>
+              <div className="canvasV4SegmentGrid compact">
+                {IMAGE_RESOLUTIONS.map((value) => <button key={value} type="button" className={imageConfig.resolution === value ? "active" : ""} onClick={() => updateImageConfig({ resolution: value as ImageGenerationConfig["resolution"] })}>{value}</button>)}
+              </div>
+            </section>
+            <section>
+              <label>Qualidade</label>
+              <div className="canvasV4SegmentGrid quality">
+                {IMAGE_QUALITIES.map((value) => <button key={value} type="button" className={imageConfig.quality === value ? "active" : ""} onClick={() => updateImageConfig({ quality: value as ImageGenerationConfig["quality"] })}>{qualityLabel(value)}</button>)}
+              </div>
+            </section>
+          </div>}
+        </div>
       </> : <>
         <div className="canvasV4Control model"><StudioSelect ariaLabel="Modelo de vídeo" value={isMotion ? "motion" : "animate"} options={[{ value: "motion", label: "Kling 3.0 Motion Control" }, { value: "animate", label: "Kling 3.0 Turbo" }]} onChange={(value) => switchVideoMode(value as "motion" | "animate")} /></div>
         {isMotion ? <>
