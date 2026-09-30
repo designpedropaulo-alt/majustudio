@@ -11,17 +11,36 @@ const config = fs.readFileSync("src/shared/image-animation-config.ts", "utf8");
 const index = fs.readFileSync("index.html", "utf8");
 
 describe("Image animation pipeline", () => {
-  it("uses Kling 3.0 Turbo image-to-video with first-frame image and 3-15 second duration", () => {
+  it("keeps Kling 3.0 Turbo image-to-video with first-frame image and 3-15 second duration", () => {
     expect(config).toContain('"kling-3.0-turbo/standard"');
     expect(config).toContain('"kling-3.0-turbo/pro"');
     expect(provider).toContain("image_urls: [imageUrl]");
     expect(provider).toContain("duration: config.durationSeconds");
-    expect(config).toContain("durationSeconds < 3 || durationSeconds > 15");
+    expect(config).toContain('model.startsWith("seedance-") ? 4 : 3');
+    expect(config).toContain("maxAnimationDuration(model)");
   });
 
-  it("estimates Standard 720p at 17 credits/s and Pro 1080p at 22 credits/s", () => {
+  it("adds the approved Seedance family as real video presets", () => {
+    expect(config).toContain('"seedance-2.5-preview"');
+    expect(config).toContain('"seedance-2.5"');
+    expect(config).toContain('"seedance-2-mini"');
+    expect(config).toContain('"seedance-2-fast"');
+    expect(config).toContain('"seedance-2"');
+    expect(config).toContain('model === "seedance-2.5-preview" ? "seedance-2.5" : model');
+    expect(provider).toContain("providerModelForImageAnimation");
+    expect(provider).toContain("resolution: config.resolution");
+    expect(provider).toContain("aspect_ratio: config.aspectRatio");
+    expect(inspector).toContain("Seedance 2.5 (Preview)");
+    expect(inspector).toContain("Seedance 2.0 Mini");
+    expect(inspector).toContain("Seedance 2.0 Fast");
+  });
+
+  it("estimates Kling and Seedance credits before generation", () => {
     expect(config).toContain('config.resolution === "1080p" ? 22 : 17');
+    expect(config).toContain('config.resolution === "1080p" ? 114 : config.resolution === "720p" ? 63 : 28');
+    expect(config).toContain('config.resolution === "1080p" ? 90 : config.resolution === "720p" ? 40 : 20');
     expect(client).toContain("estimatedImageAnimationCredits(config)");
+    expect(inspector).toContain("ao gerar");
   });
 
   it("keeps image animation separate from motion transfer", () => {
