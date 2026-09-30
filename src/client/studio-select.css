@@ -56,7 +56,11 @@
   top: calc(100% + 6px);
   right: 0;
   left: 0;
-  overflow: hidden;
+  max-height: min(280px, 42vh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 6px;
   border: 1px solid color-mix(in srgb,var(--line) 86%,transparent);
   border-radius: 13px;
