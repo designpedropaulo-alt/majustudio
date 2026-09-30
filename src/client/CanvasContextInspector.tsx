@@ -117,7 +117,7 @@ function ratioClass(value: string) {
 }
 
 function animationSelectorValue(model: ImageAnimationModel): VideoModelValue {
-  return model.startsWith("kling-3.0-turbo/") ? "kling" : model;
+  return (model.startsWith("kling-3.0-turbo/") ? "kling" : model) as VideoModelValue;
 }
 
 export function CanvasContextInspector({
