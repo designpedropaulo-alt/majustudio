@@ -14,7 +14,6 @@
   font-family: inherit;
   user-select: none;
 }
-.providerCreditsCard.debugging { width: 390px; }
 .providerCreditsHead,.providerCreditsMeta { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .providerCreditsLabel { color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
 .providerCreditsLive { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:9px; }
@@ -26,17 +25,4 @@
 .providerCreditsMeta button { border:0; background:transparent; color:var(--text); font:inherit; font-weight:600; padding:0; cursor:pointer; }
 .providerCreditsMeta button:disabled { opacity:.45; cursor:default; }
 .providerCreditsFoot { margin-top:13px; padding:10px 11px; border-radius:11px; background:color-mix(in srgb,var(--surface-2) 92%,var(--surface)); color:var(--muted); font-size:8px; }
-.canvasRuntimeDebug {
-  margin-top: 12px;
-  display: grid;
-  gap: 5px;
-  padding: 11px;
-  border: 1px solid color-mix(in srgb,var(--line) 88%,transparent);
-  border-radius: 11px;
-  background: color-mix(in srgb,var(--surface-2) 92%,var(--surface));
-  color: var(--text);
-  user-select: text;
-}
-.canvasRuntimeDebug strong { font-size: 9px; letter-spacing: .08em; }
-.canvasRuntimeDebug span { color: var(--muted); font-size: 8px; line-height: 1.35; overflow-wrap: anywhere; }
-@media (max-width:760px) { .providerCreditsCard { right:10px; bottom:62px; width:220px; padding:13px; } .providerCreditsCard.debugging { width:min(390px,calc(100vw - 20px)); } }
+@media (max-width:760px) { .providerCreditsCard { right:10px; bottom:62px; width:220px; padding:13px; } }
