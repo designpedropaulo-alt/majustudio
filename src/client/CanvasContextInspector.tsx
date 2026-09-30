@@ -167,7 +167,7 @@ export function CanvasContextInspector({
   const title = isImage ? "Imagem IA" : isAnimation ? "Animar imagem" : "Replicar movimento";
   const runLabel = running ? "Gerando…" : isMotion ? "Replicar" : isAnimation ? "Gerar vídeo" : "Gerar imagem";
 
-  return <aside className="canvasContextInspector canvasComposerInspector" style={{ left: x, top: y }} onPointerDown={(event) => event.stopPropagation()}>
+  return <aside className="canvasContextInspector canvasComposerInspector" style={{ left: x, top: y }} onPointerDown={(event) => event.stopPropagation()} onWheelCapture={(event) => event.stopPropagation()}>
     <div className="canvasContextInspectorHead canvasComposerHead">
       <div><strong>{title}</strong><span>COMPOSER DA AÇÃO</span></div>
       <button type="button" onClick={onClose}>×</button>
