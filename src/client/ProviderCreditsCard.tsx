@@ -46,7 +46,6 @@ function readableError(error: string | null) {
   const match = error.match(/provider_balance_(\d{3})/);
   if (match) return `erro ${match[1]}`;
   if (error === "provider_not_configured") return "provider não configurado";
-  if (error === "provider_balance_not_cached") return null;
   return "erro no saldo";
 }
 
@@ -55,7 +54,7 @@ export function ProviderCreditsCard() {
   const [credits, setCredits] = useState<number | null>(initial?.credits ?? null);
   const [provider, setProvider] = useState(initial?.provider ?? "Provider");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(initial ? new Date(initial.fetchedAt) : null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(Boolean(initial));
 
@@ -72,24 +71,13 @@ export function ProviderCreditsCard() {
     return true;
   }, []);
 
-  const loadCached = useCallback(async () => {
-    try {
-      const response = await fetch("/api/provider-account?cached=1");
-      const payload = await response.json() as BalancePayload;
-      if (response.ok && applyBalance(payload)) return;
-      if (!initial) setError(payload.error || "provider_balance_not_cached");
-    } catch {
-      if (!initial) setError("provider_balance_cache_unavailable");
-    }
-  }, [applyBalance, initial]);
-
-  const refresh = useCallback(async () => {
+  const requestBalance = useCallback(async (force = false) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/provider-account?refresh=1", { cache: "no-store" });
+      const response = await fetch(force ? "/api/provider-account?refresh=1" : "/api/provider-account", { cache: "no-store" });
       const payload = await response.json() as BalancePayload;
-      if (!response.ok || !applyBalance(payload)) throw new Error(payload.error || "balance_unavailable");
+      if (!response.ok || !applyBalance(payload)) throw new Error(payload.error || `provider_balance_${response.status}`);
     } catch (cause) {
       const stored = loadStoredBalance();
       if (stored) {
@@ -104,7 +92,7 @@ export function ProviderCreditsCard() {
     }
   }, [applyBalance]);
 
-  useEffect(() => { void loadCached(); }, [loadCached]);
+  useEffect(() => { void requestBalance(false); }, [requestBalance]);
 
   const unavailable = credits === null;
   const errorText = readableError(error);
@@ -123,9 +111,9 @@ export function ProviderCreditsCard() {
       )}
       <div className="providerCreditsMeta">
         <span title={error || undefined}>
-          {loading ? "consultando provider…" : errorText || (updatedAt ? `${stale ? "último saldo" : "atualizado"} · ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "clique em Atualizar")}
+          {loading ? "consultando provider…" : errorText || (updatedAt ? `${stale ? "último saldo" : "atualizado"} · ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "sem leitura ainda")}
         </span>
-        <button type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "..." : "Atualizar"}</button>
+        <button type="button" onClick={() => void requestBalance(true)} disabled={loading}>{loading ? "..." : "Atualizar"}</button>
       </div>
       {credits !== null && <div className="providerCreditsFoot">Saldo disponível para gerações</div>}
     </aside>
