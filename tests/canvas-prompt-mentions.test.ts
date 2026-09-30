@@ -42,9 +42,11 @@ describe("Canvas connected prompt mentions", () => {
   });
 
   it("opens mention lookup only for the active @ expression", () => {
-    expect(mentionTrigger("A modelo da @", 12)).toEqual({ start: 11, query: "" });
-    expect(mentionTrigger("Use @Imagem", 11)).toEqual({ start: 4, query: "Imagem" });
-    expect(mentionTrigger("email@site.com", 14)).toBeNull();
+    const emptyMention = "A modelo da @";
+    const filteredMention = "Use @Imagem";
+    expect(mentionTrigger(emptyMention, emptyMention.length)).toEqual({ start: 12, query: "" });
+    expect(mentionTrigger(filteredMention, filteredMention.length)).toEqual({ start: 4, query: "Imagem" });
+    expect(mentionTrigger("email@site.com", "email@site.com".length)).toBeNull();
   });
 
   it("persists structured mentions when the Canvas board is parsed", () => {
