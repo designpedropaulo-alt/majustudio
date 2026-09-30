@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const finalCss = fs.readFileSync("src/client/canvas-final.css", "utf8");
 const credits = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
+const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 
 describe("Canvas final visual polish", () => {
   it("loads the final visual layer from the Canvas-only provider card path", () => {
@@ -40,8 +41,23 @@ describe("Canvas final visual polish", () => {
     expect(finalCss).toContain("max-height: min(70vh, 520px)");
   });
 
-  it("does not disguise the destructive direct delete action as a menu", () => {
-    expect(finalCss).toContain("Existing delete action stays explicit");
-    expect(finalCss).not.toContain('content: "•••"');
+  it("uses a real non-destructive three-dot node menu", () => {
+    expect(canvas).toContain('className="canvasNodeMenuButton"');
+    expect(canvas).toContain('aria-label="Ações do bloco"');
+    expect(canvas).toContain('>•••</button>');
+    expect(canvas).toContain('className="canvasNodeMenu"');
+    expect(canvas).toContain("Duplicar bloco");
+    expect(canvas).toContain("Excluir bloco");
+    expect(canvas).not.toContain('className="canvasDeleteNode"');
+    expect(finalCss).toContain(".contextualCanvas .canvasNodeMenuButton");
+    expect(finalCss).toContain(".canvasNodeMenu {");
+  });
+
+  it("duplicates a node without cloning its connections", () => {
+    expect(canvas).toContain("const duplicateNode = useCallback((source: CanvasNode)");
+    expect(canvas).toContain("duplicate.id = crypto.randomUUID()");
+    expect(canvas).toContain("duplicate.x += 28");
+    expect(canvas).toContain("duplicate.y += 28");
+    expect(canvas).not.toContain("duplicateEdge");
   });
 });

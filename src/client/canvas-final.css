@@ -294,18 +294,70 @@
   padding: 8px;
 }
 
-/* Existing delete action stays explicit until the node action menu is moved
-   into JSX; do not disguise a destructive direct action as a three-dot menu. */
-.contextualCanvas .canvasDeleteNode {
-  width: 22px;
+/* Node action menu: non-destructive trigger; destructive action lives inside. */
+.contextualCanvas .canvasNodeMenuButton {
+  width: 24px;
   height: 22px;
-  opacity: .38;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 1px;
+  opacity: .34;
+  transition: opacity .14s ease, background .14s ease, color .14s ease;
 }
 
-.contextualCanvas .canvasNode:hover .canvasDeleteNode,
-.contextualCanvas .canvasNode.selected .canvasDeleteNode,
-.contextualCanvas .canvasDeleteNode:focus-visible {
-  opacity: .82;
+.contextualCanvas .canvasNode:hover .canvasNodeMenuButton,
+.contextualCanvas .canvasNode.selected .canvasNodeMenuButton,
+.contextualCanvas .canvasNodeMenuButton:focus-visible,
+.contextualCanvas .canvasNodeMenuButton[aria-expanded="true"] {
+  opacity: .9;
+}
+
+.contextualCanvas .canvasNodeMenuButton:hover,
+.contextualCanvas .canvasNodeMenuButton[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.canvasNodeMenu {
+  position: fixed;
+  z-index: 130;
+  width: 166px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgba(0,0,0,.13);
+}
+
+.canvasNodeMenu button {
+  width: 100%;
+  min-height: 31px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 8px;
+  text-align: left;
+}
+
+.canvasNodeMenu button:hover,
+.canvasNodeMenu button:focus-visible {
+  background: var(--surface-2);
+  outline: none;
+}
+
+.canvasNodeMenu button.danger {
+  color: #a25f5f;
 }
 
 /* Tablet: keep a compact sidebar but prevent it from stealing the workspace. */
@@ -380,5 +432,9 @@
   .contextualCanvas .canvasNodeBody,
   .contextualCanvas .canvasCompactSummary {
     padding: 3px 9px 11px;
+  }
+
+  .canvasNodeMenu {
+    width: min(166px, calc(100vw - 20px));
   }
 }
