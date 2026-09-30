@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import "./provider-credits.css";
 import "./canvas-v2.css";
+import "./provider-credits.css";
 
 type BalancePayload = {
   provider?: string;
@@ -57,7 +57,7 @@ export function ProviderCreditsCard() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/provider-account", { cache: "no-store" });
+      const response = await fetch("/api/provider-account");
       const payload = await response.json() as BalancePayload;
       if (!response.ok || typeof payload.credits !== "number") {
         throw new Error(payload.error || "balance_unavailable");
@@ -91,34 +91,45 @@ export function ProviderCreditsCard() {
   }, [refresh]);
 
   const unavailable = credits === null && Boolean(error);
+  const statusLabel = loading && credits === null
+    ? "consultando"
+    : unavailable
+      ? "sem conexão"
+      : stale
+        ? "último saldo"
+        : "ao vivo";
 
   return (
-    <aside data-provider-credits-card className="providerCreditsCard" aria-live="polite">
+    <aside data-provider-credits-card className={`providerCreditsCard ${unavailable ? "isUnavailable" : ""}`} aria-live="polite">
       <div className="providerCreditsHead">
         <div className="providerCreditsLabel">Créditos {provider}</div>
-        <div className={`providerCreditsLive ${unavailable ? "error" : ""}`}>
+        <div className={`providerCreditsLive ${unavailable ? "offline" : stale ? "stale" : ""}`}>
           <i />
-          <span>{unavailable ? "indisponível" : stale ? "último saldo" : "ao vivo"}</span>
+          <span>{statusLabel}</span>
         </div>
       </div>
-      <div className="providerCreditsValue">
-        {credits === null ? "—" : formatCredits(credits)} <span>créditos</span>
-      </div>
+      {credits === null ? (
+        <div className="providerCreditsValue providerCreditsValueEmpty">Saldo indisponível</div>
+      ) : (
+        <div className="providerCreditsValue">
+          {formatCredits(credits)} <span>créditos</span>
+        </div>
+      )}
       <div className="providerCreditsMeta">
         <span title={error || undefined}>
           {loading && credits === null
-            ? "atualizando…"
+            ? "consultando provider…"
             : stale && updatedAt
               ? `último saldo · ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
               : updatedAt
                 ? `atualizado ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
                 : unavailable
-                  ? "saldo temporariamente indisponível"
+                  ? "tente atualizar em instantes"
                   : "ao vivo"}
         </span>
         <button type="button" onClick={() => void refresh()} disabled={loading}>Atualizar</button>
       </div>
-      <div className="providerCreditsFoot">Saldo disponível para gerações</div>
+      {credits !== null && <div className="providerCreditsFoot">Saldo disponível para gerações</div>}
     </aside>
   );
 }
