@@ -30,82 +30,57 @@
 .providerCreditsFoot { margin-top:11px; padding:8px 9px; border-radius:10px; background:color-mix(in srgb,var(--surface-2) 92%,var(--surface)); color:var(--muted); font-size:8px; }
 .providerCreditsCard.isUnavailable { box-shadow:0 10px 24px rgba(18,18,18,.06),0 1px 2px rgba(18,18,18,.02); }
 
-/* Resting zoom is intentionally tiny. Hover/focus reveals the editing controls. */
+/* Keep the full zoom control visible; only align and normalize spacing. */
 .canvasPage.contextualCanvas .canvasZoom {
   left:82px !important;
   right:auto !important;
   bottom:14px !important;
   top:auto !important;
   box-sizing:border-box !important;
+  width:max-content !important;
   min-width:0 !important;
-  width:58px !important;
-  max-width:166px !important;
+  max-width:none !important;
   height:36px !important;
-  padding:3px 5px !important;
+  padding:3px 4px !important;
   gap:0 !important;
-  overflow:hidden !important;
+  overflow:visible !important;
   border-radius:12px !important;
   border:1px solid color-mix(in srgb,var(--line) 88%,transparent) !important;
   background:color-mix(in srgb,var(--surface) 97%,transparent) !important;
   box-shadow:0 8px 22px rgba(18,18,18,.07) !important;
   backdrop-filter:blur(16px);
-  transition:width .16s ease,box-shadow .16s ease !important;
-}
-.canvasPage.contextualCanvas .canvasZoom > span {
-  flex:0 0 46px !important;
-  min-width:46px !important;
-  padding:0 !important;
-  text-align:center;
-  color:var(--muted);
-  font-size:10px;
-  font-variant-numeric:tabular-nums;
+  display:flex !important;
+  align-items:center !important;
 }
 .canvasPage.contextualCanvas .canvasZoom button {
-  width:0 !important;
-  min-width:0 !important;
-  height:28px !important;
-  padding:0 !important;
-  overflow:hidden !important;
-  opacity:0 !important;
-  pointer-events:none !important;
-  border-radius:8px !important;
-  font-size:10px !important;
-  transition:width .16s ease,min-width .16s ease,opacity .12s ease,padding .16s ease !important;
-}
-.canvasPage.contextualCanvas .canvasZoom:hover,
-.canvasPage.contextualCanvas .canvasZoom:focus-within {
-  width:166px !important;
-  box-shadow:0 10px 26px rgba(18,18,18,.09) !important;
-}
-.canvasPage.contextualCanvas .canvasZoom:hover button,
-.canvasPage.contextualCanvas .canvasZoom:focus-within button {
-  width:28px !important;
+  width:auto !important;
   min-width:28px !important;
+  height:28px !important;
   padding:0 6px !important;
   opacity:1 !important;
+  overflow:visible !important;
   pointer-events:auto !important;
+  border-radius:8px !important;
+  font-size:10px !important;
+  display:grid !important;
+  place-items:center !important;
 }
-.canvasPage.contextualCanvas .canvasZoom:hover .fit,
-.canvasPage.contextualCanvas .canvasZoom:focus-within .fit {
-  width:48px !important;
-  min-width:48px !important;
+.canvasPage.contextualCanvas .canvasZoom > span {
+  flex:0 0 42px !important;
+  min-width:42px !important;
+  padding:0 2px !important;
+  text-align:center !important;
+  color:var(--muted);
+  font-size:10px;
+  line-height:28px !important;
+  font-variant-numeric:tabular-nums;
+}
+.canvasPage.contextualCanvas .canvasZoom .fit {
+  min-width:50px !important;
   padding-inline:7px !important;
 }
 
 @media (max-width:760px) {
   .providerCreditsCard { right:10px; bottom:58px; width:204px; padding:12px; }
-  .canvasPage.contextualCanvas .canvasZoom {
-    left:10px !important;
-    width:max-content !important;
-    max-width:max-content !important;
-    height:36px !important;
-  }
-  .canvasPage.contextualCanvas .canvasZoom button,
-  .canvasPage.contextualCanvas .canvasZoom .fit {
-    width:auto !important;
-    min-width:28px !important;
-    padding:0 6px !important;
-    opacity:1 !important;
-    pointer-events:auto !important;
-  }
+  .canvasPage.contextualCanvas .canvasZoom { left:10px !important; height:36px !important; }
 }

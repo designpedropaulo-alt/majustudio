@@ -80,13 +80,7 @@ async function loadPersistedBalance(db: D1Database, cacheKey: string): Promise<B
   ).bind(cacheKey).first<BalanceCacheRow>();
   if (!row || row.provider !== "poyo" || !Number.isFinite(row.credits)) return null;
   const cachedAt = Date.parse(row.updated_at);
-  return {
-    provider: "poyo",
-    credits: row.credits,
-    fetchedAt: row.fetched_at,
-    cachedAt: Number.isFinite(cachedAt) ? cachedAt : 0,
-    cacheKey: row.cache_key,
-  };
+  return { provider: "poyo", credits: row.credits, fetchedAt: row.fetched_at, cachedAt: Number.isFinite(cachedAt) ? cachedAt : 0, cacheKey: row.cache_key };
 }
 
 async function persistBalance(db: D1Database, snapshot: BalanceSnapshot) {
@@ -122,16 +116,21 @@ providerAccountRoutes.get("/provider-account", async (c) => {
   const base = (c.env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
   const cacheKey = `${base}:${apiKey.slice(-8)}`;
   const now = Date.now();
+  const cacheOnly = c.req.query("cached") === "1";
+  const forceRefresh = c.req.query("refresh") === "1";
 
   const memoryCached = balanceSnapshot?.cacheKey === cacheKey ? balanceSnapshot : null;
-  if (memoryCached && now - memoryCached.cachedAt < BALANCE_TTL_MS) {
-    return c.json({ provider: memoryCached.provider, credits: memoryCached.credits, fetchedAt: memoryCached.fetchedAt, cached: true }, 200, {
+  const persisted = memoryCached ?? await loadPersistedBalance(c.env.DB, cacheKey);
+
+  if (cacheOnly) {
+    if (!persisted) return c.json({ error: "provider_balance_not_cached" }, 404, { "Cache-Control": "no-store" });
+    balanceSnapshot = persisted;
+    return c.json({ provider: persisted.provider, credits: persisted.credits, fetchedAt: persisted.fetchedAt, cached: true, stale: true }, 200, {
       "Cache-Control": "private, max-age=30",
     });
   }
 
-  const persisted = memoryCached ?? await loadPersistedBalance(c.env.DB, cacheKey);
-  if (persisted && now - persisted.cachedAt < BALANCE_TTL_MS) {
+  if (!forceRefresh && persisted && now - persisted.cachedAt < BALANCE_TTL_MS) {
     balanceSnapshot = persisted;
     return c.json({ provider: persisted.provider, credits: persisted.credits, fetchedAt: persisted.fetchedAt, cached: true }, 200, {
       "Cache-Control": "private, max-age=30",
@@ -157,15 +156,10 @@ providerAccountRoutes.get("/provider-account", async (c) => {
     const fallback = persisted ?? await loadPersistedBalance(c.env.DB, cacheKey);
     if (fallback) {
       balanceSnapshot = fallback;
-      return c.json({
-        provider: fallback.provider,
-        credits: fallback.credits,
-        fetchedAt: fallback.fetchedAt,
-        cached: true,
-        stale: true,
-        warning: error,
-      }, 200, { "Cache-Control": "private, max-age=30" });
+      return c.json({ provider: fallback.provider, credits: fallback.credits, fetchedAt: fallback.fetchedAt, cached: true, stale: true, warning: error }, 200, {
+        "Cache-Control": "private, max-age=30",
+      });
     }
-    return c.json({ error }, 502);
+    return c.json({ error }, 502, { "Cache-Control": "no-store" });
   }
 });
