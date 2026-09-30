@@ -23,10 +23,19 @@ describe("Canvas browser video compatibility fallback", () => {
     expect(worker).toContain('type: "ERROR"');
   });
 
-  it("bounds FFmpeg execution so an incompatible video cannot stay converting forever", () => {
+  it("bounds FFmpeg on both the worker and browser client so conversion always exits", () => {
     expect(worker).toContain("DEFAULT_EXEC_TIMEOUT_MS = 90000");
     expect(worker).toContain("timeout = DEFAULT_EXEC_TIMEOUT_MS");
     expect(worker).not.toContain("timeout = -1");
+    expect(upload).toContain("function withTimeout<T>");
+    expect(upload).toContain('20_000, "video_transcode_load_timeout"');
+    expect(upload).toContain('60_000, "video_transcode_exec_timeout"');
+  });
+
+  it("falls back to uploading the original video instead of leaving the node stuck", () => {
+    expect(upload).toContain("uploadFile = file;");
+    expect(upload).toContain("Conversão indisponível · enviando original");
+    expect(upload).toContain("Enviando o vídeo original");
   });
 
   it("keeps normal videos on the fast path", () => {
