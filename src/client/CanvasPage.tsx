@@ -406,6 +406,11 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && connecting) {
+        event.preventDefault();
+        setConnecting(null);
+        return;
+      }
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       const activeElement = document.activeElement as HTMLElement | null;
       if (activeElement && (activeElement.tagName === "TEXTAREA" || activeElement.tagName === "INPUT" || activeElement.isContentEditable)) return;
@@ -414,7 +419,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       event.preventDefault(); deleteNode(selectedNodeId); notify("Bloco excluído");
     };
     window.addEventListener("keydown", onKeyDown); return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteEdge, deleteNode, notify, selectedEdgeId, selectedNodeId]);
+  }, [connecting, deleteEdge, deleteNode, notify, selectedEdgeId, selectedNodeId]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
@@ -503,7 +508,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   return <div className="canvasPage contextualCanvas">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.providerCreditsCard")) return; setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
       <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
@@ -543,6 +548,6 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     </div>
     {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { setEdges((current) => current.map((item) => item.id === edge.id ? { ...item, role } : item)); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
     {nodeMenu && (() => { const node = nodeMap.get(nodeMenu.nodeId); if (!node) return null; return <div className="canvasNodeMenu" role="menu" style={{ left: Math.min(nodeMenu.x, window.innerWidth - 180), top: Math.min(nodeMenu.y + 8, window.innerHeight - 110) }}><button type="button" role="menuitem" onClick={() => { duplicateNode(node); setNodeMenu(null); notify("Bloco duplicado"); }}>Duplicar bloco</button><button className="danger" type="button" role="menuitem" onClick={() => { deleteNode(node.id); setNodeMenu(null); notify("Bloco excluído"); }}>Excluir bloco</button></div>; })()}
-    {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível.</div>}{toast && <div className="canvasToast">{toast}</div>}
+    {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível · Esc ou clique no vazio para cancelar.</div>}{toast && <div className="canvasToast">{toast}</div>}
   </div>;
 }
