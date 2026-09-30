@@ -1,30 +1,28 @@
 .providerCreditsCard {
-  position: fixed;
-  right: 86px;
-  top: 12px;
-  bottom: auto;
-  z-index: 10000;
-  width: 132px;
+  position: static;
+  order: 2;
   height: 34px;
-  padding: 0 11px;
+  min-width: 58px;
+  max-width: 92px;
+  padding: 0 9px;
   border: 1px solid color-mix(in srgb,var(--line) 88%,transparent);
   border-radius: 11px;
   background: color-mix(in srgb,var(--surface) 97%,transparent);
   color: var(--text);
   box-shadow: none;
-  backdrop-filter: blur(18px);
   font-family: inherit;
   user-select: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
 }
 
 .providerCreditsCard::before {
   content: "Créditos";
   color: var(--muted);
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -38,7 +36,7 @@
   margin: 0;
   min-width: 0;
   color: var(--text);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 680;
   line-height: 1;
   letter-spacing: -.015em;
@@ -47,29 +45,20 @@
   text-overflow: ellipsis;
 }
 .providerCreditsValue span { display:none; }
-.providerCreditsValueEmpty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 560;
-  letter-spacing: 0;
-}
-.providerCreditsCard.isUnavailable { box-shadow:none; }
+.providerCreditsValueEmpty { display:none; }
+.providerCreditsCard.isUnavailable { min-width:58px; }
 
-/* Reserve exactly one compact slot between Tema and Voltar. */
-.canvasPage.contextualCanvas .canvasTopActions .canvasTopButton:first-of-type {
-  margin-right: 140px;
-}
+/* Keep the native topbar order: save state, Tema, Créditos, Voltar. */
+.canvasPage.contextualCanvas .canvasTopActions .canvasTopButton:first-of-type { order: 1; }
+.canvasPage.contextualCanvas .canvasTopActions .canvasTopButton:last-of-type { order: 3; }
 
 @media (max-width:760px) {
   .providerCreditsCard {
-    right: 76px;
-    top: 12px;
-    width: 112px;
-    height: 34px;
-    padding: 0 9px;
+    height: 32px;
+    min-width: 54px;
+    max-width: 78px;
+    padding: 0 7px;
   }
-  .providerCreditsCard::before { font-size:8px; }
-  .providerCreditsValue { font-size:10px; }
-  .canvasPage.contextualCanvas .canvasTopActions .canvasTopButton:first-of-type { margin-right:120px; }
+  .providerCreditsCard::before { font-size:7.5px; }
+  .providerCreditsValue { font-size:9px; }
 }
