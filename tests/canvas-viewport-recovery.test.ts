@@ -23,16 +23,32 @@ describe("Canvas viewport recovery", () => {
     expect(canvas).toContain("Adicionar mídia");
   });
 
-  it("keeps the compact palette visible and expandable", () => {
-    expect(recoveryCss).toContain(".contextualCanvas .canvasPalette.open");
-    expect(recoveryCss).toContain("width: 206px");
-    expect(recoveryCss).toContain("overflow: auto");
+  it("keeps a persistent desktop sidebar using the existing palette actions", () => {
+    const paletteRule = recoveryCss.match(/\.contextualCanvas \.canvasPalette,\s*\n\.contextualCanvas \.canvasPalette\.open\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+    expect(paletteRule).toContain("width: 208px !important");
+    expect(paletteRule).toContain("bottom: 12px !important");
+    expect(recoveryCss).toContain(".contextualCanvas .canvasPaletteContent");
+    expect(recoveryCss).toContain("display: block !important");
   });
 
-  it("keeps the zoom toolbar pinned to bottom-left without stretching over the Canvas", () => {
+  it("uses the first three palette actions as a compact Quickbar", () => {
+    expect(recoveryCss).toContain("button:nth-child(-n+3)");
+    expect(recoveryCss).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
+  });
+
+  it("keeps the zoom toolbar content-sized and outside the sidebar", () => {
     const zoomRule = recoveryCss.match(/\.contextualCanvas \.canvasZoom\s*\{([\s\S]*?)\}/)?.[1] ?? "";
-    expect(zoomRule).toContain("inset: auto auto 12px 12px");
-    expect(zoomRule).toContain("width: max-content");
-    expect(zoomRule).toContain("height: auto");
+    expect(zoomRule).toContain("top: auto !important");
+    expect(zoomRule).toContain("right: auto !important");
+    expect(zoomRule).toContain("bottom: 12px !important");
+    expect(zoomRule).toContain("left: 232px !important");
+    expect(zoomRule).toContain("width: max-content !important");
+    expect(zoomRule).toContain("height: auto !important");
+  });
+
+  it("falls back to the compact expandable palette on mobile", () => {
+    expect(recoveryCss).toContain("@media (max-width: 760px)");
+    expect(recoveryCss).toContain("width: 42px !important");
+    expect(recoveryCss).toContain("width: 206px !important");
   });
 });
