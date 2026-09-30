@@ -113,6 +113,77 @@
   z-index: 55;
 }
 
+/* Node interaction: keep the whole card readable as an interactive object
+   while preserving the header as the drag handle. */
+.contextualCanvas .canvasNode {
+  cursor: pointer;
+  transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease, background .14s ease;
+}
+
+.contextualCanvas .canvasNode:hover {
+  border-color: color-mix(in srgb, var(--text) 24%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent), 0 14px 32px rgba(24,24,24,.085);
+}
+
+.contextualCanvas .canvasNode.selected {
+  border-color: color-mix(in srgb, var(--text) 48%, var(--line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 12%, transparent), 0 15px 34px rgba(24,24,24,.095);
+}
+
+.contextualCanvas .canvasNodeHeader {
+  cursor: grab;
+}
+
+.contextualCanvas .canvasNodeHeader:active {
+  cursor: grabbing;
+}
+
+.contextualCanvas .canvasCompactSummary,
+.contextualCanvas .canvasNodeBody {
+  cursor: pointer;
+}
+
+/* Connections remain semantic but no longer disappear until selected. */
+.contextualCanvas .canvasEdgePath {
+  stroke: color-mix(in srgb, var(--text) 34%, transparent);
+  stroke-width: 1.35;
+}
+
+.contextualCanvas .canvasEdgePath.selected {
+  stroke: color-mix(in srgb, var(--text) 72%, transparent);
+  stroke-width: 2;
+}
+
+.contextualCanvas .edgeRoleButton {
+  opacity: .62;
+  border-color: color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  color: color-mix(in srgb, var(--text) 68%, var(--muted));
+}
+
+.contextualCanvas .edgeRoleButton:hover,
+.contextualCanvas .edgeRoleButton.selected {
+  opacity: 1;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 28%, var(--line));
+}
+
+.contextualCanvas .canvasPort {
+  width: 12px;
+  height: 12px;
+  opacity: .7;
+  border-width: 1.5px;
+}
+
+.contextualCanvas .canvasNode:hover .canvasPort,
+.contextualCanvas .canvasNode.selected .canvasPort,
+.contextualCanvas .canvasNode.connectable .canvasPort {
+  opacity: 1;
+}
+
+.contextualCanvas .canvasPortIn { left: -7px; }
+.contextualCanvas .canvasPortOut { right: -7px; }
+
 .canvasEmptyState {
   position: absolute;
   z-index: 46;

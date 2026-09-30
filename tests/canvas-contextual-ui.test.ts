@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 const inspector = fs.readFileSync("src/client/CanvasContextInspector.tsx", "utf8");
 const css = fs.readFileSync("src/client/canvas-contextual.css", "utf8");
+const recoveryCss = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
+const sharedCanvas = fs.readFileSync("src/shared/canvas.ts", "utf8");
 
 describe("contextual Canvas UI", () => {
   it("keeps generation nodes compact and moves heavy controls to a contextual inspector", () => {
@@ -21,14 +23,24 @@ describe("contextual Canvas UI", () => {
     expect(canvas).toContain("onDrop");
   });
 
-  it("keeps curved semantic edges visually quiet until selected", () => {
-    expect(canvas).toContain("C ${g.c1} ${g.y1}, ${g.c2} ${g.y2}");
-    expect(canvas).toContain("ROLE_LABEL");
-    expect(css).toContain(".edgeRoleButton.selected");
-    expect(css).toContain("opacity: 0");
+  it("selects a node from its drag header before dragging", () => {
+    expect(canvas).toContain("setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setDrag({ id: node.id");
   });
 
-  it("keeps image, animation and motion settings in the compact inspector", () => {
+  it("keeps curved semantic edges visible and stronger when selected", () => {
+    expect(canvas).toContain("C ${g.c1} ${g.y1}, ${g.c2} ${g.y2}");
+    expect(canvas).toContain("ROLE_LABEL");
+    expect(recoveryCss).toContain(".contextualCanvas .edgeRoleButton");
+    expect(recoveryCss).toContain("opacity: .62");
+    expect(recoveryCss).toContain(".contextualCanvas .canvasEdgePath.selected");
+    expect(recoveryCss).toContain("stroke-width: 2");
+  });
+
+  it("keeps image, animation and motion settings from the approved contextual Canvas", () => {
+    expect(inspector).toContain("Modelo");
+    expect(inspector).toContain("Qualidade");
+    expect(inspector).toContain("Resolução");
+    expect(inspector).toContain("Proporção");
     expect(inspector).toContain("Preservação");
     expect(inspector).toContain("DNA MAJU");
     expect(inspector).toContain("Duração");
@@ -36,5 +48,13 @@ describe("contextual Canvas UI", () => {
     expect(inspector).toContain("Orientação");
     expect(inspector).toContain("CanvasImageAnimationControl");
     expect(inspector).toContain("CanvasMotionTransferControl");
+  });
+
+  it("keeps typed semantic connection roles available", () => {
+    for (const role of ["prompt", "reference", "composition", "clothes", "scene", "identity", "source", "anchor", "batch", "frame"]) {
+      expect(sharedCanvas).toContain(`\"${role}\"`);
+    }
+    expect(sharedCanvas).toContain("canvasRolesForTarget");
+    expect(sharedCanvas).toContain("defaultCanvasEdgeRole");
   });
 });
