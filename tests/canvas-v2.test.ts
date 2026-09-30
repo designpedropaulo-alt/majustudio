@@ -25,26 +25,26 @@ describe("Canvas V2 visual system", () => {
 
   it("uses a compact expandable launcher like a creative canvas toolbar", () => {
     expect(css).toContain(".canvasPalette");
-    expect(css).toContain("width: 54px !important");
-    expect(css).toContain("width: 264px !important");
+    expect(css).toMatch(/width:\s*54px\s*!important/);
+    expect(css).toMatch(/width:\s*264px\s*!important/);
     expect(css).toContain(".canvasPaletteTrigger");
     expect(canvas).toContain("PALETTE_KINDS.map");
   });
 
   it("keeps nodes readable and connections available but visually quiet", () => {
-    expect(css).toContain("width: 236px");
-    expect(css).toContain("font-size: 13px !important");
+    expect(css).toMatch(/width:\s*236px/);
+    expect(css).toMatch(/font-size:\s*13px\s*!important/);
     expect(css).toContain(".canvasPort");
-    expect(css).toContain("opacity: .22");
+    expect(css).toMatch(/opacity:\s*\.22/);
     expect(css).toContain(".canvasEdgePath");
     expect(canvas).toContain("canvasPortIn");
     expect(canvas).toContain("canvasPortOut");
   });
 
   it("keeps a roomy contextual inspector and responsive safeguards", () => {
-    expect(css).toContain("width: 320px !important");
-    expect(css).toContain("@media (max-width: 760px)");
-    expect(css).toContain("width: min(320px, calc(100vw - 16px)) !important");
+    expect(css).toMatch(/width:\s*320px\s*!important/);
+    expect(css).toMatch(/@media\s*\(max-width:\s*760px\)/);
+    expect(css).toMatch(/width:\s*min\(320px,\s*calc\(100vw\s*-\s*16px\)\)\s*!important/);
   });
 
   it("keeps the empty state centered and action-first", () => {

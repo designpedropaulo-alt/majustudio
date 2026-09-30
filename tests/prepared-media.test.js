@@ -25,15 +25,17 @@ describe("Prepared media", () => {
     expect(page).toContain("createImageBitmap(file)");
     expect(page).toContain("context.drawImage(bitmap, 0, 0)");
     expect(page).toContain("canvas.toBlob");
-    expect(page).toContain('form.set("kind", "prepared")');
+    expect(page).toContain('form.set("kind", isVideoFile(item.file) ? "video" : "prepared")');
     expect(page).toContain('fetch("/api/library", { method: "POST", body: form })');
   });
 
-  it("supports multi-image preparation, numbering and batch download", () => {
+  it("supports multi-media preparation, numbering and batch download", () => {
     expect(page).toContain("multiple");
     expect(page).toContain("for (let index = 0; index < items.length; index += 1)");
     expect(page).toContain('padStart(3, "0")');
     expect(page).toContain("downloadAll");
+    expect(page).toContain("renamedVideoCopy");
+    expect(page).toContain('video/quicktime');
   });
 
   it("preserves DNA references when the library table is rebuilt", () => {

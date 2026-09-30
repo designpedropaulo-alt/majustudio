@@ -18,7 +18,6 @@
   background-size: 24px 24px;
 }
 
-/* Top shell: quiet, product-like, theme-native. */
 .canvasPage.contextualCanvas .canvasTopbar {
   min-height: 58px;
   padding: 0 20px;
@@ -26,601 +25,345 @@
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   backdrop-filter: blur(18px);
 }
-
-.canvasPage.contextualCanvas .canvasBrand {
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -.04em;
-}
-
+.canvasPage.contextualCanvas .canvasBrand { font-size:18px; font-weight:650; letter-spacing:-.04em; }
 .canvasPage.contextualCanvas .canvasProjectName,
-.canvasPage.contextualCanvas .canvasSaveState {
-  font-size: 11px;
-}
+.canvasPage.contextualCanvas .canvasSaveState { font-size:11px; }
+.canvasPage.contextualCanvas .canvasTopButton { min-height:34px; padding:0 13px; border-radius:11px; font-size:11px; }
 
-.canvasPage.contextualCanvas .canvasTopButton {
-  min-height: 34px;
-  padding: 0 13px;
-  border-radius: 11px;
-  font-size: 11px;
-}
-
-/* Spaces-like left launcher: compact rail, expands only when needed. */
+/* Compact launcher: fixed natural height, centered icons, no full-height sidebar. */
 .canvasPage.contextualCanvas .canvasPalette,
 .canvasPage.contextualCanvas .canvasPalette.open {
-  left: 14px;
-  top: 76px;
-  bottom: auto;
+  left: 14px !important;
+  top: 76px !important;
+  right: auto !important;
+  bottom: auto !important;
   width: 54px !important;
-  max-height: calc(100vh - 154px);
+  height: max-content !important;
+  min-height: 0 !important;
+  max-height: calc(100vh - 170px) !important;
   padding: 7px !important;
   border: 1px solid var(--cv2-border);
   border-radius: 17px;
   background: var(--cv2-panel);
   box-shadow: var(--cv2-shadow);
   backdrop-filter: blur(20px);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   transition: width .18s ease, box-shadow .18s ease, padding .18s ease;
 }
 
 .canvasPage.contextualCanvas .canvasPalette.open,
 .canvasPage.contextualCanvas .canvasPalette:hover {
   width: 264px !important;
-  padding: 10px !important;
+  padding: 9px !important;
   box-shadow: var(--cv2-shadow-strong);
 }
 
 .canvasPage.contextualCanvas .canvasPaletteTrigger {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  border: 0;
-  background: var(--cv2-soft);
-  color: var(--text);
-  font-size: 24px;
-  font-weight: 400;
-  display: grid;
-  place-items: center;
+  display:none !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteContent {
-  margin-top: 7px;
+  width:100%;
+  margin:0 !important;
+  padding:0 !important;
 }
-
-.canvasPage.contextualCanvas .canvasPaletteTitle {
-  display: none;
-}
+.canvasPage.contextualCanvas .canvasPaletteTitle { display:none !important; }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid {
-  display: grid !important;
-  grid-template-columns: 1fr !important;
-  gap: 6px !important;
+  display:grid !important;
+  grid-template-columns:1fr !important;
+  align-content:start !important;
+  justify-items:stretch !important;
+  gap:5px !important;
+  margin:0 !important;
+  padding:0 !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button,
 .canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3),
 .canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) {
-  grid-column: 1 / -1 !important;
-  min-height: 42px !important;
-  padding: 5px !important;
-  border: 1px solid transparent !important;
-  border-radius: 11px !important;
-  background: transparent !important;
-  color: var(--text);
-  display: grid !important;
-  grid-template-columns: 32px minmax(0,1fr) !important;
-  grid-template-rows: auto auto !important;
-  column-gap: 10px;
-  row-gap: 1px;
-  align-items: center;
-  text-align: left;
-  box-shadow: none !important;
-  transform: none !important;
+  grid-column:1 / -1 !important;
+  width:40px !important;
+  min-width:40px !important;
+  min-height:40px !important;
+  height:40px !important;
+  padding:3px !important;
+  border:1px solid transparent !important;
+  border-radius:11px !important;
+  background:transparent !important;
+  color:var(--text);
+  display:grid !important;
+  grid-template-columns:32px !important;
+  grid-template-rows:1fr !important;
+  place-items:center !important;
+  gap:0 !important;
+  text-align:left !important;
+  box-shadow:none !important;
+  transform:none !important;
+  overflow:hidden;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button:hover {
-  border-color: var(--cv2-border) !important;
-  background: var(--cv2-soft) !important;
+  border-color:var(--cv2-border) !important;
+  background:var(--cv2-soft) !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button::before,
 .canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3)::before,
 .canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(n+4)::before {
-  grid-column: 1;
-  grid-row: 1 / 3;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  background: var(--cv2-soft);
-  color: var(--text);
-  font: 400 16px/1 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  grid-column:1 !important;
+  grid-row:1 !important;
+  width:32px !important;
+  height:32px !important;
+  margin:0 !important;
+  border-radius:9px;
+  display:grid !important;
+  place-items:center !important;
+  justify-self:center !important;
+  align-self:center !important;
+  background:var(--cv2-soft);
+  color:var(--text);
+  font:400 16px/1 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  transform:none !important;
 }
-
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(1)::before { content: "↥"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2)::before { content: "T"; font-family: Georgia, serif; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(3)::before { content: "▧"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4)::before { content: "▷"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(5)::before { content: "⧉"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(6)::before { content: "⌁"; transform: rotate(90deg); }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(7)::before { content: "▱"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(8)::before { content: "▤"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(1)::before { content:"↥"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2)::before { content:"T"; font-family:Georgia,serif; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(3)::before { content:"▧"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4)::before { content:"▷"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(5)::before { content:"⧉"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(6)::before { content:"ϟ"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(7)::before { content:"▱"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(8)::before { content:"▤"; }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button strong,
 .canvasPage.contextualCanvas .canvasPaletteGrid button span {
-  opacity: 0;
-  transform: translateX(-4px);
-  transition: opacity .12s ease, transform .12s ease;
-  pointer-events: none;
+  display:none !important;
+  opacity:0;
+  pointer-events:none;
+}
+
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid button,
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid button {
+  width:100% !important;
+  min-width:0 !important;
+  height:auto !important;
+  min-height:52px !important;
+  padding:7px 8px !important;
+  grid-template-columns:38px minmax(0,1fr) !important;
+  grid-template-rows:auto auto !important;
+  column-gap:10px !important;
+  row-gap:2px !important;
+  place-items:initial !important;
+  align-items:center !important;
+}
+
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid button::before,
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid button::before {
+  width:36px !important;
+  height:36px !important;
+  grid-row:1 / 3 !important;
+  align-self:center !important;
+  justify-self:center !important;
 }
 
 .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid button strong,
 .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid button span,
 .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid button strong,
 .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid button span {
-  opacity: 1;
-  transform: none;
+  display:block !important;
+  opacity:1;
+  transform:none !important;
+  pointer-events:none;
+  width:auto !important;
+  max-width:none !important;
+  min-width:0 !important;
+  margin:0 !important;
+  padding:0 !important;
+  text-align:left !important;
+  justify-self:start !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button strong {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: end;
-  font-size: 12px !important;
-  font-weight: 580 !important;
-  line-height: 1.25;
+  grid-column:2;
+  grid-row:1;
+  align-self:end;
+  font-size:12px !important;
+  font-weight:580 !important;
+  line-height:1.22 !important;
+  white-space:nowrap !important;
 }
-
 .canvasPage.contextualCanvas .canvasPaletteGrid button span {
-  grid-column: 2;
-  grid-row: 2;
-  display: block !important;
-  color: var(--muted);
-  font-size: 10px !important;
-  font-weight: 400 !important;
-  line-height: 1.3;
+  grid-column:2;
+  grid-row:2;
+  align-self:start;
+  color:var(--muted);
+  font-size:10px !important;
+  font-weight:400 !important;
+  line-height:1.25 !important;
+  white-space:nowrap !important;
 }
 
-/* Empty canvas: centered creative launch surface instead of a technical placeholder. */
+/* Empty state */
 .canvasPage.contextualCanvas .canvasEmptyState {
-  width: min(680px, calc(100vw - 150px));
-  padding: 38px 42px 34px;
-  border: 0;
-  border-radius: 26px;
-  background: transparent;
-  box-shadow: none;
-  text-align: center;
+  width:min(680px,calc(100vw - 150px));
+  padding:38px 42px 34px;
+  border:0;
+  border-radius:26px;
+  background:transparent;
+  box-shadow:none;
+  text-align:center;
 }
-
 .canvasPage.contextualCanvas .canvasEmptyState::before {
-  content: "";
-  position: absolute;
-  inset: -90px -120px;
-  z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--text) 5%, transparent) 0 1px, transparent 1.4px);
-  background-size: 18px 18px;
-  mask-image: radial-gradient(circle, #000 0 48%, transparent 72%);
-  opacity: .65;
-  pointer-events: none;
+  content:""; position:absolute; inset:-90px -120px; z-index:-1; border-radius:50%;
+  background:radial-gradient(circle,color-mix(in srgb,var(--text) 5%,transparent) 0 1px,transparent 1.4px);
+  background-size:18px 18px; mask-image:radial-gradient(circle,#000 0 48%,transparent 72%); opacity:.65; pointer-events:none;
 }
+.canvasPage.contextualCanvas .canvasEmptyState>strong { display:block; font-size:clamp(24px,3vw,34px); line-height:1.08; letter-spacing:-.045em; font-weight:680; }
+.canvasPage.contextualCanvas .canvasEmptyState>span { display:block; max-width:470px; margin:12px auto 0; color:var(--muted); font-size:13px; line-height:1.55; }
+.canvasPage.contextualCanvas .canvasEmptyActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; max-width:480px; margin:26px auto 0; }
+.canvasPage.contextualCanvas .canvasEmptyActions button { min-height:92px; padding:18px; border:1px solid var(--cv2-border); border-radius:16px; background:var(--cv2-panel); color:var(--text); box-shadow:var(--cv2-shadow); font-size:13px; font-weight:600; }
+.canvasPage.contextualCanvas .canvasEmptyActions button:hover { transform:translateY(-2px); border-color:var(--cv2-border-strong); box-shadow:var(--cv2-shadow-strong); }
+.canvasPage.contextualCanvas .canvasEmptyActions button.primary { background:var(--text); color:var(--surface); border-color:var(--text); }
 
-.canvasPage.contextualCanvas .canvasEmptyState > strong {
-  display: block;
-  font-size: clamp(24px, 3vw, 34px);
-  line-height: 1.08;
-  letter-spacing: -.045em;
-  font-weight: 680;
-}
-
-.canvasPage.contextualCanvas .canvasEmptyState > span {
-  display: block;
-  max-width: 470px;
-  margin: 12px auto 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.canvasPage.contextualCanvas .canvasEmptyActions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  max-width: 480px;
-  margin: 26px auto 0;
-}
-
-.canvasPage.contextualCanvas .canvasEmptyActions button {
-  min-height: 92px;
-  padding: 18px;
-  border: 1px solid var(--cv2-border);
-  border-radius: 16px;
-  background: var(--cv2-panel);
-  color: var(--text);
-  box-shadow: var(--cv2-shadow);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.canvasPage.contextualCanvas .canvasEmptyActions button:hover {
-  transform: translateY(-2px);
-  border-color: var(--cv2-border-strong);
-  box-shadow: var(--cv2-shadow-strong);
-}
-
-.canvasPage.contextualCanvas .canvasEmptyActions button.primary {
-  background: var(--text);
-  color: var(--surface);
-  border-color: var(--text);
-}
-
-/* Product cards, not developer nodes. */
+/* Product-like nodes */
 .canvasPage.contextualCanvas .canvasNode {
-  width: 236px;
-  border: 1px solid var(--cv2-border) !important;
-  border-radius: var(--cv2-radius) !important;
-  background: var(--cv2-panel) !important;
-  box-shadow: var(--cv2-shadow) !important;
-  backdrop-filter: blur(16px);
-  overflow: visible;
-  transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease;
+  width:236px;
+  border:1px solid var(--cv2-border) !important;
+  border-radius:var(--cv2-radius) !important;
+  background:var(--cv2-panel) !important;
+  box-shadow:var(--cv2-shadow) !important;
+  backdrop-filter:blur(16px);
+  overflow:visible;
+  transition:border-color .14s ease,box-shadow .14s ease,transform .14s ease;
 }
-
-.canvasPage.contextualCanvas .canvasNode:hover {
-  border-color: var(--cv2-border-strong) !important;
-  box-shadow: var(--cv2-shadow-strong) !important;
-}
-
-.canvasPage.contextualCanvas .canvasNode.selected {
-  border-color: color-mix(in srgb, var(--text) 38%, var(--line)) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 9%, transparent), var(--cv2-shadow-strong) !important;
-}
-
+.canvasPage.contextualCanvas .canvasNode:hover { border-color:var(--cv2-border-strong) !important; box-shadow:var(--cv2-shadow-strong) !important; }
+.canvasPage.contextualCanvas .canvasNode.selected { border-color:color-mix(in srgb,var(--text) 38%,var(--line)) !important; box-shadow:0 0 0 2px color-mix(in srgb,var(--text) 9%,transparent),var(--cv2-shadow-strong) !important; }
 .canvasPage.contextualCanvas .canvasNode-upload,
 .canvasPage.contextualCanvas .canvasNode-dna,
 .canvasPage.contextualCanvas .canvasNode-result_image,
-.canvasPage.contextualCanvas .canvasNode-result_video {
-  width: 246px !important;
-}
-
+.canvasPage.contextualCanvas .canvasNode-result_video { width:246px !important; }
 .canvasPage.contextualCanvas .canvasNodeHeader,
 .canvasPage.contextualCanvas .canvasNode-upload .canvasNodeHeader,
 .canvasPage.contextualCanvas .canvasNode-dna .canvasNodeHeader,
 .canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeHeader,
-.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeHeader {
-  min-height: 58px !important;
-  padding: 12px 14px 10px !important;
-  gap: 10px;
-}
-
-.canvasPage.contextualCanvas .canvasNodeHeading {
-  gap: 10px;
-  align-items: center;
-}
-
-.canvasPage.contextualCanvas .canvasNodeIcon {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: 9px;
-  background: var(--cv2-soft);
-}
-
-.canvasPage.contextualCanvas .canvasNodeHeading > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.canvasPage.contextualCanvas .canvasNodeHeading strong {
-  margin: 0;
-  font-size: 13px !important;
-  line-height: 1.25;
-  font-weight: 620 !important;
-  letter-spacing: -.015em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.canvasPage.contextualCanvas .canvasNodeHeading span:not(.canvasNodeIcon) {
-  margin: 0 !important;
-  font-size: 9px !important;
-  line-height: 1.25;
-  font-weight: 460 !important;
-  letter-spacing: .045em;
-  opacity: .62;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeHeader { min-height:58px !important; padding:12px 14px 10px !important; gap:10px; }
+.canvasPage.contextualCanvas .canvasNodeHeading { gap:10px; align-items:center; }
+.canvasPage.contextualCanvas .canvasNodeIcon { width:30px; height:30px; flex:0 0 30px; border-radius:9px; background:var(--cv2-soft); }
+.canvasPage.contextualCanvas .canvasNodeHeading>div { display:grid; min-width:0; gap:2px; }
+.canvasPage.contextualCanvas .canvasNodeHeading strong { margin:0; font-size:13px !important; line-height:1.25; font-weight:620 !important; letter-spacing:-.015em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.canvasPage.contextualCanvas .canvasNodeHeading span:not(.canvasNodeIcon) { margin:0 !important; font-size:9px !important; line-height:1.25; font-weight:460 !important; letter-spacing:.045em; opacity:.62; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .canvasPage.contextualCanvas .canvasNodeBody,
 .canvasPage.contextualCanvas .canvasCompactSummary,
 .canvasPage.contextualCanvas .canvasNode-upload .canvasNodeBody,
 .canvasPage.contextualCanvas .canvasNode-dna .canvasNodeBody,
 .canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeBody,
-.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeBody {
-  padding: 5px 14px 15px !important;
-}
-
-.canvasPage.contextualCanvas .canvasCompactChips {
-  gap: 6px;
-}
-
-.canvasPage.contextualCanvas .canvasCompactChip {
-  min-height: 23px;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: var(--cv2-soft);
-  font-size: 9px !important;
-  line-height: 1.1;
-}
-
-.canvasPage.contextualCanvas .canvasCompactPrompt {
-  margin-top: 11px;
-  color: var(--muted);
-  font-size: 10.5px !important;
-  line-height: 1.5 !important;
-}
-
-.canvasPage.contextualCanvas .canvasCompactActions {
-  gap: 8px;
-  margin-top: 13px;
-}
-
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeBody { padding:5px 14px 15px !important; }
+.canvasPage.contextualCanvas .canvasCompactChips { gap:6px; }
+.canvasPage.contextualCanvas .canvasCompactChip { min-height:23px; padding:5px 8px; border-radius:999px; background:var(--cv2-soft); font-size:9px !important; line-height:1.1; }
+.canvasPage.contextualCanvas .canvasCompactPrompt { margin-top:11px; color:var(--muted); font-size:10.5px !important; line-height:1.5 !important; }
+.canvasPage.contextualCanvas .canvasCompactActions { gap:8px; margin-top:13px; }
 .canvasPage.contextualCanvas .canvasCompactActions button,
-.canvasPage.contextualCanvas .canvasActionButton {
-  min-height: 36px !important;
-  padding: 0 12px !important;
-  border-radius: 10px !important;
-  font-size: 10px !important;
-  font-weight: 580;
-}
-
-.canvasPage.contextualCanvas .canvasTextarea {
-  min-height: 96px;
-  padding: 12px 13px;
-  border-radius: 12px;
-  font-size: 11px !important;
-  line-height: 1.5;
-}
-
+.canvasPage.contextualCanvas .canvasActionButton { min-height:36px !important; padding:0 12px !important; border-radius:10px !important; font-size:10px !important; font-weight:580; }
+.canvasPage.contextualCanvas .canvasTextarea { min-height:96px; padding:12px 13px; border-radius:12px; font-size:11px !important; line-height:1.5; }
 .canvasPage.contextualCanvas .canvasMediaPreview,
 .canvasPage.contextualCanvas .canvasMediaEmpty,
-.canvasPage.contextualCanvas .canvasDnaMosaic {
-  border-radius: 13px !important;
-  background: var(--cv2-soft);
-  overflow: hidden;
-}
-
+.canvasPage.contextualCanvas .canvasDnaMosaic { border-radius:13px !important; background:var(--cv2-soft); overflow:hidden; }
 .canvasPage.contextualCanvas .canvasStatus,
 .canvasPage.contextualCanvas .canvasVideoCost,
 .canvasPage.contextualCanvas .canvasVideoCost span,
-.canvasPage.contextualCanvas .canvasVideoCost strong {
-  font-size: 9.5px !important;
-  line-height: 1.45;
-}
+.canvasPage.contextualCanvas .canvasVideoCost strong { font-size:9.5px !important; line-height:1.45; }
 
-/* Connections stay present, but visually quiet until interaction. */
-.canvasPage.contextualCanvas .canvasPort {
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid color-mix(in srgb, var(--text) 34%, var(--line));
-  background: var(--surface);
-  opacity: .22;
-  box-shadow: 0 0 0 4px transparent;
-  transition: opacity .14s ease, transform .14s ease, box-shadow .14s ease;
-}
-
-.canvasPage.contextualCanvas .canvasPort::before {
-  content: "";
-  position: absolute;
-  inset: -8px;
-}
-
+/* Connections */
+.canvasPage.contextualCanvas .canvasPort { width:10px; height:10px; border:1.5px solid color-mix(in srgb,var(--text) 34%,var(--line)); background:var(--surface); opacity:.22; box-shadow:0 0 0 4px transparent; transition:opacity .14s ease,transform .14s ease,box-shadow .14s ease; }
+.canvasPage.contextualCanvas .canvasPort::before { content:""; position:absolute; inset:-8px; }
 .canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
 .canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
 .canvasPage.contextualCanvas .canvasNode.connectable .canvasPort,
-.canvasPage.contextualCanvas .canvasPort:focus-visible {
-  opacity: 1;
-  transform: scale(1.08);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--surface) 76%, transparent);
-}
-
-.canvasPage.contextualCanvas .canvasPortIn { left: -6px; }
-.canvasPage.contextualCanvas .canvasPortOut { right: -6px; }
-
-.canvasPage.contextualCanvas .canvasEdgePath {
-  stroke: color-mix(in srgb, var(--text) 23%, transparent) !important;
-  stroke-width: 1.25 !important;
-}
-
+.canvasPage.contextualCanvas .canvasPort:focus-visible { opacity:1; transform:scale(1.08); box-shadow:0 0 0 4px color-mix(in srgb,var(--surface) 76%,transparent); }
+.canvasPage.contextualCanvas .canvasPortIn { left:-6px; }
+.canvasPage.contextualCanvas .canvasPortOut { right:-6px; }
+.canvasPage.contextualCanvas .canvasEdgePath { stroke:color-mix(in srgb,var(--text) 23%,transparent) !important; stroke-width:1.25 !important; }
 .canvasPage.contextualCanvas .canvasEdgePath.selected,
-.canvasPage.contextualCanvas .canvasEdgeDraft {
-  stroke: color-mix(in srgb, var(--text) 68%, transparent) !important;
-  stroke-width: 1.9 !important;
-}
-
-.canvasPage.contextualCanvas .edgeRoleButton {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 9px;
-  opacity: 0;
-  pointer-events: none;
-}
-
+.canvasPage.contextualCanvas .canvasEdgeDraft { stroke:color-mix(in srgb,var(--text) 68%,transparent) !important; stroke-width:1.9 !important; }
+.canvasPage.contextualCanvas .edgeRoleButton { height:24px; padding:0 8px; border-radius:999px; font-size:9px; opacity:0; pointer-events:none; }
 .canvasPage.contextualCanvas .edgeRoleButton.selected,
-.canvasPage.contextualCanvas .edgeRoleButton:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
+.canvasPage.contextualCanvas .edgeRoleButton:focus-visible { opacity:1; pointer-events:auto; }
 
-/* Context inspector: roomy, premium panel. */
-.canvasPage.contextualCanvas .canvasContextInspector {
-  width: 320px !important;
-  max-height: min(80vh, 760px);
-  padding: 16px !important;
-  border: 1px solid var(--cv2-border);
-  border-radius: 18px !important;
-  background: var(--cv2-panel);
-  box-shadow: var(--cv2-shadow-strong);
-  backdrop-filter: blur(20px);
-  overflow: auto;
-}
-
-.canvasPage.contextualCanvas .canvasContextInspectorHead {
-  margin-bottom: 14px;
-  gap: 10px;
-}
-
-.canvasPage.contextualCanvas .canvasContextInspectorHead > div > strong {
-  font-size: 14px !important;
-  line-height: 1.25;
-  font-weight: 650 !important;
-}
-
-.canvasPage.contextualCanvas .canvasContextInspectorHead > div > span {
-  margin-top: 3px;
-  font-size: 10px !important;
-}
-
-.canvasPage.contextualCanvas .canvasInspectorRows { gap: 8px !important; }
-
-.canvasPage.contextualCanvas .canvasInspectorRow {
-  min-height: 44px !important;
-  padding: 0 12px !important;
-  border-radius: 11px !important;
-  background: var(--cv2-soft);
-}
-
-.canvasPage.contextualCanvas .canvasInspectorRow > span { font-size: 10px !important; }
-.canvasPage.contextualCanvas .canvasInspectorRow > strong { font-size: 10.5px !important; font-weight: 600; }
-
-.canvasPage.contextualCanvas .canvasInspectorPrompt {
-  margin-top: 10px !important;
-  padding: 12px !important;
-  border-radius: 12px !important;
-  background: var(--cv2-soft);
-}
-
-.canvasPage.contextualCanvas .canvasContextInspector .canvasTextarea {
-  min-height: 88px;
-  font-size: 11px !important;
-}
-
-.canvasPage.contextualCanvas .canvasContextInspector button:not(.canvasContextInspectorClose) {
-  min-height: 38px !important;
-  padding-left: 12px !important;
-  padding-right: 12px !important;
-  border-radius: 10px;
-  font-size: 10px !important;
-}
-
-.canvasPage.contextualCanvas .canvasContextInspector .canvasSectionLabel {
-  margin: 18px 0 9px;
-  font-size: 9px !important;
-  letter-spacing: .08em;
-}
-
+/* Inspector */
+.canvasPage.contextualCanvas .canvasContextInspector { width:320px !important; max-height:min(80vh,760px); padding:16px !important; border:1px solid var(--cv2-border); border-radius:18px !important; background:var(--cv2-panel); box-shadow:var(--cv2-shadow-strong); backdrop-filter:blur(20px); overflow:auto; }
+.canvasPage.contextualCanvas .canvasContextInspectorHead { margin-bottom:14px; gap:10px; }
+.canvasPage.contextualCanvas .canvasContextInspectorHead>div>strong { font-size:14px !important; line-height:1.25; font-weight:650 !important; }
+.canvasPage.contextualCanvas .canvasContextInspectorHead>div>span { margin-top:3px; font-size:10px !important; }
+.canvasPage.contextualCanvas .canvasInspectorRows { gap:8px !important; }
+.canvasPage.contextualCanvas .canvasInspectorRow { min-height:44px !important; padding:0 12px !important; border-radius:11px !important; background:var(--cv2-soft); }
+.canvasPage.contextualCanvas .canvasInspectorRow>span { font-size:10px !important; }
+.canvasPage.contextualCanvas .canvasInspectorRow>strong { font-size:10.5px !important; font-weight:600; }
+.canvasPage.contextualCanvas .canvasInspectorPrompt { margin-top:10px !important; padding:12px !important; border-radius:12px !important; background:var(--cv2-soft); }
+.canvasPage.contextualCanvas .canvasContextInspector .canvasTextarea { min-height:88px; font-size:11px !important; }
+.canvasPage.contextualCanvas .canvasContextInspector button:not(.canvasContextInspectorClose) { min-height:38px !important; padding-left:12px !important; padding-right:12px !important; border-radius:10px; font-size:10px !important; }
+.canvasPage.contextualCanvas .canvasContextInspector .canvasSectionLabel { margin:18px 0 9px; font-size:9px !important; letter-spacing:.08em; }
 .canvasPage.contextualCanvas .canvasContextInspector .canvasStatus,
 .canvasPage.contextualCanvas .canvasContextInspector p,
-.canvasPage.contextualCanvas .canvasContextInspector small {
-  font-size: 10px !important;
-  line-height: 1.5;
-}
-
+.canvasPage.contextualCanvas .canvasContextInspector small { font-size:10px !important; line-height:1.5; }
 .canvasPage.contextualCanvas .canvasInspectorPopover,
-.canvasPage.contextualCanvas .canvasInspectorPopover.wide {
-  width: 272px !important;
-  max-width: calc(100vw - 24px);
-  padding: 12px !important;
-  border-radius: 14px;
-}
+.canvasPage.contextualCanvas .canvasInspectorPopover.wide { width:272px !important; max-width:calc(100vw - 24px); padding:12px !important; border-radius:14px; }
 
-/* Zoom lives like a compact bottom-left utility, independent from toolbar width. */
+/* Zoom is a separate utility and never sits under the launcher. */
 .canvasPage.contextualCanvas .canvasZoom {
-  left: 16px !important;
-  bottom: 14px !important;
-  top: auto !important;
-  right: auto !important;
-  width: max-content !important;
-  min-height: 38px;
-  padding: 4px;
-  border: 1px solid var(--cv2-border);
-  border-radius: 12px;
-  background: var(--cv2-panel);
-  box-shadow: var(--cv2-shadow);
-  backdrop-filter: blur(16px);
+  left:82px !important;
+  bottom:14px !important;
+  top:auto !important;
+  right:auto !important;
+  width:max-content !important;
+  min-height:38px;
+  padding:4px;
+  border:1px solid var(--cv2-border);
+  border-radius:12px;
+  background:var(--cv2-panel);
+  box-shadow:var(--cv2-shadow);
+  backdrop-filter:blur(16px);
+  transition:left .18s ease;
 }
-
+.canvasPage.contextualCanvas .canvasPalette.open ~ .canvasZoom,
+.canvasPage.contextualCanvas .canvasPalette:hover ~ .canvasZoom { left:292px !important; }
 .canvasPage.contextualCanvas .canvasZoom button,
-.canvasPage.contextualCanvas .canvasZoom span {
-  min-width: 32px;
-  min-height: 30px;
-  font-size: 10px;
-}
+.canvasPage.contextualCanvas .canvasZoom span { min-width:32px; min-height:30px; font-size:10px; }
 
-/* Menus use the same product surface. */
-.canvasNodeMenu,
-.canvasEdgeMenu {
-  border: 1px solid var(--cv2-border, var(--line));
-  border-radius: 14px !important;
-  background: var(--surface);
-  box-shadow: 0 18px 48px rgba(0,0,0,.14);
-}
+.canvasNodeMenu,.canvasEdgeMenu { border:1px solid var(--cv2-border,var(--line)); border-radius:14px !important; background:var(--surface); box-shadow:0 18px 48px rgba(0,0,0,.14); }
+.canvasNodeMenu button,.canvasEdgeMenu button { min-height:34px; border-radius:9px; font-size:10px; }
 
-.canvasNodeMenu button,
-.canvasEdgeMenu button {
-  min-height: 34px;
-  border-radius: 9px;
-  font-size: 10px;
-}
-
-@media (min-width: 761px) and (max-width: 1100px) {
+@media (min-width:761px) and (max-width:1100px) {
   .canvasPage.contextualCanvas .canvasPalette,
-  .canvasPage.contextualCanvas .canvasPalette.open { top: 72px; }
-  .canvasPage.contextualCanvas .canvasContextInspector { width: 286px !important; }
-  .canvasPage.contextualCanvas .canvasNode { width: 222px; }
+  .canvasPage.contextualCanvas .canvasPalette.open { top:72px !important; }
+  .canvasPage.contextualCanvas .canvasContextInspector { width:286px !important; }
+  .canvasPage.contextualCanvas .canvasNode { width:222px; }
   .canvasPage.contextualCanvas .canvasNode-upload,
   .canvasPage.contextualCanvas .canvasNode-dna,
   .canvasPage.contextualCanvas .canvasNode-result_image,
-  .canvasPage.contextualCanvas .canvasNode-result_video { width: 232px !important; }
+  .canvasPage.contextualCanvas .canvasNode-result_video { width:232px !important; }
 }
 
-@media (max-width: 760px) {
-  .canvasPage.contextualCanvas .canvasTopbar { padding: 0 10px; }
+@media (max-width:760px) {
+  .canvasPage.contextualCanvas .canvasTopbar { padding:0 10px; }
   .canvasPage.contextualCanvas .canvasPalette,
-  .canvasPage.contextualCanvas .canvasPalette.open {
-    top: 68px;
-    left: 8px;
-    width: 48px !important;
-    padding: 5px !important;
-    max-height: calc(100vh - 142px);
-  }
+  .canvasPage.contextualCanvas .canvasPalette.open { top:68px !important; left:8px !important; width:48px !important; padding:4px !important; max-height:calc(100vh - 150px) !important; }
+  .canvasPage.contextualCanvas .canvasPaletteGrid button { width:38px !important; min-width:38px !important; }
   .canvasPage.contextualCanvas .canvasPalette.open,
-  .canvasPage.contextualCanvas .canvasPalette:hover { width: min(248px, calc(100vw - 16px)) !important; }
-  .canvasPage.contextualCanvas .canvasEmptyState {
-    width: calc(100vw - 28px);
-    padding: 24px 14px;
-  }
-  .canvasPage.contextualCanvas .canvasEmptyState::before { inset: -50px -30px; }
-  .canvasPage.contextualCanvas .canvasEmptyActions { grid-template-columns: 1fr; max-width: 320px; }
-  .canvasPage.contextualCanvas .canvasEmptyActions button { min-height: 72px; }
-  .canvasPage.contextualCanvas .canvasContextInspector {
-    width: min(320px, calc(100vw - 16px)) !important;
-    max-width: calc(100vw - 16px);
-    max-height: min(74vh, 640px);
-    padding: 13px !important;
-  }
+  .canvasPage.contextualCanvas .canvasPalette:hover { width:min(248px,calc(100vw - 16px)) !important; }
+  .canvasPage.contextualCanvas .canvasEmptyState { width:calc(100vw - 28px); padding:24px 14px; }
+  .canvasPage.contextualCanvas .canvasEmptyState::before { inset:-50px -30px; }
+  .canvasPage.contextualCanvas .canvasEmptyActions { grid-template-columns:1fr; max-width:320px; }
+  .canvasPage.contextualCanvas .canvasEmptyActions button { min-height:72px; }
+  .canvasPage.contextualCanvas .canvasContextInspector { width:min(320px,calc(100vw - 16px)) !important; max-width:calc(100vw - 16px); max-height:min(74vh,640px); padding:13px !important; }
   .canvasPage.contextualCanvas .canvasNode,
   .canvasPage.contextualCanvas .canvasNode-upload,
   .canvasPage.contextualCanvas .canvasNode-dna,
   .canvasPage.contextualCanvas .canvasNode-result_image,
-  .canvasPage.contextualCanvas .canvasNode-result_video { width: 216px !important; }
-  .canvasPage.contextualCanvas .canvasNodeHeading strong { font-size: 12px !important; }
-  .canvasPage.contextualCanvas .canvasNodeHeading span:not(.canvasNodeIcon) { font-size: 8.5px !important; }
-  .canvasPage.contextualCanvas .canvasZoom { left: 8px !important; bottom: 8px !important; }
+  .canvasPage.contextualCanvas .canvasNode-result_video { width:216px !important; }
+  .canvasPage.contextualCanvas .canvasNodeHeading strong { font-size:12px !important; }
+  .canvasPage.contextualCanvas .canvasNodeHeading span:not(.canvasNodeIcon) { font-size:8.5px !important; }
+  .canvasPage.contextualCanvas .canvasZoom { left:62px !important; bottom:8px !important; }
+  .canvasPage.contextualCanvas .canvasPalette.open ~ .canvasZoom,
+  .canvasPage.contextualCanvas .canvasPalette:hover ~ .canvasZoom { left:8px !important; bottom:8px !important; transform:translateY(48px); }
 }

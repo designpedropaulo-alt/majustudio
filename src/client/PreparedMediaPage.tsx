@@ -13,6 +13,12 @@ type ProcessedItem = {
 };
 
 const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const SUPPORTED_VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+const ACCEPTED_MEDIA = "image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm";
+
+function isImageFile(file: File) { return SUPPORTED_IMAGE_TYPES.has(file.type); }
+function isVideoFile(file: File) { return SUPPORTED_VIDEO_TYPES.has(file.type); }
+function isSupportedMedia(file: File) { return isImageFile(file) || isVideoFile(file); }
 
 export function PreparedMediaPage({ onBack }: { onBack: () => void }) {
   const [items, setItems] = useState<PreparedItem[]>([]);
@@ -27,13 +33,16 @@ export function PreparedMediaPage({ onBack }: { onBack: () => void }) {
   }, [items]);
 
   const names = useMemo(() => items.map((item, index) => outputName(item.file, pattern, index, items.length)), [items, pattern]);
+  const imageCount = items.filter((item) => isImageFile(item.file)).length;
+  const videoCount = items.filter((item) => isVideoFile(item.file)).length;
+  const mediaLabel = imageCount && videoCount ? "Mídia" : videoCount ? "Vídeo" : "Imagem";
 
   function selectFiles(files: File[]) {
     items.forEach((item) => URL.revokeObjectURL(item.previewUrl));
-    const images = files.filter((file) => file.type.startsWith("image/"));
-    setItems(images.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })));
+    const supported = files.filter(isSupportedMedia);
+    setItems(supported.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })));
     setProcessed([]);
-    setError(images.length !== files.length ? "Arquivos que não eram imagens foram ignorados. Vídeo será ligado ao processamento local em uma etapa própria." : "");
+    setError(supported.length !== files.length ? "Alguns arquivos foram ignorados. Use PNG, JPEG, WebP, MP4, MOV ou WebM." : "");
   }
 
   async function prepareAll() {
@@ -48,10 +57,12 @@ export function PreparedMediaPage({ onBack }: { onBack: () => void }) {
       const item = items[index];
       try {
         const filename = outputName(item.file, pattern, index, items.length);
-        const prepared = await reencodeImage(item.file, filename);
+        const prepared = isImageFile(item.file)
+          ? await reencodeImage(item.file, filename)
+          : renamedVideoCopy(item.file, filename);
         const form = new FormData();
         form.set("file", prepared);
-        form.set("kind", "prepared");
+        form.set("kind", isVideoFile(item.file) ? "video" : "prepared");
         form.set("name", prepared.name);
         const response = await fetch("/api/library", { method: "POST", body: form });
         if (!response.ok) {
@@ -92,11 +103,11 @@ export function PreparedMediaPage({ onBack }: { onBack: () => void }) {
           <button className="preparedBack" type="button" onClick={onBack}>← Voltar para Biblioteca</button>
           <div className="eyebrow">PREPARAR MÍDIA</div>
           <h1>Arquivos prontos para publicar.</h1>
-          <p>Regrave os pixels da imagem, remova metadados embutidos comuns e aplique nomes organizados sem alterar os originais.</p>
+          <p>Prepare imagens e vídeos com nomes organizados sem alterar os originais. Imagens são regravadas para limpar metadados comuns; vídeos são copiados sem recompressão.</p>
         </div>
         <label className="primaryButton preparedUploadButton">
-          ＋ Adicionar imagens
-          <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
+          ＋ Adicionar mídia
+          <input type="file" accept={ACCEPTED_MEDIA} multiple onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
         </label>
       </section>
 
@@ -105,16 +116,16 @@ export function PreparedMediaPage({ onBack }: { onBack: () => void }) {
           <div className="preparedPanelHead"><strong>Seleção</strong><span>{items.length} arquivo(s)</span></div>
           {!items.length ? (
             <label className="preparedDropzone">
-              <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
+              <input type="file" accept={ACCEPTED_MEDIA} multiple onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
               <span className="preparedDropIcon">＋</span>
-              <strong>Escolher várias imagens</strong>
-              <span>PNG, JPEG ou WebP</span>
+              <strong>Escolher imagens ou vídeos</strong>
+              <span>PNG, JPEG, WebP, MP4, MOV ou WebM</span>
             </label>
           ) : (
             <div className="preparedFileList">
               {items.map((item, index) => (
                 <article className="preparedFileRow" key={`${item.file.name}-${item.file.size}-${item.file.lastModified}`}>
-                  <img src={item.previewUrl} alt="" />
+                  {isVideoFile(item.file) ? <video src={item.previewUrl} muted preload="metadata" /> : <img src={item.previewUrl} alt="" />}
                   <div><strong>{item.file.name}</strong><span>{formatBytes(item.file.size)} → {names[index]}</span></div>
                 </article>
               ))}
@@ -125,34 +136,38 @@ export function PreparedMediaPage({ onBack }: { onBack: () => void }) {
         <section className="preparedPanel preparedPreview">
           <div className="preparedPanelHead"><strong>Prévia</strong><span>Originais preservados</span></div>
           <div className="preparedPreviewStage">
-            {items[0] ? <img src={items[0].previewUrl} alt={items[0].file.name} /> : <div className="preparedEmptyPreview">Suas imagens aparecem aqui</div>}
+            {items[0]
+              ? isVideoFile(items[0].file)
+                ? <video src={items[0].previewUrl} controls preload="metadata" />
+                : <img src={items[0].previewUrl} alt={items[0].file.name} />
+              : <div className="preparedEmptyPreview">Suas mídias aparecem aqui</div>}
           </div>
           <div className="preparedInfoStrip">
-            <div><span>Processamento</span><strong>Nova cópia regravada</strong></div>
-            <div><span>Biblioteca</span><strong>Categoria “Prontas”</strong></div>
-            <div><span>Dimensões</span><strong>Preservadas</strong></div>
+            <div><span>Processamento</span><strong>{videoCount && !imageCount ? "Cópia sem recompressão" : imageCount && !videoCount ? "Nova cópia regravada" : "Adaptado ao tipo"}</strong></div>
+            <div><span>Biblioteca</span><strong>Prontas / Vídeos</strong></div>
+            <div><span>Qualidade</span><strong>Preservada</strong></div>
           </div>
         </section>
 
         <aside className="preparedPanel preparedSettings">
-          <div className="preparedPanelHead"><strong>Preparação</strong><span>{busy ? `${progress.current}/${progress.total}` : "Imagem"}</span></div>
+          <div className="preparedPanelHead"><strong>Preparação</strong><span>{busy ? `${progress.current}/${progress.total}` : mediaLabel}</span></div>
           <label className="preparedField">
             <span>Padrão de nome</span>
             <input value={pattern} maxLength={80} onChange={(event) => setPattern(event.target.value)} placeholder="maju-{n}" />
-            <small>Use <b>{"{n}"}</b> para numeração automática. Ex.: maju-look-001.png</small>
+            <small>Use <b>{"{n}"}</b> para numeração automática. Ex.: maju-look-001.mp4</small>
           </label>
 
           <div className="preparedChecks">
-            <div><span className="preparedCheck">✓</span><div><strong>Regravar imagem</strong><p>Cria um arquivo novo a partir dos pixels decodificados.</p></div></div>
-            <div><span className="preparedCheck">✓</span><div><strong>Limpar metadados comuns</strong><p>O novo arquivo não reutiliza EXIF, GPS, XMP ou comentários do original.</p></div></div>
-            <div><span className="preparedCheck">✓</span><div><strong>Manter qualidade</strong><p>Sem redimensionamento. JPEG/WebP usam qualidade alta.</p></div></div>
-            <div><span className="preparedCheck">✓</span><div><strong>Salvar em Prontas</strong><p>A nova cópia entra automaticamente na Biblioteca.</p></div></div>
+            <div><span className="preparedCheck">✓</span><div><strong>Preparar uma nova cópia</strong><p>Imagens são regravadas; vídeos são copiados sem recompressão.</p></div></div>
+            <div><span className="preparedCheck">✓</span><div><strong>Limpar metadados de imagem</strong><p>Para imagens, a nova cópia não reutiliza EXIF, GPS, XMP ou comentários do original.</p></div></div>
+            <div><span className="preparedCheck">✓</span><div><strong>Manter qualidade</strong><p>Sem redimensionamento de imagem e sem recompressão de vídeo.</p></div></div>
+            <div><span className="preparedCheck">✓</span><div><strong>Salvar na Biblioteca</strong><p>Imagens entram em Prontas; vídeos entram em Vídeos.</p></div></div>
           </div>
 
           {error && <div className="errorBanner">{error}</div>}
 
           <button className="primaryButton preparedPrimary" type="button" disabled={!items.length || busy || !pattern.trim()} onClick={prepareAll}>
-            {busy ? `Preparando ${progress.current}/${progress.total}…` : `Preparar ${items.length || ""} ${items.length === 1 ? "imagem" : "imagens"}`}
+            {busy ? `Preparando ${progress.current}/${progress.total}…` : `Preparar ${items.length || ""} ${items.length === 1 ? "arquivo" : "arquivos"}`}
           </button>
 
           {processed.length > 0 && (
@@ -168,7 +183,7 @@ export function PreparedMediaPage({ onBack }: { onBack: () => void }) {
 }
 
 async function reencodeImage(file: File, filename: string): Promise<File> {
-  if (!SUPPORTED_IMAGE_TYPES.has(file.type)) throw new Error("formato não suportado; use PNG, JPEG ou WebP");
+  if (!SUPPORTED_IMAGE_TYPES.has(file.type)) throw new Error("formato de imagem não suportado; use PNG, JPEG ou WebP");
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
@@ -188,6 +203,11 @@ async function reencodeImage(file: File, filename: string): Promise<File> {
   }
 }
 
+function renamedVideoCopy(file: File, filename: string): File {
+  if (!SUPPORTED_VIDEO_TYPES.has(file.type)) throw new Error("formato de vídeo não suportado; use MP4, MOV ou WebM");
+  return new File([file], filename, { type: file.type, lastModified: Date.now() });
+}
+
 function outputName(file: File, pattern: string, index: number, total: number) {
   const extension = extensionFor(file.type);
   const number = String(index + 1).padStart(3, "0");
@@ -203,6 +223,9 @@ function outputName(file: File, pattern: string, index: number, total: number) {
 function extensionFor(type: string) {
   if (type === "image/jpeg") return "jpg";
   if (type === "image/webp") return "webp";
+  if (type === "video/mp4") return "mp4";
+  if (type === "video/quicktime") return "mov";
+  if (type === "video/webm") return "webm";
   return "png";
 }
 
