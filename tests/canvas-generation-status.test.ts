@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const client = fs.readFileSync("src/client/generation-client.ts", "utf8");
+const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 const animation = fs.readFileSync("src/client/CanvasImageAnimationControl.tsx", "utf8");
 const motion = fs.readFileSync("src/client/CanvasMotionTransferControl.tsx", "utf8");
 
@@ -33,5 +34,18 @@ describe("Canvas generation status UX", () => {
     expect(animation).toContain("Tentar novamente");
     expect(motion).toContain("Retomar Motion Transfer");
     expect(motion).toContain("Tentar novamente");
+  });
+
+  it("shows the same lifecycle directly in compact image, animation and Motion cards", () => {
+    expect(canvas).toContain("nodePatchForGenerationStatus");
+    expect(canvas).toContain("compactGenerationStatus");
+    expect(canvas).toContain('runStatus: "failed"');
+    expect(canvas).toContain('runStatus: "completed"');
+    expect(canvas).toContain("Retomar geração");
+    expect(canvas).toContain("Retomar animação");
+    expect(canvas).toContain("Retomar Motion Transfer");
+    expect(canvas.match(/Tentar novamente/g)?.length).toBe(3);
+    expect(canvas).toContain("node.progress");
+    expect(canvas.match(/onStatus:/g)?.length).toBeGreaterThanOrEqual(3);
   });
 });

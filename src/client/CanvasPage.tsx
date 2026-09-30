@@ -21,6 +21,7 @@ import {
   executeCanvasImageAnimation,
   executeCanvasImageGeneration,
   executeCanvasVideoReplication,
+  type GenerationExecutionStatus,
 } from "./generation-client";
 import {
   DEFAULT_IMAGE_ANIMATION_CONFIG,
@@ -102,6 +103,29 @@ function qualityLabel(value: string) {
 }
 function movementLabel(value: string) {
   return value === "subtle" ? "Sutil" : value === "dynamic" ? "Dinâmico" : "Natural";
+}
+function nodePatchForGenerationStatus(status: GenerationExecutionStatus): Partial<CanvasNode> {
+  return {
+    runId: status.jobId,
+    runStatus: status.status === "succeeded" ? "completed" : status.status === "failed" ? "failed" : status.status === "running" ? "running" : "pending",
+    progress: status.progress,
+    stage: status.stage,
+  };
+}
+function withCompletedSource(board: CanvasBoard, nodeId: string, jobId: string): CanvasBoard {
+  return {
+    ...board,
+    nodes: board.nodes.map((node) => node.id === nodeId ? { ...node, runId: jobId, runStatus: "completed", progress: 100, stage: "Concluído" } : node),
+  };
+}
+function isGenerationPending(node: CanvasNode) {
+  return node.runStatus === "pending" || node.runStatus === "claimed" || node.runStatus === "running";
+}
+function compactGenerationStatus(node: CanvasNode, running: boolean) {
+  const pending = isGenerationPending(node);
+  const failed = node.runStatus === "failed";
+  if (!running && !pending && !failed) return null;
+  return <div className={`canvasStatus${failed ? " failed" : " running"}`}><i /> {node.stage || (failed ? "Erro na geração" : "Gerando")}{typeof node.progress === "number" && (running || pending) ? ` · ${node.progress}%` : ""}</div>;
 }
 
 export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
@@ -249,19 +273,23 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   const runImageGeneration = useCallback(async (nodeId: string) => {
     if (runningGenerationNodeId) return;
+    const node = nodeMap.get(nodeId); if (!node) return;
+    const resuming = isGenerationPending(node);
     setRunningGenerationNodeId(nodeId);
-    setSaveLabel("Gerando…");
+    updateNode(nodeId, { runStatus: "pending", progress: 10, stage: resuming ? "Retomando geração" : "Preparando" });
+    setSaveLabel(resuming ? "Retomando geração…" : "Gerando…");
     try {
       const board: CanvasBoard = { version: 2, viewport, nodes, edges };
-      const outcome = await executeCanvasImageGeneration({ projectId: project.id, sourceNodeId: nodeId, board });
-      applyServerBoard(outcome.board);
+      const outcome = await executeCanvasImageGeneration({ projectId: project.id, sourceNodeId: nodeId, board, onStatus: (status) => updateNode(nodeId, nodePatchForGenerationStatus(status)) });
+      applyServerBoard(withCompletedSource(outcome.board, nodeId, outcome.job.id));
       setSaveLabel("Salvo automaticamente");
       notify("Imagem gerada e adicionada ao Canvas");
     } catch (error) {
+      updateNode(nodeId, { runStatus: "failed", progress: 100, stage: "Erro na geração" });
       setSaveLabel("Erro na geração");
       notify(error instanceof Error ? error.message : "Falha ao gerar imagem");
     } finally { setRunningGenerationNodeId(null); }
-  }, [applyServerBoard, edges, nodes, notify, project.id, runningGenerationNodeId, viewport]);
+  }, [applyServerBoard, edges, nodeMap, nodes, notify, project.id, runningGenerationNodeId, updateNode, viewport]);
 
   const runImageAnimation = useCallback(async (nodeId: string) => {
     if (runningGenerationNodeId) return;
@@ -269,15 +297,19 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const sourceAssetId = assetForRoles(nodeId, ["anchor", "source"]);
     if (!sourceAssetId) { notify("Conecte uma imagem ao bloco Animar."); return; }
     const config = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
-    setRunningGenerationNodeId(nodeId); setSaveLabel("Gerando animação…");
+    const resuming = isGenerationPending(node);
+    setRunningGenerationNodeId(nodeId);
+    updateNode(nodeId, { runStatus: "pending", progress: 10, stage: resuming ? "Retomando geração" : "Preparando" });
+    setSaveLabel(resuming ? "Retomando animação…" : "Gerando animação…");
     try {
       const board: CanvasBoard = { version: 2, viewport, nodes, edges };
-      const outcome = await executeCanvasImageAnimation({ projectId: project.id, sourceNodeId: nodeId, board, config });
-      applyServerBoard(outcome.board); setSaveLabel("Salvo automaticamente"); notify("Animação concluída e adicionada ao Canvas");
+      const outcome = await executeCanvasImageAnimation({ projectId: project.id, sourceNodeId: nodeId, board, config, onStatus: (status) => updateNode(nodeId, nodePatchForGenerationStatus(status)) });
+      applyServerBoard(withCompletedSource(outcome.board, nodeId, outcome.job.id)); setSaveLabel("Salvo automaticamente"); notify("Animação concluída e adicionada ao Canvas");
     } catch (error) {
+      updateNode(nodeId, { runStatus: "failed", progress: 100, stage: "Erro na geração" });
       setSaveLabel("Erro na animação"); notify(error instanceof Error ? error.message : "Falha ao animar imagem");
     } finally { setRunningGenerationNodeId(null); }
-  }, [applyServerBoard, assetForRoles, edges, nodeMap, nodes, notify, project.id, runningGenerationNodeId, viewport]);
+  }, [applyServerBoard, assetForRoles, edges, nodeMap, nodes, notify, project.id, runningGenerationNodeId, updateNode, viewport]);
 
   const runMotionTransfer = useCallback(async (nodeId: string) => {
     if (runningGenerationNodeId) return;
@@ -291,15 +323,19 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const duration = sourceNode?.videoDurationSeconds ?? (durationText ? Number(durationText) : null);
     const maxSeconds = config.characterOrientation === "image" ? 10 : 30;
     if (duration != null && duration > maxSeconds) { notify(`Este modo aceita no máximo ${maxSeconds}s. Use um vídeo menor ou altere a orientação.`); return; }
-    setRunningGenerationNodeId(nodeId); setSaveLabel("Gerando vídeo…");
+    const resuming = isGenerationPending(node);
+    setRunningGenerationNodeId(nodeId);
+    updateNode(nodeId, { runStatus: "pending", progress: 10, stage: resuming ? "Retomando geração" : "Preparando" });
+    setSaveLabel(resuming ? "Retomando vídeo…" : "Gerando vídeo…");
     try {
       const board: CanvasBoard = { version: 2, viewport, nodes, edges };
-      const outcome = await executeCanvasVideoReplication({ projectId: project.id, sourceNodeId: nodeId, board });
-      applyServerBoard(outcome.board); setSaveLabel("Salvo automaticamente"); notify("Motion Transfer concluído e adicionado ao Canvas");
+      const outcome = await executeCanvasVideoReplication({ projectId: project.id, sourceNodeId: nodeId, board, onStatus: (status) => updateNode(nodeId, nodePatchForGenerationStatus(status)) });
+      applyServerBoard(withCompletedSource(outcome.board, nodeId, outcome.job.id)); setSaveLabel("Salvo automaticamente"); notify("Motion Transfer concluído e adicionado ao Canvas");
     } catch (error) {
+      updateNode(nodeId, { runStatus: "failed", progress: 100, stage: "Erro na geração" });
       setSaveLabel("Erro no vídeo"); notify(error instanceof Error ? error.message : "Falha no Motion Transfer");
     } finally { setRunningGenerationNodeId(null); }
-  }, [applyServerBoard, assetForRoles, edges, hasRole, nodeMap, nodes, notify, project.id, runningGenerationNodeId, viewport]);
+  }, [applyServerBoard, assetForRoles, edges, hasRole, nodeMap, nodes, notify, project.id, runningGenerationNodeId, updateNode, viewport]);
 
   const screenToWorld = useCallback((clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect(); if (!rect) return { x: 0, y: 0 };
@@ -429,15 +465,20 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   }, [nodeSizes, selectedNode, viewport]);
 
   const renderCompactSummary = (node: CanvasNode, dnaConnected: boolean, batchCount: number) => {
+    const running = runningGenerationNodeId === node.id;
+    const pending = isGenerationPending(node);
+    const failed = node.runStatus === "failed";
     if (node.kind === "image") {
       const config = node.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG;
       const estimated = estimatedImageCredits(config);
-      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">{config.model.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst"}</span><span className="canvasCompactChip">{qualityLabel(config.quality)}</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.aspectRatio}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}{batchCount > 0 && <span className="canvasCompactChip">Lote · {batchCount}</span>}</div><div className="canvasCompactPrompt">{node.text || "Descreva a imagem..."}</div><div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runImageGeneration(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : `Gerar imagem · ≈ ${estimated.toFixed(2).replace(".", ",")}`}</button></div></div>;
+      const actionLabel = running ? "Gerando…" : pending ? "Retomar geração" : failed ? "Tentar novamente" : `Gerar imagem · ≈ ${estimated.toFixed(2).replace(".", ",")}`;
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">{config.model.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst"}</span><span className="canvasCompactChip">{qualityLabel(config.quality)}</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.aspectRatio}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}{batchCount > 0 && <span className="canvasCompactChip">Lote · {batchCount}</span>}</div><div className="canvasCompactPrompt">{node.text || "Descreva a imagem..."}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runImageGeneration(node.id)}>{actionLabel}</button></div></div>;
     }
     if (node.kind === "video_animate") {
       const config = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
       const estimated = estimatedImageAnimationCredits(config);
-      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 Turbo</span><span className="canvasCompactChip">{config.durationSeconds}s</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{movementLabel(config.movement)}</span></div><div className="canvasCompactPrompt">{node.text || "Movimento natural..."}</div><div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runImageAnimation(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : `Gerar vídeo · ≈ ${estimated.toFixed(2).replace(".", ",")}`}</button></div></div>;
+      const actionLabel = running ? "Gerando…" : pending ? "Retomar animação" : failed ? "Tentar novamente" : `Gerar vídeo · ≈ ${estimated.toFixed(2).replace(".", ",")}`;
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 Turbo</span><span className="canvasCompactChip">{config.durationSeconds}s</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{movementLabel(config.movement)}</span></div><div className="canvasCompactPrompt">{node.text || "Movimento natural..."}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runImageAnimation(node.id)}>{actionLabel}</button></div></div>;
     }
     if (node.kind === "video_replicate") {
       const config = node.videoGenerationConfig ?? DEFAULT_MOTION_VIDEO_CONFIG;
@@ -446,7 +487,8 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const durationText = source?.stage?.match(/(\d+(?:\.\d+)?)s/)?.[1];
       const duration = source?.videoDurationSeconds ?? (durationText ? Number(durationText) : null);
       const estimated = duration && Number.isFinite(duration) ? estimatedMotionCredits(duration, config.resolution) : null;
-      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 MC</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.characterOrientation === "video" ? "Seguir vídeo" : "Seguir imagem"}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}</div><div className="canvasCompactPrompt">{sourceAssetId ? "Vídeo fonte ✓" : "Conecte vídeo fonte"} · {hasRole(node.id, "anchor") ? "Âncora ✓" : "Âncora pendente"}</div><div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={runningGenerationNodeId === node.id} onClick={() => void runMotionTransfer(node.id)}>{runningGenerationNodeId === node.id ? "Gerando…" : estimated ? `Replicar · ≈ ${estimated.toFixed(2).replace(".", ",")}` : "Replicar"}</button></div></div>;
+      const actionLabel = running ? "Gerando…" : pending ? "Retomar Motion Transfer" : failed ? "Tentar novamente" : estimated ? `Replicar · ≈ ${estimated.toFixed(2).replace(".", ",")}` : "Replicar";
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 MC</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.characterOrientation === "video" ? "Seguir vídeo" : "Seguir imagem"}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}</div><div className="canvasCompactPrompt">{sourceAssetId ? "Vídeo fonte ✓" : "Conecte vídeo fonte"} · {hasRole(node.id, "anchor") ? "Âncora ✓" : "Âncora pendente"}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runMotionTransfer(node.id)}>{actionLabel}</button></div></div>;
     }
     return null;
   };
