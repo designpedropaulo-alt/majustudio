@@ -74,7 +74,7 @@ export function ProviderCreditsCard() {
     setUpdatedAt(new Date(nextFetchedAt));
     setStale(Boolean(payload.stale || payload.cached));
     setError(payload.warning || null);
-    setRetryAt(null);
+    setRetryAt(payload.retryAt ? new Date(payload.retryAt) : null);
     saveStoredBalance({ provider: nextProvider, credits: payload.credits, fetchedAt: nextFetchedAt });
     return true;
   }, []);
