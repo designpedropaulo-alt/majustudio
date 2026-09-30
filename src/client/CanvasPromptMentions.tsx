@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import type { CanvasBoard, CanvasNode, CanvasPromptMention } from "../shared/canvas";
 import "./canvas-prompt-mentions.css";
+import "./canvas-v4-studio-fixes.css";
 
 type MentionOption = {
   node: CanvasNode;
