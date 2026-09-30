@@ -1,0 +1,55 @@
+.canvasPage.contextualCanvas .canvasNode-upload .canvasActionRow,
+.canvasPage.contextualCanvas .canvasNode-upload .canvasStatus { display:none !important; }
+
+.canvasPage.contextualCanvas .canvasV4Control .studioSelectTrigger {
+  min-height:28px !important;
+  height:28px !important;
+  padding:0 8px !important;
+  border:0 !important;
+  border-radius:8px !important;
+  background:var(--surface-2) !important;
+  color:var(--text) !important;
+  font-size:8px !important;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.canvasPage.contextualCanvas .canvasV4Control .studioSelectTrigger > span:first-child {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.canvasPage.contextualCanvas .canvasV4Control .studioSelectMenu {
+  top:auto !important;
+  bottom:34px !important;
+  min-width:180px !important;
+  max-height:230px !important;
+  overflow:auto !important;
+  border-radius:10px !important;
+  background:var(--surface) !important;
+  border:1px solid var(--line) !important;
+  box-shadow:0 16px 42px rgba(0,0,0,.14) !important;
+}
+.canvasPage.contextualCanvas .canvasV4Control .studioSelectOption {
+  min-height:32px !important;
+  padding:7px 8px !important;
+  border-radius:8px !important;
+  font-size:8px !important;
+}
+
+.canvasPage.contextualCanvas .canvasNode-upload .canvasMediaEmpty {
+  appearance:none;
+  cursor:pointer;
+  color:var(--muted) !important;
+  background:var(--surface-2) !important;
+}
+
+.canvasPage.contextualCanvas .canvasNode-result_image,
+.canvasPage.contextualCanvas .canvasNode-result_video {
+  border-radius:14px !important;
+}
+
+@media (max-width:760px) {
+  .canvasPage.contextualCanvas .canvasV4Control.compact { flex:1 1 90px; }
+}
