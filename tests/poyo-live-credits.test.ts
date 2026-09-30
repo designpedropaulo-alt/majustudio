@@ -13,14 +13,18 @@ describe("PoYo live credits", () => {
     expect(extractPoyoCredits({ code: 200, data: { unknown: 1 } })).toBeNull();
   });
 
-  it("uses the server-side provider balance endpoint with cache and stale fallback", () => {
+  it("uses the official server-side balance endpoint with memory and D1 fallback", () => {
     const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
+    const migration = fs.readFileSync("migrations/0023_provider_balance_cache.sql", "utf8");
     expect(route).toContain('/api/user/balance');
     expect(route).toContain('Authorization: `Bearer ${apiKey}`');
     expect(route).toContain("BALANCE_TTL_MS = 60_000");
-    expect(route).toContain("BALANCE_STALE_MS = 15 * 60_000");
-    expect(route).toContain("balanceRequest");
+    expect(route).toContain("loadPersistedBalance");
+    expect(route).toContain("persistBalance");
+    expect(route).toContain("provider_balance_cache");
     expect(route).toContain("stale: true");
+    expect(migration).toContain("CREATE TABLE IF NOT EXISTS provider_balance_cache");
+    expect(migration).toContain("cache_key TEXT PRIMARY KEY NOT NULL");
   });
 
   it("persists the last good balance in the browser and avoids aggressive polling", () => {
@@ -33,7 +37,7 @@ describe("PoYo live credits", () => {
     expect(card).not.toContain('cache: "no-store"');
   });
 
-  it("renders exactly one balance card as a native React child of Canvas", () => {
+  it("renders one balance card and a visibly collapsed zoom control at rest", () => {
     const main = fs.readFileSync("src/client/main.tsx", "utf8");
     const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
     const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
@@ -50,7 +54,9 @@ describe("PoYo live credits", () => {
     expect(card).toContain("Saldo indisponível");
     expect(card).toContain("data-provider-credits-card");
     expect(css).toContain(".providerCreditsLive.offline i");
-    expect(css).toContain(".canvasPage.contextualCanvas .canvasZoom");
+    expect(css).toContain("width:58px !important");
+    expect(css).toContain(".canvasZoom:hover");
+    expect(css).toContain("width:166px !important");
     expect(html).not.toContain("poyo-credits-card.ts");
     expect(entry).toContain('root.route("/api", providerAccountRoutes)');
     expect(entry).not.toMatch(/poyo/i);
