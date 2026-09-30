@@ -40,18 +40,13 @@
   letter-spacing: .12em;
 }
 
-/* The first three existing palette actions act as the desktop Quickbar.
-   The remaining actions stay in the same click/drag data flow as before. */
 .contextualCanvas .canvasPaletteGrid {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 
-.contextualCanvas .canvasPaletteGrid button {
-  min-width: 0;
-}
-
+.contextualCanvas .canvasPaletteGrid button { min-width: 0; }
 .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) {
   min-height: 54px;
   padding: 7px 5px;
@@ -61,16 +56,8 @@
   border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
   background: color-mix(in srgb, var(--surface-2) 88%, var(--surface));
 }
-
-.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) strong {
-  font-size: 7px;
-  line-height: 1.2;
-}
-
-.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span {
-  display: none;
-}
-
+.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) strong { font-size: 6.4px; line-height: 1.2; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span { display: none; }
 .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) {
   grid-column: 1 / -1;
   min-height: 42px;
@@ -82,26 +69,10 @@
   border: 0;
   background: transparent;
 }
+.contextualCanvas .canvasPaletteGrid button:nth-child(n+4):hover { background: color-mix(in srgb, var(--surface-2) 94%, var(--surface)); }
+.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) strong { font-size: 7.2px; font-weight: 560; }
+.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span { max-width: 82px; margin: 0; font-size: 6px; text-align: right; }
 
-.contextualCanvas .canvasPaletteGrid button:nth-child(n+4):hover {
-  background: color-mix(in srgb, var(--surface-2) 94%, var(--surface));
-}
-
-.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) strong {
-  font-size: 8px;
-  font-weight: 560;
-}
-
-.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span {
-  max-width: 82px;
-  margin: 0;
-  font-size: 6.5px;
-  text-align: right;
-}
-
-/* Layout invariant: the zoom toolbar must never own more than its contents.
-   Explicit longhands override the legacy top/right placement even if CSS
-   extraction changes stylesheet order. */
 .contextualCanvas .canvasZoom {
   top: auto !important;
   right: auto !important;
@@ -113,74 +84,90 @@
   z-index: 55;
 }
 
-/* Node interaction: keep the whole card readable as an interactive object
-   while preserving the header as the drag handle. */
 .contextualCanvas .canvasNode {
   cursor: pointer;
   transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease, background .14s ease;
 }
-
 .contextualCanvas .canvasNode:hover {
   border-color: color-mix(in srgb, var(--text) 24%, var(--line));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent), 0 14px 32px rgba(24,24,24,.085);
 }
-
 .contextualCanvas .canvasNode.selected {
   border-color: color-mix(in srgb, var(--text) 48%, var(--line));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 12%, transparent), 0 15px 34px rgba(24,24,24,.095);
 }
-
-.contextualCanvas .canvasNodeHeader {
-  cursor: grab;
-}
-
-.contextualCanvas .canvasNodeHeader:active {
-  cursor: grabbing;
-}
-
+.contextualCanvas .canvasNodeHeader { cursor: grab; min-height: 44px; padding: 8px 10px; gap: 8px; }
+.contextualCanvas .canvasNodeHeader:active { cursor: grabbing; }
+.contextualCanvas .canvasNodeHeading { gap: 8px; }
+.contextualCanvas .canvasNodeHeading strong { font-size: 8px; font-weight: 560; line-height: 1.2; }
+.contextualCanvas .canvasNodeHeading span { margin-top: 2px; font-size: 5.8px; line-height: 1.2; }
 .contextualCanvas .canvasCompactSummary,
-.contextualCanvas .canvasNodeBody {
-  cursor: pointer;
-}
+.contextualCanvas .canvasNodeBody { cursor: pointer; padding: 2px 10px 12px; }
+.contextualCanvas .canvasCompactChips { gap: 5px; }
+.contextualCanvas .canvasCompactChip { padding: 4px 6px; font-size: 6px; }
+.contextualCanvas .canvasCompactPrompt { margin-top: 8px; font-size: 6.5px; line-height: 1.5; }
+.contextualCanvas .canvasCompactActions { gap: 6px; margin-top: 10px; }
+.contextualCanvas .canvasCompactActions button { height: 28px; padding: 0 8px; border-radius: 8px; font-size: 6.4px; font-weight: 540; }
 
-/* Connections remain semantic but no longer disappear until selected. */
-.contextualCanvas .canvasEdgePath {
-  stroke: color-mix(in srgb, var(--text) 34%, transparent);
-  stroke-width: 1.35;
+.contextualCanvas .canvasNode-upload .canvasNodeHeader,
+.contextualCanvas .canvasNode-result_image .canvasNodeHeader,
+.contextualCanvas .canvasNode-result_video .canvasNodeHeader,
+.contextualCanvas .canvasNode-dna .canvasNodeHeader {
+  min-height: 36px;
+  padding: 4px 10px 8px;
 }
+.contextualCanvas .canvasNode-upload .canvasNodeBody,
+.contextualCanvas .canvasNode-result_image .canvasNodeBody,
+.contextualCanvas .canvasNode-result_video .canvasNodeBody,
+.contextualCanvas .canvasNode-dna .canvasNodeBody { padding: 4px 10px 12px; }
+.contextualCanvas .canvasNode-upload .canvasMediaPreview,
+.contextualCanvas .canvasNode-upload .canvasMediaEmpty,
+.contextualCanvas .canvasNode-result_image .canvasMediaPreview,
+.contextualCanvas .canvasNode-result_video .canvasMediaPreview,
+.contextualCanvas .canvasNode-dna .canvasMediaPreview,
+.contextualCanvas .canvasNode-dna .canvasDnaMosaic { margin-top: 2px; }
 
-.contextualCanvas .canvasEdgePath.selected {
-  stroke: color-mix(in srgb, var(--text) 72%, transparent);
-  stroke-width: 2;
+.contextualCanvas .canvasActionRow { gap: 6px; margin-top: 12px; }
+.contextualCanvas .canvasActionButton,
+.contextualCanvas .canvasNode-result_image .canvasActionButton,
+.contextualCanvas .canvasNode-result_video .canvasActionButton {
+  min-height: 29px;
+  margin-top: 12px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 7px;
+  font-weight: 560;
+  line-height: 1;
 }
+.contextualCanvas .canvasActionRow .canvasActionButton { margin-top: 0; }
+.contextualCanvas .canvasActionButton.primary { min-height: 34px; margin-top: 14px; border-radius: 9px; font-size: 7px; }
+.contextualCanvas .canvasStatus { margin-top: 12px; gap: 6px; font-size: 7px; line-height: 1.4; }
+.contextualCanvas .canvasStatus i { width: 6px; height: 6px; flex-basis: 6px; }
+.contextualCanvas .canvasSectionLabel { margin: 13px 0 7px; font-size: 6.2px; }
+.contextualCanvas .canvasSetting { min-height: 34px; margin-top: 7px; gap: 8px; font-size: 8px; }
+.contextualCanvas .canvasSetting > span:last-child:not(.studioSelect) { font-size: 7.2px; }
+.contextualCanvas .canvasSetting .studioSelectTrigger { min-height: 30px; height: 30px; padding: 0 9px; border-radius: 8px; font-size: 7.5px; }
+.contextualCanvas .canvasSetting .studioSelectOption { min-height: 30px; padding: 0 8px; font-size: 7.5px; }
+.contextualCanvas .canvasTextarea { padding: 9px 10px; font-size: 7.5px; line-height: 1.5; }
+.contextualCanvas .canvasVideoCost { margin-top: 12px !important; padding: 9px 10px !important; }
+.contextualCanvas .canvasVideoCost strong { font-size: 7.5px !important; }
+.contextualCanvas .canvasVideoCost span { font-size: 6.5px !important; }
+.contextualCanvas .canvasTopButton { font-size: 8px; }
 
+.contextualCanvas .canvasEdgePath { stroke: color-mix(in srgb, var(--text) 34%, transparent); stroke-width: 1.35; }
+.contextualCanvas .canvasEdgePath.selected { stroke: color-mix(in srgb, var(--text) 72%, transparent); stroke-width: 2; }
 .contextualCanvas .edgeRoleButton {
   opacity: .62;
   border-color: color-mix(in srgb, var(--line) 82%, transparent);
   background: color-mix(in srgb, var(--surface) 96%, transparent);
   color: color-mix(in srgb, var(--text) 68%, var(--muted));
 }
-
 .contextualCanvas .edgeRoleButton:hover,
-.contextualCanvas .edgeRoleButton.selected {
-  opacity: 1;
-  color: var(--text);
-  border-color: color-mix(in srgb, var(--text) 28%, var(--line));
-}
-
-.contextualCanvas .canvasPort {
-  width: 12px;
-  height: 12px;
-  opacity: .7;
-  border-width: 1.5px;
-}
-
+.contextualCanvas .edgeRoleButton.selected { opacity: 1; color: var(--text); border-color: color-mix(in srgb, var(--text) 28%, var(--line)); }
+.contextualCanvas .canvasPort { width: 12px; height: 12px; opacity: .7; border-width: 1.5px; }
 .contextualCanvas .canvasNode:hover .canvasPort,
 .contextualCanvas .canvasNode.selected .canvasPort,
-.contextualCanvas .canvasNode.connectable .canvasPort {
-  opacity: 1;
-}
-
+.contextualCanvas .canvasNode.connectable .canvasPort { opacity: 1; }
 .contextualCanvas .canvasPortIn { left: -7px; }
 .contextualCanvas .canvasPortOut { right: -7px; }
 
@@ -199,33 +186,11 @@
   backdrop-filter: blur(18px);
   text-align: center;
 }
-
 .canvasEmptyState strong,
-.canvasEmptyState span {
-  display: block;
-}
-
-.canvasEmptyState strong {
-  font-size: 13px;
-  font-weight: 560;
-  letter-spacing: -.015em;
-}
-
-.canvasEmptyState span {
-  max-width: 280px;
-  margin: 7px auto 0;
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1.45;
-}
-
-.canvasEmptyActions {
-  display: flex;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 14px;
-}
-
+.canvasEmptyState span { display: block; }
+.canvasEmptyState strong { font-size: 13px; font-weight: 560; letter-spacing: -.015em; }
+.canvasEmptyState span { max-width: 280px; margin: 7px auto 0; color: var(--muted); font-size: 9px; line-height: 1.45; }
+.canvasEmptyActions { display: flex; justify-content: center; gap: 7px; margin-top: 14px; }
 .canvasEmptyActions button {
   min-height: 32px;
   padding: 0 12px;
@@ -236,12 +201,7 @@
   font-size: 8px;
   font-weight: 520;
 }
-
-.canvasEmptyActions button.primary {
-  border-color: var(--button);
-  background: var(--button);
-  color: var(--button-text);
-}
+.canvasEmptyActions button.primary { border-color: var(--button); background: var(--button); color: var(--button-text); }
 
 @media (max-width: 760px) {
   .contextualCanvas .canvasPalette,
@@ -256,7 +216,6 @@
     padding: 4px !important;
     overflow: hidden !important;
   }
-
   .contextualCanvas .canvasPalette.open {
     width: 206px !important;
     height: auto !important;
@@ -264,30 +223,11 @@
     padding: 7px !important;
     overflow: auto !important;
   }
-
-  .contextualCanvas .canvasPaletteTrigger {
-    display: grid !important;
-    width: 32px;
-    height: 32px;
-    margin: 0;
-  }
-
-  .contextualCanvas .canvasPalette.open .canvasPaletteTrigger {
-    display: none !important;
-  }
-
-  .contextualCanvas .canvasPaletteContent {
-    display: none !important;
-  }
-
-  .contextualCanvas .canvasPalette.open .canvasPaletteContent {
-    display: block !important;
-  }
-
-  .contextualCanvas .canvasPaletteGrid {
-    grid-template-columns: 1fr !important;
-  }
-
+  .contextualCanvas .canvasPaletteTrigger { display: grid !important; width: 32px; height: 32px; margin: 0; }
+  .contextualCanvas .canvasPalette.open .canvasPaletteTrigger { display: none !important; }
+  .contextualCanvas .canvasPaletteContent { display: none !important; }
+  .contextualCanvas .canvasPalette.open .canvasPaletteContent { display: block !important; }
+  .contextualCanvas .canvasPaletteGrid { grid-template-columns: 1fr !important; }
   .contextualCanvas .canvasPaletteGrid button,
   .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3),
   .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) {
@@ -301,23 +241,16 @@
     border: 0;
     background: transparent;
   }
+  .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span { display: block; }
+  .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span { max-width: none; text-align: left; }
+  .contextualCanvas .canvasZoom { left: 10px !important; bottom: 12px !important; }
+  .canvasEmptyState { left: 50%; width: min(360px, calc(100% - 32px)); }
 
-  .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span {
-    display: block;
-  }
-
-  .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span {
-    max-width: none;
-    text-align: left;
-  }
-
-  .contextualCanvas .canvasZoom {
-    left: 10px !important;
-    bottom: 12px !important;
-  }
-
-  .canvasEmptyState {
-    left: 50%;
-    width: min(360px, calc(100% - 32px));
-  }
+  .contextualCanvas .canvasNodeHeader { min-height: 42px; padding: 7px 9px; }
+  .contextualCanvas .canvasNodeBody,
+  .contextualCanvas .canvasCompactSummary { padding-left: 9px; padding-right: 9px; }
+  .contextualCanvas .canvasContextInspector { max-width: calc(100vw - 20px); }
+  .contextualCanvas .canvasInspectorPopover,
+  .contextualCanvas .canvasInspectorPopover.wide { width: min(200px, calc(100vw - 20px)); max-width: calc(100vw - 20px); }
+  .contextualCanvas .canvasEdgeMenu { max-width: calc(100vw - 20px); max-height: calc(100vh - 20px); overflow: auto; }
 }
