@@ -19,7 +19,6 @@ type StoredBalance = {
 };
 
 const STORAGE_KEY = "majustudio-provider-balance";
-const POLL_MS = 5 * 60_000;
 
 function loadStoredBalance(): StoredBalance | null {
   try {
@@ -39,10 +38,16 @@ function saveStoredBalance(balance: StoredBalance) {
 }
 
 function formatCredits(value: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(value);
+  return new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
+}
+
+function readableError(error: string | null) {
+  if (!error) return null;
+  const match = error.match(/provider_balance_(\d{3})/);
+  if (match) return `erro ${match[1]}`;
+  if (error === "provider_not_configured") return "provider não configurado";
+  if (error === "provider_balance_not_cached") return null;
+  return "erro no saldo";
 }
 
 export function ProviderCreditsCard() {
@@ -50,26 +55,41 @@ export function ProviderCreditsCard() {
   const [credits, setCredits] = useState<number | null>(initial?.credits ?? null);
   const [provider, setProvider] = useState(initial?.provider ?? "Provider");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(initial ? new Date(initial.fetchedAt) : null);
-  const [loading, setLoading] = useState(!initial);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(Boolean(initial));
 
+  const applyBalance = useCallback((payload: BalancePayload) => {
+    if (typeof payload.credits !== "number") return false;
+    const nextProvider = payload.provider ? payload.provider.toUpperCase() : "Provider";
+    const nextFetchedAt = payload.fetchedAt || new Date().toISOString();
+    setCredits(payload.credits);
+    setProvider(nextProvider);
+    setUpdatedAt(new Date(nextFetchedAt));
+    setStale(Boolean(payload.stale || payload.cached));
+    setError(payload.warning || null);
+    saveStoredBalance({ provider: nextProvider, credits: payload.credits, fetchedAt: nextFetchedAt });
+    return true;
+  }, []);
+
+  const loadCached = useCallback(async () => {
+    try {
+      const response = await fetch("/api/provider-account?cached=1");
+      const payload = await response.json() as BalancePayload;
+      if (response.ok && applyBalance(payload)) return;
+      if (!initial) setError(payload.error || "provider_balance_not_cached");
+    } catch {
+      if (!initial) setError("provider_balance_cache_unavailable");
+    }
+  }, [applyBalance, initial]);
+
   const refresh = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const response = await fetch("/api/provider-account");
+      const response = await fetch("/api/provider-account?refresh=1", { cache: "no-store" });
       const payload = await response.json() as BalancePayload;
-      if (!response.ok || typeof payload.credits !== "number") {
-        throw new Error(payload.error || "balance_unavailable");
-      }
-      const nextProvider = payload.provider ? payload.provider.toUpperCase() : "Provider";
-      const nextFetchedAt = payload.fetchedAt || new Date().toISOString();
-      setCredits(payload.credits);
-      setProvider(nextProvider);
-      setUpdatedAt(new Date(nextFetchedAt));
-      setStale(Boolean(payload.stale));
-      setError(payload.stale ? (payload.warning || "saldo_temporariamente_em_cache") : null);
-      saveStoredBalance({ provider: nextProvider, credits: payload.credits, fetchedAt: nextFetchedAt });
+      if (!response.ok || !applyBalance(payload)) throw new Error(payload.error || "balance_unavailable");
     } catch (cause) {
       const stored = loadStoredBalance();
       if (stored) {
@@ -82,52 +102,30 @@ export function ProviderCreditsCard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyBalance]);
 
-  useEffect(() => {
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  useEffect(() => { void loadCached(); }, [loadCached]);
 
-  const unavailable = credits === null && Boolean(error);
-  const statusLabel = loading && credits === null
-    ? "consultando"
-    : unavailable
-      ? "sem conexão"
-      : stale
-        ? "último saldo"
-        : "ao vivo";
+  const unavailable = credits === null;
+  const errorText = readableError(error);
+  const statusLabel = loading ? "consultando" : unavailable ? "sem saldo" : stale ? "último saldo" : "ao vivo";
 
   return (
     <aside data-provider-credits-card className={`providerCreditsCard ${unavailable ? "isUnavailable" : ""}`} aria-live="polite">
       <div className="providerCreditsHead">
         <div className="providerCreditsLabel">Créditos {provider}</div>
-        <div className={`providerCreditsLive ${unavailable ? "offline" : stale ? "stale" : ""}`}>
-          <i />
-          <span>{statusLabel}</span>
-        </div>
+        <div className={`providerCreditsLive ${unavailable ? "offline" : stale ? "stale" : ""}`}><i /><span>{statusLabel}</span></div>
       </div>
       {credits === null ? (
         <div className="providerCreditsValue providerCreditsValueEmpty">Saldo indisponível</div>
       ) : (
-        <div className="providerCreditsValue">
-          {formatCredits(credits)} <span>créditos</span>
-        </div>
+        <div className="providerCreditsValue">{formatCredits(credits)} <span>créditos</span></div>
       )}
       <div className="providerCreditsMeta">
         <span title={error || undefined}>
-          {loading && credits === null
-            ? "consultando provider…"
-            : stale && updatedAt
-              ? `último saldo · ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
-              : updatedAt
-                ? `atualizado ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
-                : unavailable
-                  ? "tente atualizar em instantes"
-                  : "ao vivo"}
+          {loading ? "consultando provider…" : errorText || (updatedAt ? `${stale ? "último saldo" : "atualizado"} · ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "clique em Atualizar")}
         </span>
-        <button type="button" onClick={() => void refresh()} disabled={loading}>Atualizar</button>
+        <button type="button" onClick={() => void refresh()} disabled={loading}>{loading ? "..." : "Atualizar"}</button>
       </div>
       {credits !== null && <div className="providerCreditsFoot">Saldo disponível para gerações</div>}
     </aside>
