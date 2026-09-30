@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canConnectCanvasNodes, defaultCanvasEdgeRole, parseCanvasBoard, type CanvasBoard, type CanvasNode } from "../src/shared/canvas";
+import {
+  canConnectCanvasNodes,
+  defaultCanvasEdgeRole,
+  defaultCanvasEdgeRoleForNodes,
+  parseCanvasBoard,
+  type CanvasBoard,
+  type CanvasNode,
+} from "../src/shared/canvas";
 
 function node(id: string, kind: CanvasNode["kind"]): CanvasNode {
   return { id, kind, x: 0, y: 0, title: kind, text: "", composition: "free", clothes: "free", scene: "free", identity: "maju" };
@@ -28,6 +35,36 @@ describe("Canvas V2 contract", () => {
     expect(defaultCanvasEdgeRole("reference_batch", "image")).toBe("batch");
     expect(defaultCanvasEdgeRole("result_image", "video_animate")).toBe("anchor");
     expect(defaultCanvasEdgeRole("upload", "video_replicate")).toBe("source");
+  });
+
+  it("uses the real upload media kind for video roles", () => {
+    expect(defaultCanvasEdgeRoleForNodes({ kind: "upload", assetMediaKind: "image" }, { kind: "video_replicate" })).toBe("anchor");
+    expect(defaultCanvasEdgeRoleForNodes({ kind: "upload", assetMediaKind: "video" }, { kind: "video_replicate" })).toBe("source");
+    expect(defaultCanvasEdgeRoleForNodes({ kind: "text", assetMediaKind: undefined }, { kind: "video_replicate" })).toBe("prompt");
+  });
+
+  it("repairs legacy upload roles when a board is parsed", () => {
+    const imageUpload = { ...node("photo", "upload"), assetId: "asset-photo", assetUrl: "/photo.jpg", assetMediaKind: "image" as const };
+    const videoUpload = { ...node("motion", "upload"), assetId: "asset-video", assetUrl: "/motion.mp4", assetMediaKind: "video" as const };
+    const video = node("video", "video_replicate");
+    const board = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 0.8 },
+      nodes: [imageUpload, videoUpload, video],
+      edges: [
+        { id: "e1", source: "photo", target: "video", role: "source" },
+        { id: "e2", source: "motion", target: "video", role: "anchor" },
+      ],
+    };
+    expect(parseCanvasBoard(board)?.edges).toEqual([
+      { id: "e1", source: "photo", target: "video", role: "anchor" },
+      { id: "e2", source: "motion", target: "video", role: "source" },
+    ]);
+  });
+
+  it("sanitizes an unusably tiny persisted viewport", () => {
+    const parsed = parseCanvasBoard({ version: 2, viewport: { x: 12, y: 18, zoom: 0.42 }, nodes: [], edges: [] });
+    expect(parsed?.viewport).toEqual({ x: 12, y: 18, zoom: 0.65 });
   });
 
   it("upgrades Canvas V1 generic video nodes to V2 replicate nodes", () => {
