@@ -130,6 +130,11 @@ const TARGETS: Record<CanvasNodeKind, readonly CanvasNodeKind[]> = {
   note: [],
 };
 
+const EDGE_ROLES = new Set<CanvasEdgeRole>([
+  "prompt", "reference", "composition", "clothes", "scene", "face", "body", "identity",
+  "source", "anchor", "frame", "batch", "other", "result",
+]);
+
 export function canConnectCanvasNodes(source: CanvasNodeKind, target: CanvasNodeKind) {
   return TARGETS[source].includes(target);
 }
@@ -159,6 +164,20 @@ export function defaultCanvasEdgeRole(source: CanvasNodeKind, target: CanvasNode
   return "result";
 }
 
+export function defaultCanvasEdgeRoleForNodes(
+  source: Pick<CanvasNode, "kind" | "assetMediaKind">,
+  target: Pick<CanvasNode, "kind">,
+): CanvasEdgeRole {
+  if (target.kind === "video_replicate" || target.kind === "video_animate") {
+    if (source.kind === "text") return "prompt";
+    if (source.kind === "dna") return "identity";
+    if (source.kind === "image" || source.kind === "result_image") return "anchor";
+    if ((source.kind === "upload" || source.kind === "result_video") && source.assetMediaKind === "image") return "anchor";
+    if (source.kind === "upload" && source.assetMediaKind === "video") return "source";
+  }
+  return defaultCanvasEdgeRole(source.kind, target.kind);
+}
+
 export function canvasRolesForTarget(target: CanvasNodeKind): CanvasEdgeRole[] {
   if (target === "image") {
     return ["reference", "composition", "clothes", "scene", "face", "body", "other", "prompt", "identity", "batch", "frame"];
@@ -178,7 +197,7 @@ function normalizePromptMentions(value: unknown): CanvasPromptMention[] | undefi
     const sourceKind = typeof raw.sourceKind === "string" && Object.prototype.hasOwnProperty.call(TARGETS, raw.sourceKind)
       ? raw.sourceKind as CanvasNodeKind
       : null;
-    const role = typeof raw.role === "string" ? raw.role as CanvasEdgeRole : null;
+    const role = typeof raw.role === "string" && EDGE_ROLES.has(raw.role as CanvasEdgeRole) ? raw.role as CanvasEdgeRole : null;
     const label = typeof raw.label === "string" ? raw.label.trim() : "";
     if (!sourceNodeId || !sourceKind || !role || !label) continue;
     mentions.push({
@@ -213,8 +232,8 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
   return {
     id,
     kind: kind as CanvasNodeKind,
-    x: typeof raw.x === "number" ? raw.x : 0,
-    y: typeof raw.y === "number" ? raw.y : 0,
+    x: typeof raw.x === "number" && Number.isFinite(raw.x) ? raw.x : 0,
+    y: typeof raw.y === "number" && Number.isFinite(raw.y) ? raw.y : 0,
     title: typeof raw.title === "string" ? raw.title : kind,
     text: typeof raw.text === "string" ? raw.text : "",
     promptMentions: normalizePromptMentions(raw.promptMentions),
@@ -230,7 +249,7 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     referenceItems: Array.isArray(raw.referenceItems) ? raw.referenceItems as CanvasReferenceItem[] : undefined,
     resultItems: Array.isArray(raw.resultItems) ? raw.resultItems as CanvasResultItem[] : undefined,
     videoEngine: raw.videoEngine === "seed" ? "seed" : "kling",
-    videoDurationSeconds: typeof raw.videoDurationSeconds === "number" ? raw.videoDurationSeconds : 5,
+    videoDurationSeconds: typeof raw.videoDurationSeconds === "number" && Number.isFinite(raw.videoDurationSeconds) ? raw.videoDurationSeconds : 5,
     videoGenerationConfig,
     imageAnimationConfig,
     estimatedCredits: typeof raw.estimatedCredits === "number" ? raw.estimatedCredits : null,
@@ -241,6 +260,21 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     progress: typeof raw.progress === "number" ? raw.progress : undefined,
     stage: typeof raw.stage === "string" ? raw.stage : undefined,
   };
+}
+
+function normalizeEdgeRole(edge: CanvasEdge, nodeMap: Map<string, CanvasNode>): CanvasEdgeRole {
+  const source = nodeMap.get(edge.source);
+  const target = nodeMap.get(edge.target);
+  if (!source || !target) return edge.role;
+
+  if (target.kind === "video_replicate" || target.kind === "video_animate") {
+    if (source.kind === "upload" && source.assetMediaKind === "image") return "anchor";
+    if (source.kind === "upload" && source.assetMediaKind === "video") return "source";
+    if (source.kind === "image" || source.kind === "result_image") return "anchor";
+    if (source.kind === "text") return "prompt";
+    if (source.kind === "dna") return "identity";
+  }
+  return edge.role;
 }
 
 export function parseCanvasBoard(value: unknown): CanvasBoard | null {
@@ -254,21 +288,25 @@ export function parseCanvasBoard(value: unknown): CanvasBoard | null {
     .filter((node): node is CanvasNode => node !== null);
   if (raw.nodes.length > 0 && nodes.length === 0) return null;
 
-  const nodeIds = new Set(nodes.map((node) => node.id));
-  const edges = raw.edges.filter((item): item is CanvasEdge => {
-    if (!item || typeof item !== "object") return false;
-    const edge = item as Record<string, unknown>;
-    return typeof edge.id === "string" && typeof edge.source === "string" && typeof edge.target === "string" && typeof edge.role === "string"
-      && nodeIds.has(edge.source) && nodeIds.has(edge.target);
-  });
+  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+  const nodeIds = new Set(nodeMap.keys());
+  const edges = raw.edges
+    .filter((item): item is CanvasEdge => {
+      if (!item || typeof item !== "object") return false;
+      const edge = item as Record<string, unknown>;
+      return typeof edge.id === "string" && typeof edge.source === "string" && typeof edge.target === "string" && typeof edge.role === "string"
+        && EDGE_ROLES.has(edge.role as CanvasEdgeRole) && nodeIds.has(edge.source) && nodeIds.has(edge.target);
+    })
+    .map((edge) => ({ ...edge, role: normalizeEdgeRole(edge, nodeMap) }));
 
   const viewport = raw.viewport as Record<string, unknown>;
+  const rawZoom = typeof viewport.zoom === "number" && Number.isFinite(viewport.zoom) ? viewport.zoom : 0.8;
   return {
     version: 2,
     viewport: {
-      x: typeof viewport.x === "number" ? viewport.x : 0,
-      y: typeof viewport.y === "number" ? viewport.y : 0,
-      zoom: typeof viewport.zoom === "number" ? viewport.zoom : 0.8,
+      x: typeof viewport.x === "number" && Number.isFinite(viewport.x) ? viewport.x : 0,
+      y: typeof viewport.y === "number" && Number.isFinite(viewport.y) ? viewport.y : 0,
+      zoom: Math.max(0.65, Math.min(1.6, rawZoom)),
     },
     nodes,
     edges,
