@@ -24,6 +24,6 @@ describe("generation client job polling", () => {
     expect(client).toContain('fallbackError: "generation_failed"');
     expect(client).toContain('fallbackError: "motion_transfer_failed"');
     expect(client).toContain('fallbackError: "image_animation_failed"');
-    expect(client).toContain("const completed = await waitForTerminalJob(args.payload, args.fallbackError)");
+    expect(client).toContain("const completed = await waitForTerminalJob(args.payload, args.fallbackError, args.onStatus)");
   });
 });
