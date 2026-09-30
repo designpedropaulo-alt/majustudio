@@ -58,9 +58,10 @@ export function CanvasMotionTransferControl({
   const exceedsLimit = duration != null && duration > maxSeconds;
   const canResume = !running && (node.runStatus === "pending" || node.runStatus === "claimed" || node.runStatus === "running");
   const failed = node.runStatus === "failed";
+  const completed = node.runStatus === "completed";
   const ready = Boolean(sourceAssetId && anchorConnected && !exceedsLimit);
-  const statusLabel = running || canResume || failed
-    ? (node.stage || (failed ? "Erro na geração" : "Gerando"))
+  const statusLabel = running || canResume || failed || completed
+    ? (node.stage || (failed ? "Erro na geração" : completed ? "Concluído" : "Gerando"))
     : ready ? "Pronto para Motion Transfer" : exceedsLimit ? "Ajuste a duração ou orientação" : "Conecte vídeo fonte + imagem âncora";
 
   const updateConfig = (patch: Partial<MotionVideoGenerationConfig>) => {
@@ -73,7 +74,7 @@ export function CanvasMotionTransferControl({
     if (!anchorConnected) { onNotify("Conecte uma imagem da MAJU como Âncora."); return; }
     if (exceedsLimit) { onNotify(`Este modo aceita no máximo ${maxSeconds}s. Use um vídeo menor ou altere a orientação.`); return; }
     setRunning(true);
-    onChange({ runStatus: "pending", progress: 10, stage: canResume ? "Retomando geração" : "Preparando" });
+    onChange({ runStatus: "pending", progress: undefined, stage: canResume ? "Retomando geração" : "Preparando" });
     onSaveLabel(canResume ? "Retomando vídeo…" : "Gerando vídeo…");
     try {
       const outcome = await executeCanvasVideoReplication({
@@ -86,7 +87,7 @@ export function CanvasMotionTransferControl({
       onSaveLabel("Salvo automaticamente");
       onNotify("Motion Transfer concluído e adicionado ao Canvas");
     } catch (error) {
-      onChange({ runStatus: "failed", progress: 100, stage: "Erro na geração" });
+      onChange({ runStatus: "failed", progress: undefined, stage: "Erro na geração" });
       onSaveLabel("Erro no vídeo");
       onNotify(error instanceof Error ? error.message : "Falha no Motion Transfer");
     } finally {
@@ -119,7 +120,7 @@ export function CanvasMotionTransferControl({
       <span>{estimateLabel && durationLabel ? `${durationLabel} × ${rate} créditos/s · ${config.resolution}. O valor real aparece no resultado após gerar.` : `Conecte o vídeo para calcular o total antes de gerar. Limite: ${maxSeconds}s.`}</span>
       {exceedsLimit && <span>O vídeo excede o limite de {maxSeconds}s desta orientação.</span>}
     </div>
-    <div className={`canvasStatus${failed ? " failed" : running || canResume ? " running" : ""}`}><i /> {statusLabel}{typeof node.progress === "number" && (running || canResume) ? ` · ${node.progress}%` : ""}</div>
+    <div className={`canvasStatus${failed ? " failed" : running || canResume ? " running" : ""}`}><i /> {statusLabel}{completed && node.progress === 100 ? " · 100%" : ""}</div>
     <button className="canvasActionButton primary" type="button" disabled={running || !sourceAssetId || !anchorConnected || exceedsLimit} onClick={() => void run()}>{buttonLabel}</button>
   </>;
 }

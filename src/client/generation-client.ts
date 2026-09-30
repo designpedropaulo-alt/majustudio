@@ -9,7 +9,7 @@ type ActiveGenerationKind = "image" | "video_replicate" | "video_animate";
 type ActiveGeneration = { jobId: string; projectId: string; sourceNodeId: string; kind: ActiveGenerationKind; startedAt: string };
 export type GenerationExecutionStatus = {
   status: "preparing" | "queued" | "running" | "succeeded" | "failed";
-  progress: number;
+  progress?: number;
   stage: string;
   jobId?: string;
 };
@@ -53,10 +53,10 @@ function clearActiveGeneration(projectId: string, sourceNodeId: string, kind: Ac
 
 function emitJobStatus(job: GenerationJob, onStatus?: StatusListener) {
   if (!onStatus) return;
-  if (job.status === "queued") onStatus({ status: "queued", progress: 25, stage: "Na fila", jobId: job.id });
-  else if (job.status === "running") onStatus({ status: "running", progress: 65, stage: "Gerando", jobId: job.id });
+  if (job.status === "queued") onStatus({ status: "queued", stage: "Na fila", jobId: job.id });
+  else if (job.status === "running") onStatus({ status: "running", stage: "Gerando", jobId: job.id });
   else if (job.status === "succeeded") onStatus({ status: "succeeded", progress: 100, stage: "Concluído", jobId: job.id });
-  else if (job.status === "failed") onStatus({ status: "failed", progress: 100, stage: "Erro na geração", jobId: job.id });
+  else if (job.status === "failed") onStatus({ status: "failed", stage: "Erro na geração", jobId: job.id });
 }
 
 async function fetchJob(jobId: string): Promise<JobResponse> {
@@ -182,7 +182,7 @@ export async function executeCanvasImageGeneration(args: {
   board: CanvasBoard;
   onStatus?: StatusListener;
 }): Promise<{ board: CanvasBoard; job: GenerationJob; result: GenerationResult }> {
-  args.onStatus?.({ status: "preparing", progress: 10, stage: "Preparando" });
+  args.onStatus?.({ status: "preparing", stage: "Preparando" });
   try {
     const resumed = await resumeActiveGeneration({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "image", fallbackError: "generation_failed", onStatus: args.onStatus });
     if (resumed) return resumed;
@@ -197,7 +197,7 @@ export async function executeCanvasImageGeneration(args: {
     if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "generation_failed");
     return await completeNewJob({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "image", payload: jobPayload, fallbackError: "generation_failed", onStatus: args.onStatus });
   } catch (error) {
-    args.onStatus?.({ status: "failed", progress: 100, stage: "Erro na geração" });
+    args.onStatus?.({ status: "failed", stage: "Erro na geração" });
     throw error;
   }
 }
@@ -208,7 +208,7 @@ export async function executeCanvasVideoReplication(args: {
   board: CanvasBoard;
   onStatus?: StatusListener;
 }): Promise<{ board: CanvasBoard; job: GenerationJob; result: GenerationResult }> {
-  args.onStatus?.({ status: "preparing", progress: 10, stage: "Preparando" });
+  args.onStatus?.({ status: "preparing", stage: "Preparando" });
   try {
     const resumed = await resumeActiveGeneration({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_replicate", fallbackError: "motion_transfer_failed", onStatus: args.onStatus });
     if (resumed) return resumed;
@@ -224,7 +224,7 @@ export async function executeCanvasVideoReplication(args: {
     if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "motion_transfer_failed");
     return await completeNewJob({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_replicate", payload: jobPayload, fallbackError: "motion_transfer_failed", onStatus: args.onStatus });
   } catch (error) {
-    args.onStatus?.({ status: "failed", progress: 100, stage: "Erro na geração" });
+    args.onStatus?.({ status: "failed", stage: "Erro na geração" });
     throw error;
   }
 }
@@ -236,7 +236,7 @@ export async function executeCanvasImageAnimation(args: {
   config: ImageAnimationConfig;
   onStatus?: StatusListener;
 }): Promise<{ board: CanvasBoard; job: GenerationJob; result: GenerationResult }> {
-  args.onStatus?.({ status: "preparing", progress: 10, stage: "Preparando" });
+  args.onStatus?.({ status: "preparing", stage: "Preparando" });
   try {
     const resumed = await resumeActiveGeneration({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_animate", fallbackError: "image_animation_failed", onStatus: args.onStatus });
     if (resumed) return resumed;
@@ -256,7 +256,7 @@ export async function executeCanvasImageAnimation(args: {
     if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "image_animation_failed");
     return await completeNewJob({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_animate", payload: jobPayload, fallbackError: "image_animation_failed", onStatus: args.onStatus });
   } catch (error) {
-    args.onStatus?.({ status: "failed", progress: 100, stage: "Erro na geração" });
+    args.onStatus?.({ status: "failed", stage: "Erro na geração" });
     throw error;
   }
 }
