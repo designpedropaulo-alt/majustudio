@@ -14,8 +14,8 @@ describe("Canvas generated image result actions", () => {
     expect(source).toContain('addResultTarget(node, "video_animate", "animate")');
   });
 
-  it("connects image reuse as reference and animation as anchor", () => {
-    expect(source).toContain('role: kind === "video_animate" ? "anchor" : "reference"');
+  it("connects image reuse as reference, animation as anchor and motion as source", () => {
+    expect(source).toContain('kind === "video_replicate" ? "source" : kind === "video_animate" ? "anchor" : "reference"');
     expect(source).toContain('role: "identity"');
   });
 

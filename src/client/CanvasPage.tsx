@@ -15,6 +15,7 @@ import {
 import { CanvasBatchUploadControl } from "./CanvasBatchUploadControl";
 import { CanvasContextInspector } from "./CanvasContextInspector";
 import { CanvasDnaPreview } from "./CanvasDnaPreview";
+import { CanvasMediaContextBar } from "./CanvasMediaContextBar";
 import { CanvasUploadControl } from "./CanvasUploadControl";
 import { ProviderCreditsCard } from "./ProviderCreditsCard";
 import {
@@ -358,9 +359,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const center = screenToWorld(rect.left + rect.width * .52, rect.top + rect.height * .46);
     addNodeAt(kind, center.x - NODE_W / 2, center.y - 55);
   }, [addNodeAt, screenToWorld]);
-  const addResultTarget = useCallback((source: CanvasNode, kind: "image" | "video_animate", mode: "reference" | "variation" | "animate") => {
+  const addResultTarget = useCallback((source: CanvasNode, kind: "image" | "video_animate" | "video_replicate", mode: "reference" | "variation" | "animate" | "motion") => {
     if (!source.assetId || !source.assetUrl) { notify("Resultado sem arquivo disponível."); return; }
-    const offsetY = mode === "variation" ? 90 : mode === "animate" ? 180 : 0;
+    const offsetY = mode === "variation" ? 90 : mode === "animate" ? 180 : mode === "motion" ? 270 : 0;
     const target = makeNode(kind, source.x + 300, source.y + offsetY);
     if (kind === "image") {
       target.imageGenerationConfig = source.imageGenerationConfig ? { ...source.imageGenerationConfig } : { ...DEFAULT_IMAGE_GENERATION_CONFIG };
@@ -369,13 +370,14 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
         target.composition = "preserve"; target.clothes = "preserve"; target.scene = "preserve";
       }
     }
-    const nextEdges: CanvasEdge[] = [{ id: crypto.randomUUID(), source: source.id, target: target.id, role: kind === "video_animate" ? "anchor" : "reference" }];
+    const role: CanvasEdgeRole = kind === "video_replicate" ? "source" : kind === "video_animate" ? "anchor" : "reference";
+    const nextEdges: CanvasEdge[] = [{ id: crypto.randomUUID(), source: source.id, target: target.id, role }];
     const originId = edges.find((edge) => edge.target === source.id && edge.role === "result")?.source;
     const identitySourceId = originId ? edges.find((edge) => edge.target === originId && edge.role === "identity")?.source : undefined;
     if (identitySourceId && kind === "image") nextEdges.push({ id: crypto.randomUUID(), source: identitySourceId, target: target.id, role: "identity" });
     setNodes((current) => [...current, target]); setEdges((current) => [...current, ...nextEdges]);
     setSelectedNodeId(target.id); setSelectedEdgeId(null); setPaletteOpen(false);
-    notify(mode === "variation" ? "Variação preparada. Revise e clique em Gerar imagem." : mode === "animate" ? "Imagem conectada ao bloco de animação." : "Resultado conectado como referência.");
+    notify(mode === "variation" ? "Variação preparada. Revise e clique em Gerar imagem." : mode === "animate" ? "Imagem conectada ao bloco de animação." : mode === "motion" ? "Vídeo conectado como movimento. Agora conecte a imagem Âncora." : "Mídia conectada como referência.");
   }, [edges, notify]);
   const downloadResult = useCallback((node: CanvasNode) => {
     if (!node.assetUrl) { notify("Resultado sem arquivo disponível."); return; }
@@ -477,6 +479,16 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     return { x, y };
   }, [nodeSizes, selectedNode, viewport]);
 
+  const mediaBarPosition = useMemo(() => {
+    if (!selectedNode || !selectedNode.assetId || !selectedNode.assetUrl || !["upload", "result_image", "result_video"].includes(selectedNode.kind)) return null;
+    const canvas = canvasRef.current;
+    const width = canvas?.clientWidth ?? window.innerWidth;
+    const size = nodeSizes[selectedNode.id] ?? { width: NODE_W, height: 140 };
+    const centerX = viewport.x + (selectedNode.x + size.width / 2) * viewport.zoom;
+    const top = viewport.y + selectedNode.y * viewport.zoom - 8;
+    return { left: Math.max(150, Math.min(width - 150, centerX)), top: Math.max(58, top) };
+  }, [nodeSizes, selectedNode, viewport]);
+
   const renderCompactSummary = (node: CanvasNode, dnaConnected: boolean, batchCount: number) => {
     const running = runningGenerationNodeIds.has(node.id);
     const pending = isGenerationPending(node);
@@ -508,7 +520,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   return <div className="canvasPage contextualCanvas">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.canvasMediaContextBar,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
       <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
@@ -540,6 +552,12 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           </article>;
         })}
       </div>
+      {selectedNode && mediaBarPosition && <CanvasMediaContextBar node={selectedNode} left={mediaBarPosition.left} top={mediaBarPosition.top} onAction={(action) => {
+        if (action === "reference") addResultTarget(selectedNode, "image", "reference");
+        else if (action === "variation") addResultTarget(selectedNode, "image", "variation");
+        else if (action === "animate") addResultTarget(selectedNode, "video_animate", "animate");
+        else addResultTarget(selectedNode, "video_replicate", "motion");
+      }} />}
       {serverLoaded && nodes.length === 0 && <div className="canvasEmptyState" onPointerDown={(event) => event.stopPropagation()}><strong>Comece pelo que você quer criar</strong><span>Adicione uma mídia existente ou abra um bloco de geração. O Canvas continua livre para você organizar depois.</span><div className="canvasEmptyActions"><button type="button" onClick={() => addNode("upload")}>Adicionar mídia</button><button className="primary" type="button" onClick={() => addNode("image")}>Adicionar imagem IA</button></div></div>}
       <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">ADICIONAR AO CANVAS</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} draggable type="button" onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(DRAG_NODE_MIME, kind); }} onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
       <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={fitCanvasToNodes}>Ajustar</button></div>
