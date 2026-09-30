@@ -3,6 +3,7 @@ import "./provider-credits.css";
 import "./canvas-final.css";
 import "./canvas-sidebar-cards.css";
 import "./canvas-node-readability.css";
+import "./canvas-inspector-readable.css";
 
 type BalancePayload = {
   provider?: string;
