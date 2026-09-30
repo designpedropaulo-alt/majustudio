@@ -43,6 +43,16 @@ const FFMPEG_MODULE_URL = "https://esm.sh/@ffmpeg/ffmpeg@0.12.15";
 const FFMPEG_UTIL_URL = "https://esm.sh/@ffmpeg/util@0.12.2";
 const FFMPEG_CORE_BASE_URL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, code: string) {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(code)), timeoutMs);
+    promise.then(
+      (value) => { window.clearTimeout(timer); resolve(value); },
+      (error) => { window.clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 function waitForVideo(video: HTMLVideoElement, eventName: "loadedmetadata" | "loadeddata" | "seeked", timeoutMs = 10000) {
   return new Promise<void>((resolve, reject) => {
     const done = () => finish();
@@ -105,22 +115,22 @@ async function canDecodeVideoFrame(file: File) {
 }
 
 async function transcodeVideoForBrowser(file: File) {
-  const [ffmpegModule, utilModule] = await Promise.all([
+  const [ffmpegModule, utilModule] = await withTimeout(Promise.all([
     import(/* @vite-ignore */ FFMPEG_MODULE_URL) as Promise<FFmpegModule>,
     import(/* @vite-ignore */ FFMPEG_UTIL_URL) as Promise<FFmpegUtilModule>,
-  ]);
+  ]), 15_000, "video_transcode_module_timeout");
   const ffmpeg = new ffmpegModule.FFmpeg();
   const inputName = `input-${crypto.randomUUID()}${file.name.toLowerCase().endsWith(".mov") ? ".mov" : ".mp4"}`;
   const outputName = `compatible-${crypto.randomUUID()}.mp4`;
   try {
-    const [coreURL, wasmURL] = await Promise.all([
+    const [coreURL, wasmURL] = await withTimeout(Promise.all([
       utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.js`, "text/javascript"),
       utilModule.toBlobURL(`${FFMPEG_CORE_BASE_URL}/ffmpeg-core.wasm`, "application/wasm"),
-    ]);
+    ]), 15_000, "video_transcode_core_timeout");
     const classWorkerURL = `${window.location.origin}/ffmpeg/worker.js`;
-    await ffmpeg.load({ classWorkerURL, coreURL, wasmURL });
-    await ffmpeg.writeFile(inputName, await utilModule.fetchFile(file));
-    const exitCode = await ffmpeg.exec([
+    await withTimeout(ffmpeg.load({ classWorkerURL, coreURL, wasmURL }), 20_000, "video_transcode_load_timeout");
+    await withTimeout(ffmpeg.writeFile(inputName, await utilModule.fetchFile(file)), 15_000, "video_transcode_write_timeout");
+    const exitCode = await withTimeout(ffmpeg.exec([
       "-i", inputName,
       "-map", "0:v:0",
       "-map", "0:a?",
@@ -132,9 +142,9 @@ async function transcodeVideoForBrowser(file: File) {
       "-b:a", "128k",
       "-movflags", "+faststart",
       outputName,
-    ]);
+    ]), 60_000, "video_transcode_exec_timeout");
     if (exitCode !== 0) throw new Error("video_transcode_failed");
-    const result = await ffmpeg.readFile(outputName);
+    const result = await withTimeout(ffmpeg.readFile(outputName), 10_000, "video_transcode_read_timeout");
     if (!(result instanceof Uint8Array) || result.byteLength === 0) throw new Error("video_transcode_failed");
     const copy = new Uint8Array(result.byteLength);
     copy.set(result);
@@ -268,9 +278,9 @@ export function CanvasUploadControl({ projectId, node, onChange, onNotify }: Pro
           : file;
       } catch (error) {
         console.error("video_transcode_failed", error);
-        onChange({ progress: undefined, stage: "Vídeo incompatível com o navegador" });
-        onNotify("Não foi possível converter esse vídeo automaticamente. Tente exportar como MP4/H.264.");
-        return;
+        uploadFile = file;
+        onChange({ progress: 0, stage: "Conversão indisponível · enviando original" });
+        onNotify("A conversão automática não respondeu. Enviando o vídeo original…");
       }
     }
 

@@ -1,10 +1,15 @@
 import { Hono } from "hono";
 
 type Bindings = { POYO_API_KEY?: string; POYO_BASE_URL?: string };
-
 type JsonRecord = Record<string, unknown>;
+type BalanceSnapshot = { provider: "poyo"; credits: number; fetchedAt: string; cachedAt: number; cacheKey: string };
 
 export const providerAccountRoutes = new Hono<{ Bindings: Bindings }>();
+
+const BALANCE_TTL_MS = 60_000;
+const BALANCE_STALE_MS = 15 * 60_000;
+let balanceSnapshot: BalanceSnapshot | null = null;
+let balanceRequest: Promise<BalanceSnapshot> | null = null;
 
 function asRecord(value: unknown): JsonRecord | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as JsonRecord : null;
@@ -30,19 +35,9 @@ function findBalance(value: unknown, depth = 0): number | null {
   if (!record) return null;
 
   const preferred = [
-    "balance",
-    "credits",
-    "credit",
-    "available_credits",
-    "availableCredits",
-    "credit_balance",
-    "creditBalance",
-    "available_balance",
-    "availableBalance",
-    "remaining_credits",
-    "remainingCredits",
-    "remaining_balance",
-    "remainingBalance",
+    "balance", "credits", "credit", "available_credits", "availableCredits",
+    "credit_balance", "creditBalance", "available_balance", "availableBalance",
+    "remaining_credits", "remainingCredits", "remaining_balance", "remainingBalance",
   ];
 
   for (const key of preferred) {
@@ -76,22 +71,52 @@ export function extractPoyoCredits(payload: unknown): number | null {
   return findBalance(root);
 }
 
+async function fetchBalance(base: string, apiKey: string, cacheKey: string): Promise<BalanceSnapshot> {
+  const response = await fetch(`${base}/api/user/balance`, {
+    headers: { Authorization: `Bearer ${apiKey}`, "X-PoYo-Source": "majustudio" },
+  });
+  const payload = await response.json<unknown>().catch(() => null);
+  if (!response.ok) throw new Error(`provider_balance_${response.status}`);
+  const credits = extractPoyoCredits(payload);
+  if (credits === null) throw new Error("provider_balance_unrecognized");
+  return { provider: "poyo", credits, fetchedAt: new Date().toISOString(), cachedAt: Date.now(), cacheKey };
+}
+
 providerAccountRoutes.get("/provider-account", async (c) => {
   const apiKey = c.env.POYO_API_KEY?.trim();
   if (!apiKey) return c.json({ error: "provider_not_configured" }, 503);
   const base = (c.env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
+  const cacheKey = `${base}:${apiKey.slice(-8)}`;
+  const now = Date.now();
+  const cached = balanceSnapshot?.cacheKey === cacheKey ? balanceSnapshot : null;
+
+  if (cached && now - cached.cachedAt < BALANCE_TTL_MS) {
+    return c.json({ provider: cached.provider, credits: cached.credits, fetchedAt: cached.fetchedAt, cached: true }, 200, {
+      "Cache-Control": "private, max-age=30",
+    });
+  }
+
   try {
-    const response = await fetch(`${base}/api/user/balance`, {
-      headers: { Authorization: `Bearer ${apiKey}`, "X-PoYo-Source": "majustudio" },
+    if (!balanceRequest) {
+      balanceRequest = fetchBalance(base, apiKey, cacheKey).finally(() => { balanceRequest = null; });
+    }
+    const fresh = await balanceRequest;
+    balanceSnapshot = fresh;
+    return c.json({ provider: fresh.provider, credits: fresh.credits, fetchedAt: fresh.fetchedAt, cached: false }, 200, {
+      "Cache-Control": "private, max-age=30",
     });
-    const payload = await response.json<unknown>().catch(() => null);
-    if (!response.ok) return c.json({ error: `provider_balance_${response.status}` }, 502);
-    const credits = extractPoyoCredits(payload);
-    if (credits === null) return c.json({ error: "provider_balance_unrecognized" }, 502);
-    return c.json({ provider: "poyo", credits, fetchedAt: new Date().toISOString() }, 200, {
-      "Cache-Control": "no-store",
-    });
-  } catch {
-    return c.json({ error: "provider_balance_unavailable" }, 502);
+  } catch (cause) {
+    const error = cause instanceof Error ? cause.message : "provider_balance_unavailable";
+    if (cached && now - cached.cachedAt < BALANCE_STALE_MS) {
+      return c.json({
+        provider: cached.provider,
+        credits: cached.credits,
+        fetchedAt: cached.fetchedAt,
+        cached: true,
+        stale: true,
+        warning: error,
+      }, 200, { "Cache-Control": "private, max-age=30" });
+    }
+    return c.json({ error }, 502);
   }
 });

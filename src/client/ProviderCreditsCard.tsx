@@ -8,10 +8,13 @@ type BalancePayload = {
   provider?: string;
   credits?: number;
   fetchedAt?: string;
+  cached?: boolean;
+  stale?: boolean;
+  warning?: string;
   error?: string;
 };
 
-const POLL_MS = 15_000;
+const POLL_MS = 60_000;
 
 function formatCredits(value: number) {
   return new Intl.NumberFormat("pt-BR", {
@@ -26,11 +29,12 @@ export function ProviderCreditsCard() {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/provider-account", { cache: "no-store" });
+      const response = await fetch("/api/provider-account");
       const payload = await response.json() as BalancePayload;
       if (!response.ok || typeof payload.credits !== "number") {
         throw new Error(payload.error || "balance_unavailable");
@@ -38,13 +42,15 @@ export function ProviderCreditsCard() {
       setCredits(payload.credits);
       setProvider(payload.provider ? payload.provider.toUpperCase() : "Provider");
       setUpdatedAt(payload.fetchedAt ? new Date(payload.fetchedAt) : new Date());
-      setError(null);
+      setStale(Boolean(payload.stale));
+      setError(payload.stale ? (payload.warning || "saldo_temporariamente_em_cache") : null);
     } catch (cause) {
+      setStale(credits !== null);
       setError(cause instanceof Error ? cause.message : "balance_unavailable");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [credits]);
 
   useEffect(() => {
     void refresh();
@@ -57,13 +63,15 @@ export function ProviderCreditsCard() {
     };
   }, [refresh]);
 
+  const unavailable = credits === null && Boolean(error);
+
   return (
     <aside data-provider-credits-card className="providerCreditsCard" aria-live="polite">
       <div className="providerCreditsHead">
         <div className="providerCreditsLabel">Créditos {provider}</div>
-        <div className={`providerCreditsLive ${error ? "error" : ""}`}>
+        <div className={`providerCreditsLive ${unavailable ? "error" : ""}`}>
           <i />
-          <span>{error ? "indisponível" : "ao vivo"}</span>
+          <span>{unavailable ? "indisponível" : stale ? "em cache" : "ao vivo"}</span>
         </div>
       </div>
       <div className="providerCreditsValue">
@@ -71,13 +79,15 @@ export function ProviderCreditsCard() {
       </div>
       <div className="providerCreditsMeta">
         <span title={error || undefined}>
-          {loading
+          {loading && credits === null
             ? "atualizando…"
-            : error
-              ? error
+            : stale
+              ? "último saldo disponível"
               : updatedAt
                 ? `atualizado ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
-                : "ao vivo"}
+                : unavailable
+                  ? "saldo indisponível"
+                  : "ao vivo"}
         </span>
         <button type="button" onClick={() => void refresh()} disabled={loading}>Atualizar</button>
       </div>
