@@ -17,8 +17,10 @@ type CanvasRuntimeDiagnostics = {
   firstNode: string;
   firstNodeStyle: string;
   firstNodeRect: string;
+  nodeTopmost: string;
   paletteStyle: string;
   paletteRect: string;
+  paletteTopmost: string;
   viewportRect: string;
   storedBoards: string;
 };
@@ -42,6 +44,21 @@ function styleLabel(element: Element | null) {
   if (!element) return "missing";
   const style = window.getComputedStyle(element);
   return `display=${style.display}; visibility=${style.visibility}; opacity=${style.opacity}; z=${style.zIndex}`;
+}
+
+function elementLabel(element: Element | null) {
+  if (!element) return "none";
+  const id = element.id ? `#${element.id}` : "";
+  const classes = element.classList.length ? `.${Array.from(element.classList).join(".")}` : "";
+  return `${element.tagName.toLowerCase()}${id}${classes}`;
+}
+
+function topmostAtCenter(element: Element | null) {
+  if (!element) return "missing";
+  const rect = element.getBoundingClientRect();
+  const x = Math.max(0, Math.min(window.innerWidth - 1, rect.left + rect.width / 2));
+  const y = Math.max(0, Math.min(window.innerHeight - 1, rect.top + rect.height / 2));
+  return `${Math.round(x)},${Math.round(y)} → ${elementLabel(document.elementFromPoint(x, y))}`;
 }
 
 function storedCanvasBoardsLabel() {
@@ -110,8 +127,10 @@ export function ProviderCreditsCard() {
       firstNode: firstNode?.dataset.canvasNodeId?.slice(0, 8) ?? "missing",
       firstNodeStyle: styleLabel(firstNode),
       firstNodeRect: rectLabel(firstNode),
+      nodeTopmost: topmostAtCenter(firstNode),
       paletteStyle: styleLabel(palette),
       paletteRect: rectLabel(palette),
+      paletteTopmost: topmostAtCenter(palette),
       viewportRect: rectLabel(viewport),
       storedBoards: storedCanvasBoardsLabel(),
     });
@@ -172,8 +191,10 @@ export function ProviderCreditsCard() {
           <span>first node: {canvasDiagnostics.firstNode}</span>
           <span>node style: {canvasDiagnostics.firstNodeStyle}</span>
           <span>node rect: {canvasDiagnostics.firstNodeRect}</span>
+          <span>node topmost: {canvasDiagnostics.nodeTopmost}</span>
           <span>palette style: {canvasDiagnostics.paletteStyle}</span>
           <span>palette rect: {canvasDiagnostics.paletteRect}</span>
+          <span>palette topmost: {canvasDiagnostics.paletteTopmost}</span>
           <span>viewport rect: {canvasDiagnostics.viewportRect}</span>
           <span>storage: {canvasDiagnostics.storedBoards}</span>
         </> : <span>coletando…</span>}
