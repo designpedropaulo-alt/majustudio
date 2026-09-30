@@ -44,6 +44,7 @@ describe("generation concurrency integrity", () => {
       expect(route).toContain("actualCredits");
     }
     expect(credits).toContain("/api/user/balance");
-    expect(credits).toContain('"Cache-Control": "no-store"');
+    expect(credits).toContain("BALANCE_TTL_MS = 60_000");
+    expect(credits).toContain('"Cache-Control": "private, max-age=30"');
   });
 });
