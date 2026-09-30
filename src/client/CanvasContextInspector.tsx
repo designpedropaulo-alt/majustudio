@@ -25,6 +25,7 @@ import {
 import { CanvasGenerationHistory } from "./CanvasGenerationHistory";
 import { CanvasImageAnimationControl } from "./CanvasImageAnimationControl";
 import { CanvasMotionTransferControl } from "./CanvasMotionTransferControl";
+import { CanvasPromptMentions } from "./CanvasPromptMentions";
 import { StudioSelect } from "./StudioSelect";
 
 type InspectorSection =
@@ -168,7 +169,7 @@ export function CanvasContextInspector({
   const renderPopover = () => {
     if (!section) return null;
     if (section === "prompt") {
-      return <div className="canvasInspectorPopover"><div className="canvasInspectorPopoverTitle">Direção</div><textarea className="canvasTextarea compact" value={node.text} placeholder="Descreva a direção criativa..." onChange={(event) => onChange({ text: event.target.value })} /></div>;
+      return <div className="canvasInspectorPopover"><div className="canvasInspectorPopoverTitle">Direção</div><CanvasPromptMentions node={node} board={board} onChange={onChange} /></div>;
     }
     if (section === "preservation") {
       return <div className="canvasInspectorPopover wide"><div className="canvasInspectorPopoverTitle">Preservação</div><div className="canvasInspectorSetting"><span>Composição</span><StudioSelect ariaLabel="Composição" value={node.composition} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }]} onChange={(value) => onChange({ composition: value as CanvasNode["composition"] })} /></div><div className="canvasInspectorSetting"><span>Roupa</span><StudioSelect ariaLabel="Roupa" value={node.clothes} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => onChange({ clothes: value as CanvasNode["clothes"] })} /></div><div className="canvasInspectorSetting"><span>Cenário</span><StudioSelect ariaLabel="Cenário" value={node.scene} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => onChange({ scene: value as CanvasNode["scene"] })} /></div></div>;
