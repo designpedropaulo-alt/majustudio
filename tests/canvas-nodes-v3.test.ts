@@ -16,11 +16,12 @@ describe("Canvas Nodes V3", () => {
     expect(css).toContain(".canvasNode-text");
   });
 
-  it("keeps the credits card compact in the top-right corner", () => {
+  it("keeps the credits balance as a compact topbar chip beside Voltar", () => {
     const css = fs.readFileSync("src/client/provider-credits.css", "utf8");
-    expect(css).toContain("right: 14px");
-    expect(css).toContain("top: 72px");
-    expect(css).toContain("bottom: auto");
-    expect(css).toContain("width: 184px");
+    expect(css).toContain("right: 86px");
+    expect(css).toContain("top: 12px");
+    expect(css).toContain("height: 34px");
+    expect(css).toContain("width: 132px");
+    expect(css).toContain("margin-right: 140px");
   });
 });
