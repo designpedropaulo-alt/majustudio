@@ -16,12 +16,15 @@ describe("Canvas Nodes V3", () => {
     expect(css).toContain(".canvasNode-text");
   });
 
-  it("keeps the credits balance as a compact topbar chip beside Voltar", () => {
+  it("keeps credits as a tiny native topbar chip without displacing Voltar", () => {
     const css = fs.readFileSync("src/client/provider-credits.css", "utf8");
-    expect(css).toContain("right: 86px");
-    expect(css).toContain("top: 12px");
+    const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
+    expect(css).toContain("position: static");
     expect(css).toContain("height: 34px");
-    expect(css).toContain("width: 132px");
-    expect(css).toContain("margin-right: 140px");
+    expect(css).toContain("min-width: 58px");
+    expect(css).not.toContain("margin-right: 140px");
+    expect(css).toContain(".canvasTopButton:last-of-type { order: 3; }");
+    expect(card).toContain('document.querySelector<HTMLElement>(".canvasTopActions")');
+    expect(card).toContain("credits === null ? \"\" : formatCredits(credits)");
   });
 });
