@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import type { CanvasBoard, CanvasNode, CanvasPromptMention } from "../shared/canvas";
 import "./canvas-prompt-mentions.css";
+import "./canvas-v4-studio-fixes.css";
 
 type MentionOption = {
   node: CanvasNode;
@@ -44,6 +45,14 @@ function kindLabel(node: CanvasNode) {
   if (node.kind === "text") return "Texto";
   if (node.kind === "reference_batch" || node.kind === "result_batch") return "Lote";
   return "Node";
+}
+
+function MentionThumb({ source }: { source: CanvasNode }) {
+  const isVideo = source.assetMediaKind === "video" || source.kind === "result_video";
+  const imageUrl = isVideo ? source.videoPosterUrl : source.assetUrl;
+  if (imageUrl) return <span className="canvasMentionThumb"><img src={imageUrl} alt="" /></span>;
+  if (isVideo && source.assetUrl) return <span className="canvasMentionThumb"><video src={source.assetUrl} muted playsInline preload="metadata" /></span>;
+  return <span className="canvasMentionThumb">{source.kind === "text" ? "T" : source.kind === "dna" ? "DNA" : isVideo ? "▶" : "▧"}</span>;
 }
 
 export function CanvasPromptMentions({ node, board, onChange }: Props) {
@@ -111,17 +120,17 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
     }
   };
 
-  return <div className="canvasMentionPrompt">
+  return <div className="canvasMentionPrompt" onWheelCapture={(event) => event.stopPropagation()}>
     <textarea
       ref={textareaRef}
       className="canvasTextarea compact"
       value={node.text}
-      placeholder="Descreva a direção criativa... Digite @ para citar um node conectado."
+      placeholder="Descreva o que quer criar. Digite @ para citar um node conectado."
       onChange={updateText}
       onKeyDown={onKeyDown}
       onClick={(event) => setTrigger(mentionTrigger(event.currentTarget.value, event.currentTarget.selectionStart ?? 0))}
     />
-    {trigger && <div className="canvasMentionMenu" role="listbox" aria-label="Nodes conectados">
+    {trigger && <div className="canvasMentionMenu" role="listbox" aria-label="Nodes conectados" onWheelCapture={(event) => event.stopPropagation()}>
       {options.length === 0 ? <div className="canvasMentionEmpty">Nenhum node conectado. Conecte uma referência para usar @.</div>
         : filtered.length === 0 ? <div className="canvasMentionEmpty">Nenhum node conectado corresponde a “{trigger.query}”.</div>
           : filtered.map((option, index) => <button
@@ -133,7 +142,7 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose(option)}
           >
-            <span className="canvasMentionIcon">@</span>
+            <MentionThumb source={option.node} />
             <span><strong>{option.node.title}</strong><small>{kindLabel(option.node)} · {option.role}</small></span>
           </button>)}
     </div>}

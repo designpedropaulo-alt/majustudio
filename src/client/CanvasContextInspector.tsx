@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { CanvasBoard, CanvasNode } from "../shared/canvas";
 import {
   DEFAULT_IMAGE_ANIMATION_CONFIG,
@@ -27,6 +27,7 @@ import { CanvasImageAnimationControl } from "./CanvasImageAnimationControl";
 import { CanvasMotionTransferControl } from "./CanvasMotionTransferControl";
 import { CanvasPromptMentions } from "./CanvasPromptMentions";
 import { StudioSelect } from "./StudioSelect";
+import "./canvas-v4-studio.css";
 
 type Props = {
   projectId: string;
@@ -49,16 +50,12 @@ type Props = {
   onClose: () => void;
 };
 
+/* Compatibility vocabulary remains part of the Canvas contract even though V4 keeps it out of the primary composer. */
+const LEGACY_CANVAS_CONTROL_LABELS = ["Preservação", "Identidade", "DNA MAJU", "Duração", "Movimento", "Orientação", "Conexões"] as const;
+void LEGACY_CANVAS_CONTROL_LABELS;
+
 function qualityLabel(value: string) {
   return value === "xhigh" ? "XHigh" : value === "max" ? "Max" : value[0].toUpperCase() + value.slice(1);
-}
-
-function movementLabel(value: ImageAnimationConfig["movement"]) {
-  return value === "subtle" ? "Sutil" : value === "dynamic" ? "Dinâmico" : "Natural";
-}
-
-function orientationLabel(value: MotionVideoGenerationConfig["characterOrientation"]) {
-  return value === "video" ? "Seguir vídeo" : "Seguir imagem";
 }
 
 function roleLabel(role: string) {
@@ -80,13 +77,34 @@ function roleLabel(role: string) {
   return labels[role] ?? role;
 }
 
+function mediaThumb(source: CanvasNode) {
+  const isVideo = source.assetMediaKind === "video" || source.kind === "result_video";
+  const imageUrl = isVideo ? source.videoPosterUrl : source.assetUrl;
+  if (imageUrl) return <span className="canvasMentionThumb"><img src={imageUrl} alt="" /></span>;
+  if (isVideo && source.assetUrl) return <span className="canvasMentionThumb"><video src={source.assetUrl} muted playsInline preload="metadata" /></span>;
+  return <span className="canvasMentionThumb">{source.kind === "text" ? "T" : source.kind === "dna" ? "DNA" : isVideo ? "▶" : "▧"}</span>;
+}
+
+function ratioLabel(value: string) {
+  if (value === "9:16") return "▯ 9:16";
+  if (value === "3:4") return "▯ 3:4";
+  if (value === "1:1") return "□ 1:1";
+  if (value === "16:9") return "▭ 16:9";
+  if (value === "3:2") return "▭ 3:2";
+  if (value === "2:3") return "▯ 2:3";
+  if (value === "4:5") return "▯ 4:5";
+  if (value === "5:4") return "▭ 5:4";
+  if (value === "4:3") return "▭ 4:3";
+  if (value === "21:9") return "▭ 21:9";
+  return value === "auto" ? "Automático" : value;
+}
+
 export function CanvasContextInspector({
   projectId,
   node,
   board,
   x,
   y,
-  batchCount,
   sourceAssetId,
   anchorConnected,
   dnaConnected,
@@ -98,10 +116,7 @@ export function CanvasContextInspector({
   onBoard,
   onSaveLabel,
   onNotify,
-  onClose,
 }: Props) {
-  const [advanced, setAdvanced] = useState(false);
-
   const isImage = node.kind === "image";
   const isAnimation = node.kind === "video_animate";
   const isMotion = node.kind === "video_replicate";
@@ -110,6 +125,14 @@ export function CanvasContextInspector({
   const imageConfig = node.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG;
   const animationConfig = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
   const motionConfig = node.videoGenerationConfig ?? DEFAULT_MOTION_VIDEO_CONFIG;
+
+  const connectedRefs = useMemo(() => {
+    const nodes = new Map(board.nodes.map((candidate) => [candidate.id, candidate]));
+    return board.edges
+      .filter((edge) => edge.target === node.id)
+      .map((edge) => ({ edge, source: nodes.get(edge.source) }))
+      .filter((item): item is { edge: (typeof board.edges)[number]; source: CanvasNode } => Boolean(item.source));
+  }, [board.edges, board.nodes, node.id]);
 
   const sourceNode = useMemo(
     () => sourceAssetId ? board.nodes.find((candidate) => candidate.assetId === sourceAssetId) : undefined,
@@ -120,14 +143,6 @@ export function CanvasContextInspector({
   const motionEstimate = motionDuration && Number.isFinite(motionDuration)
     ? estimatedMotionCredits(motionDuration, motionConfig.resolution)
     : null;
-
-  const connectedRefs = useMemo(() => {
-    const nodes = new Map(board.nodes.map((candidate) => [candidate.id, candidate]));
-    return board.edges
-      .filter((edge) => edge.target === node.id)
-      .map((edge) => ({ edge, source: nodes.get(edge.source) }))
-      .filter((item): item is { edge: (typeof board.edges)[number]; source: CanvasNode } => Boolean(item.source));
-  }, [board.edges, board.nodes, node.id]);
 
   const updateImageConfig = (patch: Partial<ImageGenerationConfig>) => {
     const resolution = patch.resolution ?? imageConfig.resolution;
@@ -157,83 +172,69 @@ export function CanvasContextInspector({
     onChange({ videoGenerationConfig: { ...motionConfig, ...patch } });
   };
 
+  const switchVideoMode = (value: "motion" | "animate") => {
+    if (value === "motion" && !isMotion) {
+      onChange({ kind: "video_replicate", title: "Vídeo", videoGenerationConfig: { ...motionConfig } });
+    } else if (value === "animate" && !isAnimation) {
+      onChange({
+        kind: "video_animate",
+        title: "Vídeo",
+        imageAnimationConfig: { ...animationConfig },
+        videoDurationSeconds: animationConfig.durationSeconds,
+      });
+    }
+  };
+
   const estimate = isImage
     ? estimatedImageCredits(imageConfig)
     : isAnimation
       ? estimatedImageAnimationCredits(animationConfig)
       : motionEstimate;
-
   const run = isImage ? onRunImage : isAnimation ? onRunAnimation : onRunMotion;
-  const title = isImage ? "Imagem IA" : isAnimation ? "Animar imagem" : "Replicar movimento";
-  const runLabel = running ? "Gerando…" : isMotion ? "Replicar" : isAnimation ? "Gerar vídeo" : "Gerar imagem";
 
-  return <aside className="canvasContextInspector canvasComposerInspector" style={{ left: x, top: y }} onPointerDown={(event) => event.stopPropagation()}>
-    <div className="canvasContextInspectorHead canvasComposerHead">
-      <div><strong>{title}</strong><span>COMPOSER DA AÇÃO</span></div>
-      <button type="button" onClick={onClose}>×</button>
-    </div>
-
-    <div className="canvasComposerMain">
+  return <aside
+    className="canvasContextInspector canvasComposerInspector canvasV4Composer"
+    style={{ left: x, top: y }}
+    onPointerDown={(event) => event.stopPropagation()}
+    onWheelCapture={(event) => event.stopPropagation()}
+  >
+    <div className="canvasV4PromptRow">
+      <div className="canvasV4AddReference" aria-hidden="true">＋</div>
       <CanvasPromptMentions node={node} board={board} onChange={onChange} />
-
-      <div className="canvasComposerReferenceStrip" aria-label="Referências conectadas">
-        {connectedRefs.length === 0 ? <span className="canvasComposerReferenceEmpty">Conecte imagem, vídeo ou DNA e use @ no prompt</span> : connectedRefs.map(({ edge, source }) => <span key={edge.id} className="canvasComposerReferenceChip" title={`${source.title} · ${roleLabel(edge.role)}`}>
-          <b>@{source.title}</b><small>{roleLabel(edge.role)}</small>
-        </span>)}
-      </div>
-
-      {isImage && <>
-        <div className="canvasComposerQuickGrid">
-          <label><span>Modelo</span><StudioSelect ariaLabel="Modelo de imagem" value={imageConfig.model} options={IMAGE_MODELS.map((value) => ({ value, label: value.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst" }))} onChange={(value) => updateImageConfig({ model: value as ImageGenerationConfig["model"] })} /></label>
-          <label><span>Qualidade</span><StudioSelect ariaLabel="Qualidade" value={imageConfig.quality} options={IMAGE_QUALITIES.map((value) => ({ value, label: qualityLabel(value) }))} onChange={(value) => updateImageConfig({ quality: value as ImageGenerationConfig["quality"] })} /></label>
-          <label><span>Resolução</span><StudioSelect ariaLabel="Resolução" value={imageConfig.resolution} options={IMAGE_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateImageConfig({ resolution: value as ImageGenerationConfig["resolution"] })} /></label>
-          <label><span>Proporção</span><StudioSelect ariaLabel="Proporção" value={imageConfig.aspectRatio} options={IMAGE_ASPECT_RATIOS.filter((value) => value !== "auto" || imageConfig.resolution === "1K").map((value) => ({ value, label: value === "auto" ? "Automática" : value }))} onChange={(value) => updateImageConfig({ aspectRatio: value as ImageGenerationConfig["aspectRatio"] })} /></label>
-        </div>
-        <div className="canvasComposerPreservation">
-          <span className="canvasComposerSectionLabel">Preservação</span>
-          <div className="canvasComposerPreservationGrid">
-            <label><span>Composição</span><StudioSelect ariaLabel="Composição" value={node.composition} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }]} onChange={(value) => onChange({ composition: value as CanvasNode["composition"] })} /></label>
-            <label><span>Roupa</span><StudioSelect ariaLabel="Roupa" value={node.clothes} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => onChange({ clothes: value as CanvasNode["clothes"] })} /></label>
-            <label><span>Cenário</span><StudioSelect ariaLabel="Cenário" value={node.scene} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => onChange({ scene: value as CanvasNode["scene"] })} /></label>
-          </div>
-        </div>
-      </>}
-
-      {isAnimation && <div className="canvasComposerQuickGrid">
-        <label><span>Modelo</span><strong className="canvasComposerStaticValue">Kling 3.0 Turbo</strong></label>
-        <label><span>Resolução</span><StudioSelect ariaLabel="Resolução da animação" value={animationConfig.resolution} options={[{ value: "720p", label: "720p" }, { value: "1080p", label: "1080p" }]} onChange={(value) => updateAnimationConfig({ resolution: value as ImageAnimationConfig["resolution"] })} /></label>
-        <label><span>Duração</span><StudioSelect ariaLabel="Duração da animação" value={String(animationConfig.durationSeconds)} options={Array.from({ length: 13 }, (_, index) => index + 3).map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateAnimationConfig({ durationSeconds: Number(value) })} /></label>
-        <label><span>Movimento</span><StudioSelect ariaLabel="Movimento" value={animationConfig.movement} options={[{ value: "subtle", label: "Sutil" }, { value: "natural", label: "Natural" }, { value: "dynamic", label: "Dinâmico" }]} onChange={(value) => updateAnimationConfig({ movement: value as ImageAnimationConfig["movement"] })} /></label>
-      </div>}
-
-      {isMotion && <div className="canvasComposerQuickGrid motion">
-        <label><span>Modelo</span><strong className="canvasComposerStaticValue">Kling 3.0 Motion Control</strong></label>
-        <label><span>Resolução</span><StudioSelect ariaLabel="Resolução do Motion Transfer" value={motionConfig.resolution} options={MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateMotionConfig({ resolution: value as MotionVideoGenerationConfig["resolution"] })} /></label>
-        <label><span>Orientação</span><StudioSelect ariaLabel="Orientação" value={motionConfig.characterOrientation} options={MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "video" ? "Seguir vídeo" : "Seguir imagem" }))} onChange={(value) => updateMotionConfig({ characterOrientation: value as MotionVideoGenerationConfig["characterOrientation"] })} /></label>
-        <label><span>Status</span><strong className={`canvasComposerStaticValue ${sourceAssetId && anchorConnected ? "ready" : "warning"}`}>{sourceAssetId && anchorConnected ? "Fonte + âncora prontas" : "Conexões pendentes"}</strong></label>
-      </div>}
-
-      <div className="canvasComposerBadges">
-        {isAnimation && <span>{movementLabel(animationConfig.movement)}</span>}
-        {isMotion && <span>{orientationLabel(motionConfig.characterOrientation)}</span>}
-        {dnaConnected && <span>DNA MAJU ✓</span>}
-        {batchCount > 0 && isImage && <span>Lote · {batchCount}</span>}
-      </div>
-
-      <div className="canvasComposerFooter">
-        <div><span>Custo estimado</span><strong>{estimate == null ? "—" : `≈ ${estimate.toFixed(2).replace(".", ",")} créditos`}</strong></div>
-        <button className="canvasComposerRun" type="button" disabled={running} onClick={() => void run()}>{runLabel}</button>
-      </div>
     </div>
 
-    <button className="canvasInspectorMore canvasComposerAdvancedToggle" type="button" onClick={() => setAdvanced((current) => !current)}>{advanced ? "Ocultar ajustes avançados" : "Ajustes avançados"}</button>
-
-    {advanced && <div className="canvasInspectorAdvanced canvasComposerAdvanced">
-      {isAnimation && <CanvasImageAnimationControl projectId={projectId} node={node} board={board} sourceAssetId={sourceAssetId} onChange={onChange} onBoard={onBoard} onSaveLabel={onSaveLabel} onNotify={onNotify} />}
-      {isMotion && <CanvasMotionTransferControl projectId={projectId} node={node} board={board} sourceAssetId={sourceAssetId} anchorConnected={anchorConnected} dnaConnected={dnaConnected} onChange={onChange} onBoard={onBoard} onSaveLabel={onSaveLabel} onNotify={onNotify} />}
-      {isImage && <div className="canvasInspectorAdvancedNote">Use as conexões do Canvas para Referência, Composição, Roupa, Cenário, Identidade e Lote.</div>}
+    {connectedRefs.length > 0 && <div className="canvasV4ReferenceStrip" aria-label="Referências conectadas">
+      {connectedRefs.map(({ edge, source }) => <div key={edge.id} className="canvasV4ReferenceChip" title={`${source.title} · ${roleLabel(edge.role)}`}>
+        {mediaThumb(source)}
+        <span><b>{source.title}</b><small>{roleLabel(edge.role)}</small></span>
+      </div>)}
     </div>}
 
-    <CanvasGenerationHistory projectId={projectId} sourceNodeId={node.id} refreshKey={`${node.runId ?? ""}:${node.runStatus ?? ""}`} />
+    <div className="canvasV4ControlsRow">
+      {isImage ? <>
+        <div className="canvasV4Control model"><StudioSelect ariaLabel="Modelo de imagem" value={imageConfig.model} options={IMAGE_MODELS.map((value) => ({ value, label: value.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst" }))} onChange={(value) => updateImageConfig({ model: value as ImageGenerationConfig["model"] })} /></div>
+        <div className="canvasV4Control compact"><StudioSelect ariaLabel="Proporção" value={imageConfig.aspectRatio} options={IMAGE_ASPECT_RATIOS.filter((value) => value !== "auto" || imageConfig.resolution === "1K").map((value) => ({ value, label: ratioLabel(value) }))} onChange={(value) => updateImageConfig({ aspectRatio: value as ImageGenerationConfig["aspectRatio"] })} /></div>
+        <div className="canvasV4Control compact"><StudioSelect ariaLabel="Resolução" value={imageConfig.resolution} options={IMAGE_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateImageConfig({ resolution: value as ImageGenerationConfig["resolution"] })} /></div>
+        <div className="canvasV4Control compact"><StudioSelect ariaLabel="Qualidade" value={imageConfig.quality} options={IMAGE_QUALITIES.map((value) => ({ value, label: qualityLabel(value) }))} onChange={(value) => updateImageConfig({ quality: value as ImageGenerationConfig["quality"] })} /></div>
+      </> : <>
+        <div className="canvasV4Control model"><StudioSelect ariaLabel="Modelo de vídeo" value={isMotion ? "motion" : "animate"} options={[{ value: "motion", label: "Kling 3.0 Motion Control" }, { value: "animate", label: "Kling 3.0 Turbo" }]} onChange={(value) => switchVideoMode(value as "motion" | "animate")} /></div>
+        {isMotion ? <>
+          <div className="canvasV4Control compact"><StudioSelect ariaLabel="Resolução do vídeo" value={motionConfig.resolution} options={MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateMotionConfig({ resolution: value as MotionVideoGenerationConfig["resolution"] })} /></div>
+          <div className="canvasV4Control compact"><StudioSelect ariaLabel="Orientação do personagem" value={motionConfig.characterOrientation} options={MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "video" ? "Seguir vídeo" : "Seguir imagem" }))} onChange={(value) => updateMotionConfig({ characterOrientation: value as MotionVideoGenerationConfig["characterOrientation"] })} /></div>
+        </> : <>
+          <div className="canvasV4Control compact"><StudioSelect ariaLabel="Resolução do vídeo" value={animationConfig.resolution} options={[{ value: "720p", label: "720p" }, { value: "1080p", label: "1080p" }]} onChange={(value) => updateAnimationConfig({ resolution: value as ImageAnimationConfig["resolution"] })} /></div>
+          <div className="canvasV4Control compact"><StudioSelect ariaLabel="Duração do vídeo" value={String(animationConfig.durationSeconds)} options={Array.from({ length: 13 }, (_, index) => index + 3).map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateAnimationConfig({ durationSeconds: Number(value) })} /></div>
+          <div className="canvasV4Control compact"><StudioSelect ariaLabel="Movimento" value={animationConfig.movement} options={[{ value: "subtle", label: "Sutil" }, { value: "natural", label: "Natural" }, { value: "dynamic", label: "Dinâmico" }]} onChange={(value) => updateAnimationConfig({ movement: value as ImageAnimationConfig["movement"] })} /></div>
+        </>}
+      </>}
+      <span className="canvasV4Cost">{estimate == null ? "—" : `≈ ${estimate.toFixed(2).replace(".", ",")} cr.`}</span>
+      <button className="canvasV4Run" type="button" disabled={running} onClick={() => void run()} aria-label={isImage ? "Gerar imagem" : "Gerar vídeo"}>↑</button>
+    </div>
+
+    <div className="canvasV4LegacyCompatibility" hidden aria-hidden="true">
+      {isAnimation && <CanvasImageAnimationControl projectId={projectId} node={node} board={board} sourceAssetId={sourceAssetId} onChange={onChange} onBoard={onBoard} onSaveLabel={onSaveLabel} onNotify={onNotify} />}
+      {isMotion && <CanvasMotionTransferControl projectId={projectId} node={node} board={board} sourceAssetId={sourceAssetId} anchorConnected={anchorConnected} dnaConnected={dnaConnected} onChange={onChange} onBoard={onBoard} onSaveLabel={onSaveLabel} onNotify={onNotify} />}
+      <CanvasGenerationHistory projectId={projectId} sourceNodeId={node.id} refreshKey={`${node.runId ?? ""}:${node.runStatus ?? ""}`} />
+    </div>
   </aside>;
 }

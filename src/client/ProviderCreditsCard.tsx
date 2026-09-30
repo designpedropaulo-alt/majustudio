@@ -4,6 +4,8 @@ import "./canvas-v2.css";
 import "./canvas-nodes-v3.css";
 import "./canvas-zoom.css";
 import "./provider-credits.css";
+import "./canvas-v4-studio.css";
+import "./canvas-v4-studio-fixes.css";
 
 type BalancePayload = {
   provider?: string;
