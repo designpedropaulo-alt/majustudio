@@ -1,0 +1,55 @@
+/* Contextual actions for selected media nodes — keeps the Canvas media-first. */
+.contextualCanvas .canvasMediaContextBar {
+  position:absolute;
+  z-index:28;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:6px;
+  border:1px solid color-mix(in srgb, var(--border, #d8d8d8) 84%, transparent);
+  border-radius:14px;
+  background:color-mix(in srgb, var(--surface, #fff) 94%, transparent);
+  box-shadow:0 10px 28px rgba(28, 32, 40, .12);
+  backdrop-filter:blur(14px);
+  transform:translate(-50%, -100%);
+}
+
+.contextualCanvas .canvasMediaContextBar button {
+  min-height:30px;
+  border:0;
+  border-radius:9px;
+  padding:0 10px;
+  background:transparent;
+  color:var(--text, #252525);
+  font:600 11px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  white-space:nowrap;
+  cursor:pointer;
+}
+
+.contextualCanvas .canvasMediaContextBar button:hover {
+  background:var(--surface-soft, rgba(0, 0, 0, .055));
+}
+
+.contextualCanvas .canvasMediaContextBar button.primary {
+  background:var(--accent, #242424);
+  color:var(--accent-contrast, #fff);
+}
+
+.contextualCanvas .canvasMediaContextBar .canvasMediaContextLabel {
+  padding:0 4px 0 6px;
+  color:var(--muted, #777);
+  font:600 10px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  white-space:nowrap;
+}
+
+@media (max-width: 760px) {
+  .contextualCanvas .canvasMediaContextBar {
+    max-width:calc(100vw - 20px);
+    overflow-x:auto;
+    justify-content:flex-start;
+  }
+
+  .contextualCanvas .canvasMediaContextBar .canvasMediaContextLabel {
+    display:none;
+  }
+}
