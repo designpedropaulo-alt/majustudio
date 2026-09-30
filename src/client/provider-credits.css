@@ -30,57 +30,6 @@
 .providerCreditsFoot { margin-top:11px; padding:8px 9px; border-radius:10px; background:color-mix(in srgb,var(--surface-2) 92%,var(--surface)); color:var(--muted); font-size:8px; }
 .providerCreditsCard.isUnavailable { box-shadow:0 10px 24px rgba(18,18,18,.06),0 1px 2px rgba(18,18,18,.02); }
 
-/* Keep the full zoom control visible; only align and normalize spacing. */
-.canvasPage.contextualCanvas .canvasZoom {
-  left:82px !important;
-  right:auto !important;
-  bottom:14px !important;
-  top:auto !important;
-  box-sizing:border-box !important;
-  width:max-content !important;
-  min-width:0 !important;
-  max-width:none !important;
-  height:36px !important;
-  padding:3px 4px !important;
-  gap:0 !important;
-  overflow:visible !important;
-  border-radius:12px !important;
-  border:1px solid color-mix(in srgb,var(--line) 88%,transparent) !important;
-  background:color-mix(in srgb,var(--surface) 97%,transparent) !important;
-  box-shadow:0 8px 22px rgba(18,18,18,.07) !important;
-  backdrop-filter:blur(16px);
-  display:flex !important;
-  align-items:center !important;
-}
-.canvasPage.contextualCanvas .canvasZoom button {
-  width:auto !important;
-  min-width:28px !important;
-  height:28px !important;
-  padding:0 6px !important;
-  opacity:1 !important;
-  overflow:visible !important;
-  pointer-events:auto !important;
-  border-radius:8px !important;
-  font-size:10px !important;
-  display:grid !important;
-  place-items:center !important;
-}
-.canvasPage.contextualCanvas .canvasZoom > span {
-  flex:0 0 42px !important;
-  min-width:42px !important;
-  padding:0 2px !important;
-  text-align:center !important;
-  color:var(--muted);
-  font-size:10px;
-  line-height:28px !important;
-  font-variant-numeric:tabular-nums;
-}
-.canvasPage.contextualCanvas .canvasZoom .fit {
-  min-width:50px !important;
-  padding-inline:7px !important;
-}
-
 @media (max-width:760px) {
   .providerCreditsCard { right:10px; bottom:58px; width:204px; padding:12px; }
-  .canvasPage.contextualCanvas .canvasZoom { left:10px !important; height:36px !important; }
 }
