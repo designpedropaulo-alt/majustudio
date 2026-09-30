@@ -6,6 +6,8 @@ const inspector = fs.readFileSync("src/client/CanvasContextInspector.tsx", "utf8
 const css = fs.readFileSync("src/client/canvas-contextual.css", "utf8");
 const recoveryCss = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
 const mediaCss = fs.readFileSync("src/client/canvas-media.css", "utf8");
+const densityCss = fs.readFileSync("src/client/canvas-density.css", "utf8");
+const main = fs.readFileSync("src/client/main.tsx", "utf8");
 const sharedCanvas = fs.readFileSync("src/shared/canvas.ts", "utf8");
 
 describe("contextual Canvas UI", () => {
@@ -66,5 +68,18 @@ describe("contextual Canvas UI", () => {
     expect(mediaCss).toContain("padding: 0 10px 12px !important");
     expect(mediaCss).toContain("margin-top: 14px");
     expect(mediaCss).toContain("margin-top: 13px");
+  });
+
+  it("applies one spacing and typography scale to every Canvas node", () => {
+    expect(main).toContain('import "./canvas-density.css"');
+    expect(densityCss).toContain(".contextualCanvas .canvasNodeHeader");
+    expect(densityCss).toContain("padding: 8px 10px");
+    expect(densityCss).toContain(".contextualCanvas .canvasNodeBody");
+    expect(densityCss).toContain("padding: 2px 10px 12px");
+    expect(densityCss).toContain(".contextualCanvas .canvasCompactSummary");
+    expect(densityCss).toContain(".contextualCanvas .canvasActionButton");
+    expect(densityCss).toContain("font-size: 7px");
+    expect(densityCss).toContain(".contextualCanvas .canvasSetting .studioSelectTrigger");
+    expect(densityCss).toContain("font-size: 7.5px");
   });
 });

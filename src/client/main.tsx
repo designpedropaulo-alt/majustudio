@@ -7,6 +7,7 @@ import { CanvasPage } from "./CanvasPage";
 import { HomeWorkspace } from "./HomeWorkspace";
 import "./styles.css";
 import "./projects.css";
+import "./canvas-density.css";
 
 type Theme = "light" | "dark";
 type Page = "home" | "projects" | "library" | "dna" | "canvas";
