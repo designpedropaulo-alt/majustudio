@@ -25,7 +25,7 @@ describe("resumable generation jobs", () => {
 
   it("keeps timed-out jobs persisted so a later page load can resume them", () => {
     expect(client).toContain("rememberJob(args.projectId, args.sourceNodeId, args.kind, args.payload)");
-    expect(client).toContain("const completed = await waitForTerminalJob(args.payload, args.fallbackError)");
+    expect(client).toContain("const completed = await waitForTerminalJob(args.payload, args.fallbackError, args.onStatus)");
     expect(client).toContain("clearActiveGeneration(args.projectId, args.sourceNodeId, args.kind)");
   });
 });
