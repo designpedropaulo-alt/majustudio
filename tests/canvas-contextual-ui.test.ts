@@ -5,6 +5,7 @@ const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 const inspector = fs.readFileSync("src/client/CanvasContextInspector.tsx", "utf8");
 const css = fs.readFileSync("src/client/canvas-contextual.css", "utf8");
 const recoveryCss = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
+const mediaCss = fs.readFileSync("src/client/canvas-media.css", "utf8");
 const sharedCanvas = fs.readFileSync("src/shared/canvas.ts", "utf8");
 
 describe("contextual Canvas UI", () => {
@@ -56,5 +57,14 @@ describe("contextual Canvas UI", () => {
     }
     expect(sharedCanvas).toContain("canvasRolesForTarget");
     expect(sharedCanvas).toContain("defaultCanvasEdgeRole");
+  });
+
+  it("keeps breathing room inside the upload node", () => {
+    expect(mediaCss).toContain(".contextualCanvas .canvasNode-upload .canvasNodeHeader");
+    expect(mediaCss).toContain("padding: 4px 10px 10px !important");
+    expect(mediaCss).toContain(".contextualCanvas .canvasNode-upload .canvasNodeBody");
+    expect(mediaCss).toContain("padding: 0 10px 12px !important");
+    expect(mediaCss).toContain("margin-top: 14px");
+    expect(mediaCss).toContain("margin-top: 13px");
   });
 });
