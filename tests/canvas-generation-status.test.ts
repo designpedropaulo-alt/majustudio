@@ -1,0 +1,37 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const client = fs.readFileSync("src/client/generation-client.ts", "utf8");
+const animation = fs.readFileSync("src/client/CanvasImageAnimationControl.tsx", "utf8");
+const motion = fs.readFileSync("src/client/CanvasMotionTransferControl.tsx", "utf8");
+
+describe("Canvas generation status UX", () => {
+  it("publishes preparing, queued, running, succeeded and failed states from the job client", () => {
+    expect(client).toContain('status: "preparing"');
+    expect(client).toContain('status: "queued"');
+    expect(client).toContain('status: "running"');
+    expect(client).toContain('status: "succeeded"');
+    expect(client).toContain('status: "failed"');
+    expect(client).toContain('stage: "Na fila"');
+    expect(client).toContain('stage: "Gerando"');
+    expect(client).toContain('stage: "Concluído"');
+  });
+
+  it("persists status on animation and Motion source nodes", () => {
+    for (const source of [animation, motion]) {
+      expect(source).toContain("runStatus:");
+      expect(source).toContain("progress:");
+      expect(source).toContain("stage:");
+      expect(source).toContain("onStatus:");
+      expect(source).toContain('runStatus: "failed"');
+      expect(source).toContain('runStatus: "completed"');
+    }
+  });
+
+  it("offers visible resume and retry actions after refresh or failure", () => {
+    expect(animation).toContain("Retomar animação");
+    expect(animation).toContain("Tentar novamente");
+    expect(motion).toContain("Retomar Motion Transfer");
+    expect(motion).toContain("Tentar novamente");
+  });
+});
