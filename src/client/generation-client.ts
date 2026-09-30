@@ -6,8 +6,38 @@ import type { GenerationJob, GenerationResult } from "../shared/generation-execu
 type PreflightResponse = { preflight?: GenerationPreflightSnapshot; error?: string };
 type JobResponse = { job?: GenerationJob; result?: GenerationResult | null; error?: string };
 
+const JOB_POLL_INTERVAL_MS = 1_200;
+const JOB_POLL_TIMEOUT_MS = 10 * 60_000;
+
 async function json<T>(response: Response): Promise<T> {
   return await response.json() as T;
+}
+
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function waitForTerminalJob(initial: JobResponse, fallbackError: string): Promise<{ job: GenerationJob; result: GenerationResult }> {
+  if (!initial.job) throw new Error(initial.error || fallbackError);
+  let payload = initial;
+  const deadline = Date.now() + JOB_POLL_TIMEOUT_MS;
+
+  while (true) {
+    const job = payload.job;
+    if (!job) throw new Error(payload.error || fallbackError);
+    if (job.status === "failed") throw new Error(job.errorCode || payload.error || fallbackError);
+    if (job.status === "succeeded") {
+      if (!payload.result) throw new Error(`${fallbackError}_result_missing`);
+      return { job, result: payload.result };
+    }
+    if (job.status !== "queued" && job.status !== "running") throw new Error(payload.error || fallbackError);
+    if (Date.now() >= deadline) throw new Error(`${fallbackError}_timeout`);
+
+    await sleep(JOB_POLL_INTERVAL_MS);
+    const response = await fetch(`/api/generation-jobs/${encodeURIComponent(job.id)}`, { cache: "no-store" });
+    payload = await json<JobResponse>(response);
+    if (!response.ok && !payload.job) throw new Error(payload.error || `${fallbackError}_status_failed`);
+  }
 }
 
 async function preparePreflight(args: { projectId: string; sourceNodeId: string; board: CanvasBoard }) {
@@ -52,10 +82,9 @@ export async function executeCanvasImageGeneration(args: {
     body: JSON.stringify({ preflightId: preflight.id, idempotencyKey: `canvas:${args.sourceNodeId}:${preflight.id}` }),
   });
   const jobPayload = await json<JobResponse>(jobResponse);
-  if (!jobResponse.ok || !jobPayload.job || !jobPayload.result || jobPayload.job.status !== "succeeded") {
-    throw new Error(jobPayload.job?.errorCode || jobPayload.error || "generation_failed");
-  }
-  return { board: await reloadCanvas(args.projectId), job: jobPayload.job, result: jobPayload.result };
+  if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "generation_failed");
+  const completed = await waitForTerminalJob(jobPayload, "generation_failed");
+  return { board: await reloadCanvas(args.projectId), ...completed };
 }
 
 export async function executeCanvasVideoReplication(args: {
@@ -71,10 +100,9 @@ export async function executeCanvasVideoReplication(args: {
     body: JSON.stringify({ preflightId: preflight.id, idempotencyKey: `canvas-motion:${args.sourceNodeId}:${preflight.id}` }),
   });
   const jobPayload = await json<JobResponse>(jobResponse);
-  if (!jobResponse.ok || !jobPayload.job || !jobPayload.result || jobPayload.job.status !== "succeeded") {
-    throw new Error(jobPayload.job?.errorCode || jobPayload.error || "motion_transfer_failed");
-  }
-  return { board: await reloadCanvas(args.projectId), job: jobPayload.job, result: jobPayload.result };
+  if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "motion_transfer_failed");
+  const completed = await waitForTerminalJob(jobPayload, "motion_transfer_failed");
+  return { board: await reloadCanvas(args.projectId), ...completed };
 }
 
 export async function executeCanvasImageAnimation(args: {
@@ -95,8 +123,7 @@ export async function executeCanvasImageAnimation(args: {
     }),
   });
   const jobPayload = await json<JobResponse>(jobResponse);
-  if (!jobResponse.ok || !jobPayload.job || !jobPayload.result || jobPayload.job.status !== "succeeded") {
-    throw new Error(jobPayload.job?.errorCode || jobPayload.error || "image_animation_failed");
-  }
-  return { board: await reloadCanvas(args.projectId), job: jobPayload.job, result: jobPayload.result };
+  if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "image_animation_failed");
+  const completed = await waitForTerminalJob(jobPayload, "image_animation_failed");
+  return { board: await reloadCanvas(args.projectId), ...completed };
 }
