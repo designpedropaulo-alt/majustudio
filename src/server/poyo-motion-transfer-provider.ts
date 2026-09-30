@@ -81,7 +81,9 @@ export class PoyoKlingMotionTransferProvider implements MotionTransferProvider {
       resolution: config.resolution,
       character_orientation: config.characterOrientation,
     };
-    if (request.prompt.trim()) input.prompt = request.prompt.trim().slice(0, 2500);
+    // Motion Transfer is intentionally reference-driven. The connected video is the motion authority.
+    // We keep the Canvas prompt for audit/history, but do not forward creative text to the provider,
+    // because prompt guidance can introduce gestures or actions that are not present in the source clip.
 
     const submit = await fetch(`${base}/api/generate/submit`, {
       method: "POST",
@@ -145,6 +147,8 @@ export class PoyoKlingMotionTransferProvider implements MotionTransferProvider {
         sourceDurationSeconds: inputs.sourceVideo.durationSeconds,
         outputDurationSeconds: durationSeconds,
         transientProviderUrl: true,
+        motionAuthority: "reference_video",
+        creativePromptForwarded: false,
       },
     };
   }
