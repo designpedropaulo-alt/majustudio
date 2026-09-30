@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import "./canvas-v2.css";
 import "./canvas-nodes-v3.css";
 import "./canvas-zoom.css";
@@ -65,6 +66,7 @@ export function ProviderCreditsCard() {
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(Boolean(initial));
   const [retryAt, setRetryAt] = useState<Date | null>(null);
+  const [topbarHost, setTopbarHost] = useState<HTMLElement | null>(null);
 
   const applyBalance = useCallback((payload: BalancePayload) => {
     if (typeof payload.credits !== "number") return false;
@@ -103,6 +105,7 @@ export function ProviderCreditsCard() {
     }
   }, [applyBalance, retryAt]);
 
+  useEffect(() => { setTopbarHost(document.querySelector<HTMLElement>(".canvasTopActions")); }, []);
   useEffect(() => { void requestBalance(false); }, [requestBalance]);
 
   useEffect(() => {
@@ -118,17 +121,16 @@ export function ProviderCreditsCard() {
   const errorText = readableError(error, retryAt);
   const statusLabel = loading ? "consultando" : coolingDown ? "aguarde" : unavailable ? "sem saldo" : stale ? "último saldo" : "ao vivo";
 
-  return (
+  const card = (
     <aside data-provider-credits-card className={`providerCreditsCard ${unavailable ? "isUnavailable" : ""}`} aria-live="polite">
       <div className="providerCreditsHead">
         <div className="providerCreditsLabel">Créditos {provider}</div>
         <div className={`providerCreditsLive ${unavailable ? "offline" : stale ? "stale" : ""}`}><i /><span>{statusLabel}</span></div>
       </div>
-      {credits === null ? (
-        <div className="providerCreditsValue providerCreditsValueEmpty">Saldo indisponível</div>
-      ) : (
-        <div className="providerCreditsValue">{formatCredits(credits)} <span>créditos</span></div>
-      )}
+      <div className={`providerCreditsValue ${unavailable ? "providerCreditsValueEmpty" : ""}`}>
+        {credits === null ? "" : formatCredits(credits)}
+        {credits !== null && <span> créditos</span>}
+      </div>
       <div className="providerCreditsMeta">
         <span title={error || undefined}>
           {loading ? "consultando provider…" : errorText || (updatedAt ? `${stale ? "último saldo" : "atualizado"} · ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "sem leitura ainda")}
@@ -138,4 +140,6 @@ export function ProviderCreditsCard() {
       {credits !== null && <div className="providerCreditsFoot">Saldo disponível para gerações</div>}
     </aside>
   );
+
+  return topbarHost ? createPortal(card, topbarHost) : null;
 }
