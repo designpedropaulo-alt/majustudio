@@ -1,28 +1,70 @@
 .providerCreditsCard {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  right: 14px;
+  bottom: 14px;
   z-index: 10000;
-  width: 268px;
-  padding: 16px;
+  width: 224px;
+  padding: 13px;
   border: 1px solid color-mix(in srgb,var(--line) 88%,transparent);
-  border-radius: 17px;
+  border-radius: 15px;
   background: color-mix(in srgb,var(--surface) 97%,transparent);
   color: var(--text);
-  box-shadow: 0 14px 36px rgba(18,18,18,.09), 0 1px 2px rgba(18,18,18,.03);
+  box-shadow: 0 12px 30px rgba(18,18,18,.08), 0 1px 2px rgba(18,18,18,.03);
   backdrop-filter: blur(18px);
   font-family: inherit;
   user-select: none;
 }
 .providerCreditsHead,.providerCreditsMeta { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.providerCreditsLabel { color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
-.providerCreditsLive { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:9px; }
-.providerCreditsLive i { width:7px; height:7px; border-radius:999px; background:#67b985; box-shadow:0 0 0 3px rgba(103,185,133,.08); }
-.providerCreditsLive.error i { background:#b55a52; box-shadow:0 0 0 3px rgba(181,90,82,.08); }
-.providerCreditsValue { margin-top:8px; font-size:29px; font-weight:700; line-height:1.05; letter-spacing:-.04em; }
-.providerCreditsValue span { color:var(--muted); font-size:11px; font-weight:500; letter-spacing:0; }
-.providerCreditsMeta { margin-top:11px; color:var(--muted); font-size:9px; }
-.providerCreditsMeta button { border:0; background:transparent; color:var(--text); font:inherit; font-weight:600; padding:0; cursor:pointer; }
+.providerCreditsLabel { color:var(--muted); font-size:9px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.providerCreditsLive { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:8.5px; }
+.providerCreditsLive i { width:6px; height:6px; border-radius:999px; background:#67b985; box-shadow:0 0 0 3px rgba(103,185,133,.08); }
+.providerCreditsLive.stale i { background:color-mix(in srgb,var(--muted) 72%,var(--surface)); box-shadow:none; }
+.providerCreditsLive.offline i { background:color-mix(in srgb,var(--muted) 62%,var(--surface)); box-shadow:none; }
+.providerCreditsValue { margin-top:8px; font-size:25px; font-weight:680; line-height:1.08; letter-spacing:-.035em; }
+.providerCreditsValue span { color:var(--muted); font-size:10px; font-weight:500; letter-spacing:0; }
+.providerCreditsValueEmpty { margin-top:10px; color:var(--muted); font-size:13px; font-weight:560; letter-spacing:-.01em; }
+.providerCreditsMeta { margin-top:10px; color:var(--muted); font-size:8.5px; }
+.providerCreditsMeta span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.providerCreditsMeta button { flex:0 0 auto; border:0; background:transparent; color:var(--text); font:inherit; font-weight:650; padding:0; cursor:pointer; }
 .providerCreditsMeta button:disabled { opacity:.45; cursor:default; }
-.providerCreditsFoot { margin-top:13px; padding:10px 11px; border-radius:11px; background:color-mix(in srgb,var(--surface-2) 92%,var(--surface)); color:var(--muted); font-size:8px; }
-@media (max-width:760px) { .providerCreditsCard { right:10px; bottom:62px; width:220px; padding:13px; } }
+.providerCreditsFoot { margin-top:11px; padding:8px 9px; border-radius:10px; background:color-mix(in srgb,var(--surface-2) 92%,var(--surface)); color:var(--muted); font-size:8px; }
+.providerCreditsCard.isUnavailable { box-shadow:0 10px 24px rgba(18,18,18,.06),0 1px 2px rgba(18,18,18,.02); }
+
+/* Compact Canvas utility bar. Kept after Canvas V2 so the final chrome stays aligned. */
+.canvasPage.contextualCanvas .canvasZoom {
+  min-width: 0 !important;
+  width: max-content !important;
+  height: 38px !important;
+  padding: 3px 4px !important;
+  gap: 0 !important;
+  border-radius: 12px !important;
+  border: 1px solid color-mix(in srgb,var(--line) 88%,transparent) !important;
+  background: color-mix(in srgb,var(--surface) 97%,transparent) !important;
+  box-shadow: 0 8px 22px rgba(18,18,18,.07) !important;
+  backdrop-filter: blur(16px);
+}
+.canvasPage.contextualCanvas .canvasZoom button {
+  height: 30px !important;
+  min-width: 28px !important;
+  padding: 0 7px !important;
+  border-radius: 9px !important;
+  font-size: 10.5px !important;
+}
+.canvasPage.contextualCanvas .canvasZoom > span {
+  min-width: 40px;
+  padding: 0 4px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.canvasPage.contextualCanvas .canvasZoom .fit {
+  min-width: 48px !important;
+  padding-inline: 8px !important;
+}
+
+@media (max-width:760px) {
+  .providerCreditsCard { right:10px; bottom:58px; width:204px; padding:12px; }
+  .canvasPage.contextualCanvas .canvasZoom { height:36px !important; }
+  .canvasPage.contextualCanvas .canvasZoom button { height:28px !important; }
+}
