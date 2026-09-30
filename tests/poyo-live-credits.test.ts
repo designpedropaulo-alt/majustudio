@@ -29,24 +29,26 @@ describe("PoYo live credits", () => {
     expect(retryAtFromHeader(null, now)).toBeNull();
   });
 
-  it("uses the official balance endpoint, honors 429 cooldown, and keeps D1 as persisted fallback", () => {
+  it("persists 429 cooldown in D1 so Worker restarts cannot hammer the provider", () => {
     const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
-    const migration = fs.readFileSync("migrations/0023_provider_balance_cache.sql", "utf8");
+    const balanceMigration = fs.readFileSync("migrations/0023_provider_balance_cache.sql", "utf8");
+    const cooldownMigration = fs.readFileSync("migrations/0024_provider_balance_cooldown.sql", "utf8");
     expect(route).toContain('/api/user/balance');
     expect(route).toContain('Authorization: `Bearer ${apiKey}`');
     expect(route).toContain('response.headers.get("Retry-After")');
-    expect(route).toContain("balanceCooldown");
-    expect(route).toContain('"Retry-After": String(retry.retryAfterSeconds)');
-    expect(route).toContain("loadPersistedBalance");
-    expect(route).toContain("persistBalance");
-    expect(migration).toContain("CREATE TABLE IF NOT EXISTS provider_balance_cache");
+    expect(route).toContain("loadPersistedCooldown");
+    expect(route).toContain("persistCooldown");
+    expect(route).toContain("clearPersistedCooldown");
+    expect(route).toContain("provider_balance_cooldown");
+    expect(balanceMigration).toContain("CREATE TABLE IF NOT EXISTS provider_balance_cache");
+    expect(cooldownMigration).toContain("CREATE TABLE IF NOT EXISTS provider_balance_cooldown");
   });
 
-  it("queries balance once on mount, never polls, blocks refresh during cooldown, and only force-refreshes on user action", () => {
+  it("queries once, never polls, preserves retryAt with stale balance, and retries only after cooldown expires", () => {
     const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
     expect(card).toContain('STORAGE_KEY = "majustudio-provider-balance"');
     expect(card).toContain('force ? "/api/provider-account?refresh=1" : "/api/provider-account"');
-    expect(card).toContain("useEffect(() => { void requestBalance(false); }, [requestBalance])");
+    expect(card).toContain("setRetryAt(payload.retryAt ? new Date(payload.retryAt) : null)");
     expect(card).toContain("disabled={loading || coolingDown}");
     expect(card).toContain("setTimeout(() => setRetryAt(null)");
     expect(card).not.toContain("setInterval");

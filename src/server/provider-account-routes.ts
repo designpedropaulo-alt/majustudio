@@ -5,6 +5,7 @@ type JsonRecord = Record<string, unknown>;
 type BalanceSnapshot = { provider: "poyo"; credits: number; fetchedAt: string; cachedAt: number; cacheKey: string };
 type BalanceCacheRow = { cache_key: string; provider: string; credits: number; fetched_at: string; updated_at: string };
 type BalanceCooldown = { cacheKey: string; retryAt: number };
+type BalanceCooldownRow = { cache_key: string; retry_at: string };
 
 class ProviderBalanceError extends Error {
   constructor(public readonly status: number, public readonly retryAt?: number) {
@@ -129,6 +130,33 @@ async function persistBalance(db: D1Database, snapshot: BalanceSnapshot) {
   ).bind(snapshot.cacheKey, snapshot.provider, snapshot.credits, snapshot.fetchedAt, updatedAt).run();
 }
 
+async function loadPersistedCooldown(db: D1Database, cacheKey: string): Promise<BalanceCooldown | null> {
+  const row = await db.prepare(
+    `SELECT cache_key, retry_at
+     FROM provider_balance_cooldown
+     WHERE cache_key = ?1`
+  ).bind(cacheKey).first<BalanceCooldownRow>();
+  if (!row) return null;
+  const retryAt = Date.parse(row.retry_at);
+  return Number.isFinite(retryAt) ? { cacheKey: row.cache_key, retryAt } : null;
+}
+
+async function persistCooldown(db: D1Database, cooldown: BalanceCooldown) {
+  const retryAt = new Date(cooldown.retryAt).toISOString();
+  const updatedAt = new Date().toISOString();
+  await db.prepare(
+    `INSERT INTO provider_balance_cooldown(cache_key, retry_at, updated_at)
+     VALUES(?1, ?2, ?3)
+     ON CONFLICT(cache_key) DO UPDATE SET
+       retry_at = excluded.retry_at,
+       updated_at = excluded.updated_at`
+  ).bind(cooldown.cacheKey, retryAt, updatedAt).run();
+}
+
+async function clearPersistedCooldown(db: D1Database, cacheKey: string) {
+  await db.prepare(`DELETE FROM provider_balance_cooldown WHERE cache_key = ?1`).bind(cacheKey).run();
+}
+
 async function fetchBalance(base: string, apiKey: string, cacheKey: string): Promise<BalanceSnapshot> {
   const response = await fetch(`${base}/api/user/balance`, {
     headers: { Authorization: `Bearer ${apiKey}`, "X-PoYo-Source": "majustudio" },
@@ -165,8 +193,11 @@ providerAccountRoutes.get("/provider-account", async (c) => {
 
   const memoryCached = balanceSnapshot?.cacheKey === cacheKey ? balanceSnapshot : null;
   const persisted = memoryCached ?? await loadPersistedBalance(c.env.DB, cacheKey);
+  const memoryCooldown = balanceCooldown?.cacheKey === cacheKey ? balanceCooldown : null;
+  const persistedCooldown = memoryCooldown ?? await loadPersistedCooldown(c.env.DB, cacheKey);
 
-  if (balanceCooldown?.cacheKey === cacheKey && balanceCooldown.retryAt > now) {
+  if (persistedCooldown && persistedCooldown.retryAt > now) {
+    balanceCooldown = persistedCooldown;
     if (persisted) {
       balanceSnapshot = persisted;
       return c.json({
@@ -176,15 +207,20 @@ providerAccountRoutes.get("/provider-account", async (c) => {
         cached: true,
         stale: true,
         warning: "provider_balance_429",
-        retryAt: new Date(balanceCooldown.retryAt).toISOString(),
-        retryAfterSeconds: Math.max(1, Math.ceil((balanceCooldown.retryAt - now) / 1000)),
+        retryAt: new Date(persistedCooldown.retryAt).toISOString(),
+        retryAfterSeconds: Math.max(1, Math.ceil((persistedCooldown.retryAt - now) / 1000)),
       }, 200, { "Cache-Control": "private, max-age=30" });
     }
-    const retry = retryPayload(balanceCooldown.retryAt);
+    const retry = retryPayload(persistedCooldown.retryAt);
     return c.json(retry, 429, {
       "Cache-Control": "no-store",
       "Retry-After": String(retry.retryAfterSeconds),
     });
+  }
+
+  if (persistedCooldown && persistedCooldown.retryAt <= now) {
+    balanceCooldown = null;
+    await clearPersistedCooldown(c.env.DB, cacheKey);
   }
 
   if (!forceRefresh && persisted && now - persisted.cachedAt < BALANCE_TTL_MS) {
@@ -206,7 +242,10 @@ providerAccountRoutes.get("/provider-account", async (c) => {
     const fresh = await balanceRequest;
     balanceCooldown = null;
     balanceSnapshot = fresh;
-    await persistBalance(c.env.DB, fresh);
+    await Promise.all([
+      persistBalance(c.env.DB, fresh),
+      clearPersistedCooldown(c.env.DB, cacheKey),
+    ]);
     return c.json({ provider: fresh.provider, credits: fresh.credits, fetchedAt: fresh.fetchedAt, cached: false }, 200, {
       "Cache-Control": "private, max-age=30",
     });
@@ -216,6 +255,7 @@ providerAccountRoutes.get("/provider-account", async (c) => {
 
     if (providerError?.status === 429 && providerError.retryAt) {
       balanceCooldown = { cacheKey, retryAt: providerError.retryAt };
+      await persistCooldown(c.env.DB, balanceCooldown);
     }
 
     const fallback = persisted ?? await loadPersistedBalance(c.env.DB, cacheKey);
