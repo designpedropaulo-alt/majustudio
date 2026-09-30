@@ -1,14 +1,14 @@
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 describe("Canvas Nodes V3", () => {
   it("loads the V3 layer from the Canvas shell dependency", () => {
-    const credits = readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
+    const credits = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
     expect(credits).toContain('import "./canvas-nodes-v3.css"');
   });
 
   it("promotes media nodes and keeps action nodes compact", () => {
-    const css = readFileSync("src/client/canvas-nodes-v3.css", "utf8");
+    const css = fs.readFileSync("src/client/canvas-nodes-v3.css", "utf8");
     expect(css).toContain("--cv3-media-width: 270px");
     expect(css).toContain("--cv3-action-width: 246px");
     expect(css).toContain(".canvasNode-result_image");
@@ -17,7 +17,7 @@ describe("Canvas Nodes V3", () => {
   });
 
   it("keeps the credits card compact in the top-right corner", () => {
-    const css = readFileSync("src/client/provider-credits.css", "utf8");
+    const css = fs.readFileSync("src/client/provider-credits.css", "utf8");
     expect(css).toContain("right: 14px");
     expect(css).toContain("top: 72px");
     expect(css).toContain("bottom: auto");
