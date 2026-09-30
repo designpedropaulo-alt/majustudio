@@ -1,8 +1,9 @@
 import { Hono } from "hono";
-import { parseCanvasBoard, type CanvasBoard, type CanvasNode } from "../shared/canvas";
+import { parseCanvasBoard, type CanvasNode } from "../shared/canvas";
 import type { GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
 import type { GenerationJob, GenerationRequest, GenerationResult } from "../shared/generation-execution";
 import { provenanceFrom } from "../shared/generation-provenance";
+import { appendGeneratedCanvasResult } from "./generation-canvas-append";
 import {
   PoyoKlingImageAnimationProvider,
   estimatedImageAnimationCredits,
@@ -79,20 +80,14 @@ async function loadAnchor(env: Bindings, preflight: GenerationPreflightSnapshot)
   const object = await env.MEDIA.get(asset.r2_key);
   if (!object) throw new Error("animation_anchor_blob_not_found");
   if (object.size > 10 * 1024 * 1024) throw new Error("animation_anchor_too_large");
-  return {
-    bytes: new Uint8Array(await object.arrayBuffer()),
-    mimeType: asset.mime_type.split(";")[0],
-    name: reference.name,
-  };
+  return { bytes: new Uint8Array(await object.arrayBuffer()), mimeType: asset.mime_type.split(";")[0], name: reference.name };
 }
 
 async function runAnimation(env: Bindings, jobId: string, request: GenerationRequest, config: ImageAnimationConfig) {
   const provider = new PoyoKlingImageAnimationProvider({ POYO_API_KEY: env.POYO_API_KEY, POYO_BASE_URL: env.POYO_BASE_URL });
   const estimatedCredits = estimatedImageAnimationCredits(config);
   const startedAt = new Date().toISOString();
-  await env.DB.prepare("UPDATE generation_jobs SET status='running',provider_key=?2,started_at=?3 WHERE id=?1")
-    .bind(jobId, provider.key, startedAt).run();
-
+  await env.DB.prepare("UPDATE generation_jobs SET status='running',provider_key=?2,started_at=?3 WHERE id=?1").bind(jobId, provider.key, startedAt).run();
   let resultKey: string | null = null;
   let libraryKey: string | null = null;
   try {
@@ -106,69 +101,29 @@ async function runAnimation(env: Bindings, jobId: string, request: GenerationReq
     const libraryName = request.prompt.trim().split("\n")[0]?.slice(0, 120) || "Animação MAJU";
     resultKey = `generation-results/${request.projectId}/${jobId}/${resultId}.mp4`;
     libraryKey = `library/video/${libraryAssetId}.mp4`;
-
     await env.MEDIA.put(resultKey, output.bytes, { httpMetadata: { contentType: output.mimeType } });
     await env.MEDIA.put(libraryKey, output.bytes, { httpMetadata: { contentType: output.mimeType } });
-
-    const canvasRow = await env.DB.prepare("SELECT board_json FROM project_canvases WHERE project_id=?1")
-      .bind(request.projectId).first<{ board_json: string }>();
+    const canvasRow = await env.DB.prepare("SELECT board_json FROM project_canvases WHERE project_id=?1").bind(request.projectId).first<{ board_json: string }>();
     const board = canvasRow ? parseCanvasBoard(JSON.parse(canvasRow.board_json)) : null;
     if (!board) throw new Error("canvas_not_saved");
     const source = board.nodes.find((node) => node.id === request.sourceNodeId);
     if (!source) throw new Error("source_node_not_found");
-
     const resultNode: CanvasNode = {
-      id: resultNodeId,
-      kind: "result_video",
-      x: source.x + 360,
-      y: source.y,
-      title: "Resultado animação",
-      text: "",
-      composition: source.composition,
-      clothes: source.clothes,
-      scene: source.scene,
-      identity: request.preflight.controls.identity,
-      assetId: resultId,
-      assetUrl: `/api/generation-results/${resultId}/media`,
-      assetMediaKind: "video",
-      videoEngine: "kling",
-      videoDurationSeconds: output.durationSeconds ?? config.durationSeconds,
-      estimatedCredits,
-      actualCredits,
-      runId: jobId,
-      runStatus: "completed",
-      progress: 100,
-      stage: `Kling 3.0 Turbo · ${config.resolution} · ${config.movement}`,
+      id: resultNodeId, kind: "result_video", x: source.x + 360, y: source.y, title: "Resultado animação", text: "",
+      composition: source.composition, clothes: source.clothes, scene: source.scene, identity: request.preflight.controls.identity,
+      assetId: resultId, assetUrl: `/api/generation-results/${resultId}/media`, assetMediaKind: "video", videoEngine: "kling",
+      videoDurationSeconds: output.durationSeconds ?? config.durationSeconds, estimatedCredits, actualCredits, runId: jobId,
+      runStatus: "completed", progress: 100, stage: `Kling 3.0 Turbo · ${config.resolution} · ${config.movement}`,
     };
-    const next: CanvasBoard = {
-      ...board,
-      nodes: [...board.nodes, resultNode],
-      edges: [...board.edges, { id: crypto.randomUUID(), source: request.sourceNodeId, target: resultNodeId, role: "result" }],
-    };
-
-    const metadata = {
-      ...output.metadata,
-      providerKey: provider.key,
-      animationConfig: config,
-      estimatedCredits,
-      actualCredits,
-      outputDurationSeconds: output.durationSeconds,
-    };
+    const resultEdge = { id: crypto.randomUUID(), source: request.sourceNodeId, target: resultNodeId, role: "result" as const };
+    const metadata = { ...output.metadata, providerKey: provider.key, animationConfig: config, estimatedCredits, actualCredits, outputDurationSeconds: output.durationSeconds };
     const provenance = provenanceFrom(request, resultId, provider.key, metadata);
     provenance.provider.model = config.model;
-
     await env.DB.batch([
-      env.DB.prepare(
-        "INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,NULL,NULL,?9,?10)",
-      ).bind(resultId, jobId, request.projectId, request.sourceNodeId, resultNodeId, resultKey, output.mimeType, output.bytes.byteLength, JSON.stringify(metadata), finishedAt),
-      env.DB.prepare(
-        "INSERT INTO library_assets(id,name,kind,identity_variant,identity_role,mime_type,size_bytes,r2_key,created_at) VALUES(?1,?2,'video',NULL,NULL,?3,?4,?5,?6)",
-      ).bind(libraryAssetId, libraryName, output.mimeType, output.bytes.byteLength, libraryKey, finishedAt),
-      env.DB.prepare(
-        "INSERT INTO generation_provenance(result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-      ).bind(resultId, JSON.stringify(provenance.request), JSON.stringify(request.preflight), provenance.dna ? JSON.stringify(provenance.dna) : null, JSON.stringify(provenance.references), provenance.provider.key, provenance.provider.model, JSON.stringify(provenance.parameters), provenance.createdAt),
-      env.DB.prepare("UPDATE project_canvases SET board_json=?2,version=2,updated_at=?3 WHERE project_id=?1")
-        .bind(request.projectId, JSON.stringify(next), finishedAt),
+      env.DB.prepare("INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,NULL,NULL,?9,?10)").bind(resultId, jobId, request.projectId, request.sourceNodeId, resultNodeId, resultKey, output.mimeType, output.bytes.byteLength, JSON.stringify(metadata), finishedAt),
+      env.DB.prepare("INSERT INTO library_assets(id,name,kind,identity_variant,identity_role,mime_type,size_bytes,r2_key,created_at) VALUES(?1,?2,'video',NULL,NULL,?3,?4,?5,?6)").bind(libraryAssetId, libraryName, output.mimeType, output.bytes.byteLength, libraryKey, finishedAt),
+      env.DB.prepare("INSERT INTO generation_provenance(result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)").bind(resultId, JSON.stringify(provenance.request), JSON.stringify(request.preflight), provenance.dna ? JSON.stringify(provenance.dna) : null, JSON.stringify(provenance.references), provenance.provider.key, provenance.provider.model, JSON.stringify(provenance.parameters), provenance.createdAt),
+      appendGeneratedCanvasResult(env.DB, request.projectId, resultNode, resultEdge, finishedAt),
       env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2 WHERE id=?1").bind(jobId, finishedAt),
     ]);
   } catch (error) {
@@ -176,53 +131,33 @@ async function runAnimation(env: Bindings, jobId: string, request: GenerationReq
     if (libraryKey) await env.MEDIA.delete(libraryKey).catch(() => {});
     const finishedAt = new Date().toISOString();
     const code = error instanceof Error ? error.message.slice(0, 300) : "image_animation_failed";
-    await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1")
-      .bind(jobId, code, finishedAt).run();
+    await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1").bind(jobId, code, finishedAt).run();
     throw error;
   }
 }
 
 imageAnimationRoutes.post("/image-animation-jobs", async (c) => {
   const body: { preflightId?: unknown; idempotencyKey?: unknown; config?: unknown } = await c.req.json().catch(() => ({}));
-  if (typeof body.preflightId !== "string" || typeof body.idempotencyKey !== "string" || !body.idempotencyKey.trim()) {
-    return c.json({ error: "invalid_generation_request" }, 400);
-  }
+  if (typeof body.preflightId !== "string" || typeof body.idempotencyKey !== "string" || !body.idempotencyKey.trim()) return c.json({ error: "invalid_generation_request" }, 400);
   const config = parseImageAnimationConfig(body.config);
   if (!config) return c.json({ error: "invalid_animation_config" }, 400);
-
-  const row = await c.env.DB.prepare("SELECT snapshot_json FROM generation_preflights WHERE id=?1")
-    .bind(body.preflightId).first<PreflightRow>();
+  const row = await c.env.DB.prepare("SELECT snapshot_json FROM generation_preflights WHERE id=?1").bind(body.preflightId).first<PreflightRow>();
   if (!row) return c.json({ error: "preflight_not_found" }, 404);
   let preflight: GenerationPreflightSnapshot;
-  try { preflight = JSON.parse(row.snapshot_json) as GenerationPreflightSnapshot; }
-  catch { return c.json({ error: "invalid_preflight_snapshot" }, 500); }
+  try { preflight = JSON.parse(row.snapshot_json) as GenerationPreflightSnapshot; } catch { return c.json({ error: "invalid_preflight_snapshot" }, 500); }
   if (!preflight.ready) return c.json({ error: "preflight_not_ready", issues: preflight.issues }, 409);
   if (preflight.kind !== "video_animate") return c.json({ error: "video_kind_not_supported" }, 409);
-
-  const existing = await c.env.DB.prepare("SELECT * FROM generation_jobs WHERE project_id=?1 AND idempotency_key=?2")
-    .bind(preflight.projectId, body.idempotencyKey).first<JobRow>();
+  const existing = await c.env.DB.prepare("SELECT * FROM generation_jobs WHERE project_id=?1 AND idempotency_key=?2").bind(preflight.projectId, body.idempotencyKey).first<JobRow>();
   if (existing) {
     if (existing.preflight_id !== preflight.id) return c.json({ error: "idempotency_key_conflict" }, 409);
     const result = await c.env.DB.prepare("SELECT * FROM generation_results WHERE job_id=?1").bind(existing.id).first<ResultRow>();
     return c.json({ job: jobDto(existing), result: result ? resultDto(result) : null, reused: true });
   }
-
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const request: GenerationRequest = {
-    version: 1,
-    projectId: preflight.projectId,
-    preflightId: preflight.id,
-    sourceNodeId: preflight.sourceNodeId,
-    kind: preflight.kind,
-    prompt: preflight.prompt,
-    preflight,
-  };
+  const request: GenerationRequest = { version: 1, projectId: preflight.projectId, preflightId: preflight.id, sourceNodeId: preflight.sourceNodeId, kind: preflight.kind, prompt: preflight.prompt, preflight };
   const requestJson = JSON.stringify({ ...request, animationConfig: config });
-  await c.env.DB.prepare(
-    "INSERT INTO generation_jobs(id,project_id,preflight_id,source_node_id,kind,status,idempotency_key,request_json,created_at) VALUES(?1,?2,?3,?4,?5,'queued',?6,?7,?8)",
-  ).bind(id, preflight.projectId, preflight.id, preflight.sourceNodeId, preflight.kind, body.idempotencyKey, requestJson, now).run();
-
+  await c.env.DB.prepare("INSERT INTO generation_jobs(id,project_id,preflight_id,source_node_id,kind,status,idempotency_key,request_json,created_at) VALUES(?1,?2,?3,?4,?5,'queued',?6,?7,?8)").bind(id, preflight.projectId, preflight.id, preflight.sourceNodeId, preflight.kind, body.idempotencyKey, requestJson, now).run();
   try { await runAnimation(c.env, id, request, config); } catch {}
   const job = await c.env.DB.prepare("SELECT * FROM generation_jobs WHERE id=?1").bind(id).first<JobRow>();
   const result = await c.env.DB.prepare("SELECT * FROM generation_results WHERE job_id=?1").bind(id).first<ResultRow>();
