@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./canvas-v2.css";
+import "./canvas-nodes-v3.css";
 import "./canvas-zoom.css";
 import "./provider-credits.css";
 
