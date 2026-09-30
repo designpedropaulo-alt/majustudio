@@ -1,6 +1,7 @@
 const ERROR_NOT_LOADED = new Error("ffmpeg is not loaded, call `await ffmpeg.load()` first");
 const ERROR_UNKNOWN_MESSAGE_TYPE = new Error("unknown message type");
 const ERROR_IMPORT_FAILURE = new Error("failed to import ffmpeg-core.js");
+const DEFAULT_EXEC_TIMEOUT_MS = 90000;
 
 let ffmpeg;
 
@@ -20,7 +21,7 @@ async function load({ coreURL, wasmURL, workerURL }) {
   return first;
 }
 
-function exec({ args, timeout = -1 }) {
+function exec({ args, timeout = DEFAULT_EXEC_TIMEOUT_MS }) {
   ffmpeg.setTimeout(timeout);
   ffmpeg.exec(...args);
   const ret = ffmpeg.ret;
