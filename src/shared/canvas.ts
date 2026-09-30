@@ -36,6 +36,14 @@ export type CanvasIdentityMode = "maju" | "free";
 export type CanvasRunStatus = "pending" | "claimed" | "running" | "completed" | "partial" | "failed" | "cancelled";
 export type CanvasVideoEngine = "kling" | "seed";
 
+export type CanvasPromptMention = {
+  sourceNodeId: string;
+  sourceKind: CanvasNodeKind;
+  role: CanvasEdgeRole;
+  label: string;
+  assetId?: string;
+};
+
 export type CanvasReferenceItem = {
   id: string;
   name: string;
@@ -60,6 +68,7 @@ export type CanvasNode = {
   y: number;
   title: string;
   text: string;
+  promptMentions?: CanvasPromptMention[];
   composition: Exclude<CanvasImageMode, "replace">;
   clothes: CanvasImageMode;
   scene: CanvasImageMode;
@@ -159,6 +168,30 @@ export function canvasRolesForTarget(target: CanvasNodeKind): CanvasEdgeRole[] {
   return ["result"];
 }
 
+function normalizePromptMentions(value: unknown): CanvasPromptMention[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const mentions: CanvasPromptMention[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as Record<string, unknown>;
+    const sourceNodeId = typeof raw.sourceNodeId === "string" ? raw.sourceNodeId : "";
+    const sourceKind = typeof raw.sourceKind === "string" && Object.prototype.hasOwnProperty.call(TARGETS, raw.sourceKind)
+      ? raw.sourceKind as CanvasNodeKind
+      : null;
+    const role = typeof raw.role === "string" ? raw.role as CanvasEdgeRole : null;
+    const label = typeof raw.label === "string" ? raw.label.trim() : "";
+    if (!sourceNodeId || !sourceKind || !role || !label) continue;
+    mentions.push({
+      sourceNodeId,
+      sourceKind,
+      role,
+      label,
+      assetId: typeof raw.assetId === "string" ? raw.assetId : undefined,
+    });
+  }
+  return mentions.length ? mentions : undefined;
+}
+
 function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
   const id = typeof raw.id === "string" ? raw.id : "";
   const legacyKind = typeof raw.kind === "string" ? raw.kind : "";
@@ -184,6 +217,7 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     y: typeof raw.y === "number" ? raw.y : 0,
     title: typeof raw.title === "string" ? raw.title : kind,
     text: typeof raw.text === "string" ? raw.text : "",
+    promptMentions: normalizePromptMentions(raw.promptMentions),
     composition: raw.composition === "preserve" ? "preserve" : "free",
     clothes: raw.clothes === "preserve" || raw.clothes === "replace" ? raw.clothes : "free",
     scene: raw.scene === "preserve" || raw.scene === "replace" ? raw.scene : "free",
