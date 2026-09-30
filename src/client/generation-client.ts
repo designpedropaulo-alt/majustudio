@@ -2,6 +2,7 @@ import { parseCanvasBoard, type CanvasBoard } from "../shared/canvas";
 import type { ImageAnimationConfig } from "../shared/image-animation-config";
 import type { GenerationPreflightSnapshot } from "../shared/generation";
 import type { GenerationJob, GenerationResult } from "../shared/generation-execution";
+import { GenerationExecutionError, generationExecutionError } from "./generation-error-diagnostics";
 
 type PreflightResponse = { preflight?: GenerationPreflightSnapshot; error?: string };
 type JobResponse = { job?: GenerationJob; result?: GenerationResult | null; error?: string };
@@ -12,6 +13,10 @@ export type GenerationExecutionStatus = {
   progress?: number;
   stage: string;
   jobId?: string;
+  providerKey?: string | null;
+  errorCode?: string;
+  errorCategory?: string;
+  retryable?: boolean;
 };
 type StatusListener = (status: GenerationExecutionStatus) => void;
 
@@ -51,37 +56,51 @@ function clearActiveGeneration(projectId: string, sourceNodeId: string, kind: Ac
   localStorage.removeItem(activeGenerationKey(projectId, sourceNodeId, kind));
 }
 
+function emitFailure(error: unknown, onStatus?: StatusListener, fallbackError = "generation_failed", job?: GenerationJob) {
+  const executionError = generationExecutionError(error, fallbackError, { jobId: job?.id, providerKey: job?.providerKey });
+  onStatus?.({
+    status: "failed",
+    stage: executionError.message,
+    jobId: executionError.jobId,
+    providerKey: executionError.providerKey,
+    errorCode: executionError.code,
+    errorCategory: executionError.category,
+    retryable: executionError.retryable,
+  });
+  return executionError;
+}
+
 function emitJobStatus(job: GenerationJob, onStatus?: StatusListener) {
   if (!onStatus) return;
-  if (job.status === "queued") onStatus({ status: "queued", stage: "Na fila", jobId: job.id });
-  else if (job.status === "running") onStatus({ status: "running", stage: "Gerando", jobId: job.id });
-  else if (job.status === "succeeded") onStatus({ status: "succeeded", progress: 100, stage: "Concluído", jobId: job.id });
-  else if (job.status === "failed") onStatus({ status: "failed", stage: "Erro na geração", jobId: job.id });
+  if (job.status === "queued") onStatus({ status: "queued", stage: "Na fila", jobId: job.id, providerKey: job.providerKey });
+  else if (job.status === "running") onStatus({ status: "running", stage: "Gerando", jobId: job.id, providerKey: job.providerKey });
+  else if (job.status === "succeeded") onStatus({ status: "succeeded", progress: 100, stage: "Concluído", jobId: job.id, providerKey: job.providerKey });
+  else if (job.status === "failed") emitFailure(job.errorCode || "generation_failed", onStatus, "generation_failed", job);
 }
 
 async function fetchJob(jobId: string): Promise<JobResponse> {
   const response = await fetch(`/api/generation-jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" });
   const payload = await json<JobResponse>(response);
-  if (!response.ok && !payload.job) throw new Error(payload.error || "generation_status_failed");
+  if (!response.ok && !payload.job) throw generationExecutionError(payload.error || "generation_status_failed", "generation_status_failed", { jobId });
   return payload;
 }
 
 async function waitForTerminalJob(initial: JobResponse, fallbackError: string, onStatus?: StatusListener): Promise<{ job: GenerationJob; result: GenerationResult }> {
-  if (!initial.job) throw new Error(initial.error || fallbackError);
+  if (!initial.job) throw generationExecutionError(initial.error || fallbackError, fallbackError);
   let payload = initial;
   const deadline = Date.now() + JOB_POLL_TIMEOUT_MS;
 
   while (true) {
     const job = payload.job;
-    if (!job) throw new Error(payload.error || fallbackError);
+    if (!job) throw generationExecutionError(payload.error || fallbackError, fallbackError);
     emitJobStatus(job, onStatus);
-    if (job.status === "failed") throw new Error(job.errorCode || payload.error || fallbackError);
+    if (job.status === "failed") throw generationExecutionError(job.errorCode || payload.error || fallbackError, fallbackError, { jobId: job.id, providerKey: job.providerKey });
     if (job.status === "succeeded") {
-      if (!payload.result) throw new Error(`${fallbackError}_result_missing`);
+      if (!payload.result) throw generationExecutionError(`${fallbackError}_result_missing`, fallbackError, { jobId: job.id, providerKey: job.providerKey });
       return { job, result: payload.result };
     }
-    if (job.status !== "queued" && job.status !== "running") throw new Error(payload.error || fallbackError);
-    if (Date.now() >= deadline) throw new Error(`${fallbackError}_timeout`);
+    if (job.status !== "queued" && job.status !== "running") throw generationExecutionError(payload.error || fallbackError, fallbackError, { jobId: job.id, providerKey: job.providerKey });
+    if (Date.now() >= deadline) throw generationExecutionError(`${fallbackError}_timeout`, fallbackError, { jobId: job.id, providerKey: job.providerKey });
 
     await sleep(JOB_POLL_INTERVAL_MS);
     payload = await fetchJob(job.id);
@@ -94,7 +113,7 @@ async function preparePreflight(args: { projectId: string; sourceNodeId: string;
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ board: args.board }),
   });
-  if (!save.ok) throw new Error("canvas_save_failed");
+  if (!save.ok) throw generationExecutionError("canvas_save_failed");
 
   const response = await fetch("/api/generation-preflights", {
     method: "POST",
@@ -104,17 +123,17 @@ async function preparePreflight(args: { projectId: string; sourceNodeId: string;
   const payload = await json<PreflightResponse>(response);
   if (!response.ok || !payload.preflight) {
     const issue = payload.preflight?.issues?.[0]?.message;
-    throw new Error(issue || payload.error || "preflight_failed");
+    throw generationExecutionError(issue || payload.error || "preflight_failed", "preflight_failed");
   }
   return payload.preflight;
 }
 
 async function reloadCanvas(projectId: string) {
   const response = await fetch(`/api/projects/${projectId}/canvas`, { cache: "no-store" });
-  if (!response.ok) throw new Error("canvas_reload_failed");
+  if (!response.ok) throw generationExecutionError("canvas_reload_failed");
   const payload = await json<{ board?: unknown }>(response);
   const board = parseCanvasBoard(payload.board);
-  if (!board) throw new Error("canvas_reload_invalid");
+  if (!board) throw generationExecutionError("canvas_reload_invalid");
   return board;
 }
 
@@ -137,9 +156,10 @@ async function resumeActiveGeneration(args: {
   }
 
   if (payload.job?.status === "failed") {
-    emitJobStatus(payload.job, args.onStatus);
     clearActiveGeneration(args.projectId, args.sourceNodeId, args.kind);
-    return null;
+    const error = generationExecutionError(payload.job.errorCode || args.fallbackError, args.fallbackError, { jobId: payload.job.id, providerKey: payload.job.providerKey });
+    emitFailure(error, args.onStatus, args.fallbackError, payload.job);
+    throw error;
   }
   if (!payload.job || (payload.job.status !== "queued" && payload.job.status !== "running" && payload.job.status !== "succeeded")) {
     clearActiveGeneration(args.projectId, args.sourceNodeId, args.kind);
@@ -176,6 +196,16 @@ async function completeNewJob(args: {
   return { board: await reloadCanvas(args.projectId), ...completed };
 }
 
+async function executeWithDiagnostics<T>(run: () => Promise<T>, fallbackError: string, onStatus?: StatusListener): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const executionError = error instanceof GenerationExecutionError ? error : generationExecutionError(error, fallbackError);
+    emitFailure(executionError, onStatus, fallbackError, executionError.jobId ? ({ id: executionError.jobId, providerKey: executionError.providerKey } as GenerationJob) : undefined);
+    throw executionError;
+  }
+}
+
 export async function executeCanvasImageGeneration(args: {
   projectId: string;
   sourceNodeId: string;
@@ -183,23 +213,15 @@ export async function executeCanvasImageGeneration(args: {
   onStatus?: StatusListener;
 }): Promise<{ board: CanvasBoard; job: GenerationJob; result: GenerationResult }> {
   args.onStatus?.({ status: "preparing", stage: "Preparando" });
-  try {
+  return executeWithDiagnostics(async () => {
     const resumed = await resumeActiveGeneration({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "image", fallbackError: "generation_failed", onStatus: args.onStatus });
     if (resumed) return resumed;
-
     const preflight = await preparePreflight(args);
-    const jobResponse = await fetch("/api/generation-jobs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ preflightId: preflight.id, idempotencyKey: `canvas:${args.sourceNodeId}:${preflight.id}` }),
-    });
+    const jobResponse = await fetch("/api/generation-jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preflightId: preflight.id, idempotencyKey: `canvas:${args.sourceNodeId}:${preflight.id}` }) });
     const jobPayload = await json<JobResponse>(jobResponse);
-    if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "generation_failed");
+    if (!jobResponse.ok && !jobPayload.job) throw generationExecutionError(jobPayload.error || "generation_failed", "generation_failed");
     return await completeNewJob({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "image", payload: jobPayload, fallbackError: "generation_failed", onStatus: args.onStatus });
-  } catch (error) {
-    args.onStatus?.({ status: "failed", stage: "Erro na geração" });
-    throw error;
-  }
+  }, "generation_failed", args.onStatus);
 }
 
 export async function executeCanvasVideoReplication(args: {
@@ -209,24 +231,16 @@ export async function executeCanvasVideoReplication(args: {
   onStatus?: StatusListener;
 }): Promise<{ board: CanvasBoard; job: GenerationJob; result: GenerationResult }> {
   args.onStatus?.({ status: "preparing", stage: "Preparando" });
-  try {
+  return executeWithDiagnostics(async () => {
     const resumed = await resumeActiveGeneration({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_replicate", fallbackError: "motion_transfer_failed", onStatus: args.onStatus });
     if (resumed) return resumed;
-
     const preflight = await preparePreflight(args);
-    if (preflight.kind !== "video_replicate") throw new Error("invalid_motion_transfer_preflight");
-    const jobResponse = await fetch("/api/video-generation-jobs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ preflightId: preflight.id, idempotencyKey: `canvas-motion:${args.sourceNodeId}:${preflight.id}` }),
-    });
+    if (preflight.kind !== "video_replicate") throw generationExecutionError("invalid_motion_transfer_preflight");
+    const jobResponse = await fetch("/api/video-generation-jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preflightId: preflight.id, idempotencyKey: `canvas-motion:${args.sourceNodeId}:${preflight.id}` }) });
     const jobPayload = await json<JobResponse>(jobResponse);
-    if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "motion_transfer_failed");
+    if (!jobResponse.ok && !jobPayload.job) throw generationExecutionError(jobPayload.error || "motion_transfer_failed", "motion_transfer_failed");
     return await completeNewJob({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_replicate", payload: jobPayload, fallbackError: "motion_transfer_failed", onStatus: args.onStatus });
-  } catch (error) {
-    args.onStatus?.({ status: "failed", stage: "Erro na geração" });
-    throw error;
-  }
+  }, "motion_transfer_failed", args.onStatus);
 }
 
 export async function executeCanvasImageAnimation(args: {
@@ -237,26 +251,18 @@ export async function executeCanvasImageAnimation(args: {
   onStatus?: StatusListener;
 }): Promise<{ board: CanvasBoard; job: GenerationJob; result: GenerationResult }> {
   args.onStatus?.({ status: "preparing", stage: "Preparando" });
-  try {
+  return executeWithDiagnostics(async () => {
     const resumed = await resumeActiveGeneration({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_animate", fallbackError: "image_animation_failed", onStatus: args.onStatus });
     if (resumed) return resumed;
-
     const preflight = await preparePreflight(args);
-    if (preflight.kind !== "video_animate") throw new Error("invalid_image_animation_preflight");
+    if (preflight.kind !== "video_animate") throw generationExecutionError("invalid_image_animation_preflight");
     const jobResponse = await fetch("/api/image-animation-jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        preflightId: preflight.id,
-        idempotencyKey: `canvas-animate:${args.sourceNodeId}:${preflight.id}`,
-        config: args.config,
-      }),
+      body: JSON.stringify({ preflightId: preflight.id, idempotencyKey: `canvas-animate:${args.sourceNodeId}:${preflight.id}`, config: args.config }),
     });
     const jobPayload = await json<JobResponse>(jobResponse);
-    if (!jobResponse.ok && !jobPayload.job) throw new Error(jobPayload.error || "image_animation_failed");
+    if (!jobResponse.ok && !jobPayload.job) throw generationExecutionError(jobPayload.error || "image_animation_failed", "image_animation_failed");
     return await completeNewJob({ projectId: args.projectId, sourceNodeId: args.sourceNodeId, kind: "video_animate", payload: jobPayload, fallbackError: "image_animation_failed", onStatus: args.onStatus });
-  } catch (error) {
-    args.onStatus?.({ status: "failed", stage: "Erro na geração" });
-    throw error;
-  }
+  }, "image_animation_failed", args.onStatus);
 }
