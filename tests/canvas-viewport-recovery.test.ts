@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 const recoveryCss = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
+const canvasV2Css = fs.readFileSync("src/client/canvas-v2.css", "utf8");
+const providerCss = fs.readFileSync("src/client/provider-credits.css", "utf8");
 
 describe("Canvas viewport recovery", () => {
   it("fits actual node bounds instead of resetting blindly to the origin", () => {
@@ -36,14 +38,13 @@ describe("Canvas viewport recovery", () => {
     expect(recoveryCss).toContain("grid-template-columns: repeat(3, minmax(0, 1fr))");
   });
 
-  it("keeps the zoom toolbar content-sized and outside the sidebar", () => {
-    const zoomRule = recoveryCss.match(/\.contextualCanvas \.canvasZoom\s*\{([\s\S]*?)\}/)?.[1] ?? "";
-    expect(zoomRule).toContain("top: auto !important");
-    expect(zoomRule).toContain("right: auto !important");
-    expect(zoomRule).toContain("bottom: 12px !important");
-    expect(zoomRule).toContain("left: 232px !important");
-    expect(zoomRule).toContain("width: max-content !important");
-    expect(zoomRule).toContain("height: auto !important");
+  it("keeps Canvas V2 as the final zoom owner", () => {
+    expect(recoveryCss).not.toContain(".contextualCanvas .canvasZoom");
+    expect(providerCss).not.toContain("canvasZoom");
+    expect(canvasV2Css).toContain(".canvasPage.contextualCanvas .canvasZoom");
+    expect(canvasV2Css).toContain("left:82px !important");
+    expect(canvasV2Css).toContain("bottom:14px !important");
+    expect(canvasV2Css).toContain("width:max-content !important");
   });
 
   it("falls back to the compact expandable palette on mobile", () => {

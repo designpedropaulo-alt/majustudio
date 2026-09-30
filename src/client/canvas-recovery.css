@@ -73,17 +73,6 @@
 .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) strong { font-size: 7.2px; font-weight: 560; }
 .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span { max-width: 82px; margin: 0; font-size: 6px; text-align: right; }
 
-.contextualCanvas .canvasZoom {
-  top: auto !important;
-  right: auto !important;
-  bottom: 12px !important;
-  left: 232px !important;
-  width: max-content !important;
-  height: auto !important;
-  max-width: max-content !important;
-  z-index: 55;
-}
-
 .contextualCanvas .canvasNode {
   cursor: pointer;
   transition: border-color .14s ease, box-shadow .14s ease, transform .14s ease, background .14s ease;
@@ -243,7 +232,6 @@
   }
   .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span { display: block; }
   .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span { max-width: none; text-align: left; }
-  .contextualCanvas .canvasZoom { left: 10px !important; bottom: 12px !important; }
   .canvasEmptyState { left: 50%; width: min(360px, calc(100% - 32px)); }
 
   .contextualCanvas .canvasNodeHeader { min-height: 42px; padding: 7px 9px; }

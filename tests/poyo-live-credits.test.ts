@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { extractPoyoCredits } from "../src/server/provider-account-routes";
+import { extractPoyoCredits, providerStatusFromError } from "../src/server/provider-account-routes";
 
 describe("PoYo live credits", () => {
   it("parses supported balance response shapes without exposing the API key", () => {
@@ -13,39 +13,46 @@ describe("PoYo live credits", () => {
     expect(extractPoyoCredits({ code: 200, data: { unknown: 1 } })).toBeNull();
   });
 
-  it("uses the official balance endpoint with D1 persistence and explicit cached/refresh modes", () => {
+  it("preserves real upstream HTTP status codes", () => {
+    expect(providerStatusFromError("provider_balance_401")).toBe(401);
+    expect(providerStatusFromError("provider_balance_402")).toBe(402);
+    expect(providerStatusFromError("provider_balance_429")).toBe(429);
+    expect(providerStatusFromError("provider_balance_500")).toBe(500);
+    expect(providerStatusFromError("provider_balance_unrecognized")).toBe(502);
+    expect(providerStatusFromError("provider_balance_999")).toBe(502);
+  });
+
+  it("uses the official balance endpoint and D1 only as a persisted fallback", () => {
     const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
     const migration = fs.readFileSync("migrations/0023_provider_balance_cache.sql", "utf8");
     expect(route).toContain('/api/user/balance');
     expect(route).toContain('Authorization: `Bearer ${apiKey}`');
-    expect(route).toContain('c.req.query("cached") === "1"');
     expect(route).toContain('c.req.query("refresh") === "1"');
+    expect(route).not.toContain('c.req.query("cached")');
     expect(route).toContain("loadPersistedBalance");
     expect(route).toContain("persistBalance");
-    expect(route).toContain("provider_balance_cache");
+    expect(route).toContain("providerStatusFromError(error)");
     expect(migration).toContain("CREATE TABLE IF NOT EXISTS provider_balance_cache");
   });
 
-  it("loads cached balance without polling and only refreshes provider on explicit action", () => {
+  it("queries balance once on mount, never polls, and only force-refreshes on user action", () => {
     const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
     expect(card).toContain('STORAGE_KEY = "majustudio-provider-balance"');
-    expect(card).toContain('fetch("/api/provider-account?cached=1")');
-    expect(card).toContain('fetch("/api/provider-account?refresh=1"');
+    expect(card).toContain('force ? "/api/provider-account?refresh=1" : "/api/provider-account"');
+    expect(card).toContain("useEffect(() => { void requestBalance(false); }, [requestBalance])");
+    expect(card).toContain("onClick={() => void requestBalance(true)}");
     expect(card).not.toContain("setInterval");
     expect(card).not.toContain("POLL_MS");
-    expect(card).toContain("erro ${match[1]}");
-    expect(card).toContain("clique em Atualizar");
+    expect(card).not.toContain("?cached=1");
   });
 
-  it("keeps the full zoom controls visible and aligned", () => {
-    const css = fs.readFileSync("src/client/provider-credits.css", "utf8");
-    expect(css).toContain("width:max-content !important");
-    expect(css).toContain("display:flex !important");
-    expect(css).toContain("align-items:center !important");
-    expect(css).toContain("min-width:28px !important");
-    expect(css).toContain("min-width:50px !important");
-    expect(css).not.toContain(".canvasZoom:hover");
-    expect(css).not.toContain("width:58px !important");
+  it("keeps provider CSS independent from Canvas zoom and leaves Canvas V2 as the final zoom owner", () => {
+    const providerCss = fs.readFileSync("src/client/provider-credits.css", "utf8");
+    const canvasV2 = fs.readFileSync("src/client/canvas-v2.css", "utf8");
+    expect(providerCss).not.toContain("canvasZoom");
+    expect(canvasV2).toContain("/* Zoom is a separate utility and never sits under the launcher. */");
+    expect(canvasV2).toContain(".canvasPage.contextualCanvas .canvasZoom");
+    expect(canvasV2).toContain("width:max-content !important");
   });
 
   it("renders exactly one balance card as a native React child of Canvas", () => {

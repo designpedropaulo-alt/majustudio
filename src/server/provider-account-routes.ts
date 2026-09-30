@@ -72,6 +72,13 @@ export function extractPoyoCredits(payload: unknown): number | null {
   return findBalance(root);
 }
 
+export function providerStatusFromError(error: string): number {
+  const match = error.match(/^provider_balance_(\d{3})$/);
+  if (!match) return 502;
+  const status = Number(match[1]);
+  return status >= 400 && status <= 599 ? status : 502;
+}
+
 async function loadPersistedBalance(db: D1Database, cacheKey: string): Promise<BalanceSnapshot | null> {
   const row = await db.prepare(
     `SELECT cache_key, provider, credits, fetched_at, updated_at
@@ -113,22 +120,14 @@ async function fetchBalance(base: string, apiKey: string, cacheKey: string): Pro
 providerAccountRoutes.get("/provider-account", async (c) => {
   const apiKey = c.env.POYO_API_KEY?.trim();
   if (!apiKey) return c.json({ error: "provider_not_configured" }, 503);
+
   const base = (c.env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
   const cacheKey = `${base}:${apiKey.slice(-8)}`;
   const now = Date.now();
-  const cacheOnly = c.req.query("cached") === "1";
   const forceRefresh = c.req.query("refresh") === "1";
 
   const memoryCached = balanceSnapshot?.cacheKey === cacheKey ? balanceSnapshot : null;
   const persisted = memoryCached ?? await loadPersistedBalance(c.env.DB, cacheKey);
-
-  if (cacheOnly) {
-    if (!persisted) return c.json({ error: "provider_balance_not_cached" }, 404, { "Cache-Control": "no-store" });
-    balanceSnapshot = persisted;
-    return c.json({ provider: persisted.provider, credits: persisted.credits, fetchedAt: persisted.fetchedAt, cached: true, stale: true }, 200, {
-      "Cache-Control": "private, max-age=30",
-    });
-  }
 
   if (!forceRefresh && persisted && now - persisted.cachedAt < BALANCE_TTL_MS) {
     balanceSnapshot = persisted;
@@ -145,6 +144,7 @@ providerAccountRoutes.get("/provider-account", async (c) => {
         balanceRequestKey = null;
       });
     }
+
     const fresh = await balanceRequest;
     balanceSnapshot = fresh;
     await persistBalance(c.env.DB, fresh);
@@ -154,12 +154,21 @@ providerAccountRoutes.get("/provider-account", async (c) => {
   } catch (cause) {
     const error = cause instanceof Error ? cause.message : "provider_balance_unavailable";
     const fallback = persisted ?? await loadPersistedBalance(c.env.DB, cacheKey);
+
     if (fallback) {
       balanceSnapshot = fallback;
-      return c.json({ provider: fallback.provider, credits: fallback.credits, fetchedAt: fallback.fetchedAt, cached: true, stale: true, warning: error }, 200, {
-        "Cache-Control": "private, max-age=30",
-      });
+      return c.json({
+        provider: fallback.provider,
+        credits: fallback.credits,
+        fetchedAt: fallback.fetchedAt,
+        cached: true,
+        stale: true,
+        warning: error,
+      }, 200, { "Cache-Control": "private, max-age=30" });
     }
-    return c.json({ error }, 502, { "Cache-Control": "no-store" });
+
+    return c.json({ error }, providerStatusFromError(error) as 400 | 401 | 402 | 403 | 404 | 408 | 409 | 429 | 500 | 502 | 503 | 504, {
+      "Cache-Control": "no-store",
+    });
   }
 });
