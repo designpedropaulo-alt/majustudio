@@ -21,6 +21,15 @@
   overflow: auto;
 }
 
+/* Keep the zoom control pinned to one corner. The base stylesheet positions
+   it from top/right; contextual Canvas moves it to bottom/left, so all four
+   inset axes must be reset atomically to avoid stretching it over the Canvas. */
+.contextualCanvas .canvasZoom {
+  inset: auto auto 12px 12px;
+  width: max-content;
+  height: auto;
+}
+
 .canvasEmptyState {
   position: absolute;
   z-index: 46;
