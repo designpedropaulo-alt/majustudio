@@ -1,41 +1,124 @@
-.contextualCanvas .canvasPalette {
+.contextualCanvas .canvasPalette,
+.contextualCanvas .canvasPalette.open {
   box-sizing: border-box;
-  width: 42px;
-  height: 42px;
-  min-height: 42px;
-  padding: 4px;
-  overflow: hidden;
+  left: 12px !important;
+  top: 12px !important;
+  right: auto !important;
+  bottom: 12px !important;
+  width: 208px !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0;
+  padding: 10px !important;
+  overflow: auto !important;
+  border-radius: 14px;
+  z-index: 54;
 }
 
 .contextualCanvas .canvasPaletteTrigger {
-  width: 32px;
-  height: 32px;
+  display: none !important;
+}
+
+.contextualCanvas .canvasPaletteContent,
+.contextualCanvas .canvasPalette.open .canvasPaletteContent {
+  position: static !important;
+  display: block !important;
+  width: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.contextualCanvas .canvasPaletteTitle {
+  margin: 2px 3px 10px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 7px;
+  font-weight: 650;
+  letter-spacing: .12em;
+}
+
+/* The first three existing palette actions act as the desktop Quickbar.
+   The remaining actions stay in the same click/drag data flow as before. */
+.contextualCanvas .canvasPaletteGrid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.contextualCanvas .canvasPaletteGrid button {
+  min-width: 0;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) {
+  min-height: 54px;
+  padding: 7px 5px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 88%, var(--surface));
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) strong {
+  font-size: 7px;
+  line-height: 1.2;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span {
+  display: none;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) {
+  grid-column: 1 / -1;
+  min-height: 42px;
+  padding: 7px 9px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(n+4):hover {
+  background: color-mix(in srgb, var(--surface-2) 94%, var(--surface));
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) strong {
+  font-size: 8px;
+  font-weight: 560;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span {
+  max-width: 82px;
   margin: 0;
+  font-size: 6.5px;
+  text-align: right;
 }
 
-.contextualCanvas .canvasPalette.open {
-  width: 206px;
-  height: auto;
-  max-height: calc(100% - 28px);
-  padding: 7px;
-  overflow: auto;
-}
-
-/* Keep the zoom control pinned to one corner. The base stylesheet positions
-   it from top/right; contextual Canvas moves it to bottom/left, so all four
-   inset axes must be reset atomically to avoid stretching it over the Canvas. */
+/* Layout invariant: the zoom toolbar must never own more than its contents.
+   Explicit longhands override the legacy top/right placement even if CSS
+   extraction changes stylesheet order. */
 .contextualCanvas .canvasZoom {
-  inset: auto auto 12px 12px;
-  width: max-content;
-  height: auto;
+  top: auto !important;
+  right: auto !important;
+  bottom: 12px !important;
+  left: 232px !important;
+  width: max-content !important;
+  height: auto !important;
+  max-width: max-content !important;
+  z-index: 55;
 }
 
 .canvasEmptyState {
   position: absolute;
   z-index: 46;
-  left: 50%;
+  left: calc(50% + 100px);
   top: 46%;
-  width: min(360px, calc(100% - 48px));
+  width: min(360px, calc(100% - 280px));
   transform: translate(-50%, -50%);
   padding: 18px;
   border: 1px solid color-mix(in srgb, var(--line) 84%, transparent);
@@ -87,4 +170,83 @@
   border-color: var(--button);
   background: var(--button);
   color: var(--button-text);
+}
+
+@media (max-width: 760px) {
+  .contextualCanvas .canvasPalette,
+  .contextualCanvas .canvasPalette.open {
+    left: 10px !important;
+    top: 10px !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 42px !important;
+    height: 42px !important;
+    min-height: 42px;
+    padding: 4px !important;
+    overflow: hidden !important;
+  }
+
+  .contextualCanvas .canvasPalette.open {
+    width: 206px !important;
+    height: auto !important;
+    max-height: calc(100% - 20px) !important;
+    padding: 7px !important;
+    overflow: auto !important;
+  }
+
+  .contextualCanvas .canvasPaletteTrigger {
+    display: grid !important;
+    width: 32px;
+    height: 32px;
+    margin: 0;
+  }
+
+  .contextualCanvas .canvasPalette.open .canvasPaletteTrigger {
+    display: none !important;
+  }
+
+  .contextualCanvas .canvasPaletteContent {
+    display: none !important;
+  }
+
+  .contextualCanvas .canvasPalette.open .canvasPaletteContent {
+    display: block !important;
+  }
+
+  .contextualCanvas .canvasPaletteGrid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .contextualCanvas .canvasPaletteGrid button,
+  .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3),
+  .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) {
+    grid-column: 1;
+    min-height: 42px;
+    padding: 6px 7px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    text-align: left;
+    border: 0;
+    background: transparent;
+  }
+
+  .contextualCanvas .canvasPaletteGrid button:nth-child(-n+3) span {
+    display: block;
+  }
+
+  .contextualCanvas .canvasPaletteGrid button:nth-child(n+4) span {
+    max-width: none;
+    text-align: left;
+  }
+
+  .contextualCanvas .canvasZoom {
+    left: 10px !important;
+    bottom: 12px !important;
+  }
+
+  .canvasEmptyState {
+    left: 50%;
+    width: min(360px, calc(100% - 32px));
+  }
 }
