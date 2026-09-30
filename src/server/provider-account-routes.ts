@@ -4,13 +4,23 @@ type Bindings = { DB: D1Database; POYO_API_KEY?: string; POYO_BASE_URL?: string 
 type JsonRecord = Record<string, unknown>;
 type BalanceSnapshot = { provider: "poyo"; credits: number; fetchedAt: string; cachedAt: number; cacheKey: string };
 type BalanceCacheRow = { cache_key: string; provider: string; credits: number; fetched_at: string; updated_at: string };
+type BalanceCooldown = { cacheKey: string; retryAt: number };
+
+class ProviderBalanceError extends Error {
+  constructor(public readonly status: number, public readonly retryAt?: number) {
+    super(`provider_balance_${status}`);
+    this.name = "ProviderBalanceError";
+  }
+}
 
 export const providerAccountRoutes = new Hono<{ Bindings: Bindings }>();
 
 const BALANCE_TTL_MS = 60_000;
+const DEFAULT_RATE_LIMIT_MS = 60_000;
 let balanceSnapshot: BalanceSnapshot | null = null;
 let balanceRequest: Promise<BalanceSnapshot> | null = null;
 let balanceRequestKey: string | null = null;
+let balanceCooldown: BalanceCooldown | null = null;
 
 function asRecord(value: unknown): JsonRecord | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as JsonRecord : null;
@@ -79,6 +89,22 @@ export function providerStatusFromError(error: string): number {
   return status >= 400 && status <= 599 ? status : 502;
 }
 
+export function retryAtFromHeader(value: string | null, now = Date.now()): number | null {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return now + seconds * 1000;
+  const absolute = Date.parse(value);
+  return Number.isFinite(absolute) && absolute > now ? absolute : null;
+}
+
+function retryPayload(retryAt: number) {
+  return {
+    error: "provider_balance_429",
+    retryAt: new Date(retryAt).toISOString(),
+    retryAfterSeconds: Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)),
+  };
+}
+
 async function loadPersistedBalance(db: D1Database, cacheKey: string): Promise<BalanceSnapshot | null> {
   const row = await db.prepare(
     `SELECT cache_key, provider, credits, fetched_at, updated_at
@@ -108,10 +134,21 @@ async function fetchBalance(base: string, apiKey: string, cacheKey: string): Pro
     headers: { Authorization: `Bearer ${apiKey}`, "X-PoYo-Source": "majustudio" },
   });
   const payload = await response.json<unknown>().catch(() => null);
-  if (!response.ok) throw new Error(`provider_balance_${response.status}`);
+
+  if (!response.ok) {
+    const retryAt = response.status === 429
+      ? retryAtFromHeader(response.headers.get("Retry-After")) ?? Date.now() + DEFAULT_RATE_LIMIT_MS
+      : undefined;
+    throw new ProviderBalanceError(response.status, retryAt);
+  }
+
   const root = asRecord(payload);
   const businessCode = finiteNumber(root?.code);
-  if (businessCode !== null && businessCode >= 400) throw new Error(`provider_balance_${businessCode}`);
+  if (businessCode !== null && businessCode >= 400) {
+    const retryAt = businessCode === 429 ? Date.now() + DEFAULT_RATE_LIMIT_MS : undefined;
+    throw new ProviderBalanceError(businessCode, retryAt);
+  }
+
   const credits = extractPoyoCredits(payload);
   if (credits === null) throw new Error("provider_balance_unrecognized");
   return { provider: "poyo", credits, fetchedAt: new Date().toISOString(), cachedAt: Date.now(), cacheKey };
@@ -128,6 +165,27 @@ providerAccountRoutes.get("/provider-account", async (c) => {
 
   const memoryCached = balanceSnapshot?.cacheKey === cacheKey ? balanceSnapshot : null;
   const persisted = memoryCached ?? await loadPersistedBalance(c.env.DB, cacheKey);
+
+  if (balanceCooldown?.cacheKey === cacheKey && balanceCooldown.retryAt > now) {
+    if (persisted) {
+      balanceSnapshot = persisted;
+      return c.json({
+        provider: persisted.provider,
+        credits: persisted.credits,
+        fetchedAt: persisted.fetchedAt,
+        cached: true,
+        stale: true,
+        warning: "provider_balance_429",
+        retryAt: new Date(balanceCooldown.retryAt).toISOString(),
+        retryAfterSeconds: Math.max(1, Math.ceil((balanceCooldown.retryAt - now) / 1000)),
+      }, 200, { "Cache-Control": "private, max-age=30" });
+    }
+    const retry = retryPayload(balanceCooldown.retryAt);
+    return c.json(retry, 429, {
+      "Cache-Control": "no-store",
+      "Retry-After": String(retry.retryAfterSeconds),
+    });
+  }
 
   if (!forceRefresh && persisted && now - persisted.cachedAt < BALANCE_TTL_MS) {
     balanceSnapshot = persisted;
@@ -146,6 +204,7 @@ providerAccountRoutes.get("/provider-account", async (c) => {
     }
 
     const fresh = await balanceRequest;
+    balanceCooldown = null;
     balanceSnapshot = fresh;
     await persistBalance(c.env.DB, fresh);
     return c.json({ provider: fresh.provider, credits: fresh.credits, fetchedAt: fresh.fetchedAt, cached: false }, 200, {
@@ -153,8 +212,13 @@ providerAccountRoutes.get("/provider-account", async (c) => {
     });
   } catch (cause) {
     const error = cause instanceof Error ? cause.message : "provider_balance_unavailable";
-    const fallback = persisted ?? await loadPersistedBalance(c.env.DB, cacheKey);
+    const providerError = cause instanceof ProviderBalanceError ? cause : null;
 
+    if (providerError?.status === 429 && providerError.retryAt) {
+      balanceCooldown = { cacheKey, retryAt: providerError.retryAt };
+    }
+
+    const fallback = persisted ?? await loadPersistedBalance(c.env.DB, cacheKey);
     if (fallback) {
       balanceSnapshot = fallback;
       return c.json({
@@ -164,7 +228,19 @@ providerAccountRoutes.get("/provider-account", async (c) => {
         cached: true,
         stale: true,
         warning: error,
+        ...(providerError?.retryAt ? {
+          retryAt: new Date(providerError.retryAt).toISOString(),
+          retryAfterSeconds: Math.max(1, Math.ceil((providerError.retryAt - Date.now()) / 1000)),
+        } : {}),
       }, 200, { "Cache-Control": "private, max-age=30" });
+    }
+
+    if (providerError?.status === 429 && providerError.retryAt) {
+      const retry = retryPayload(providerError.retryAt);
+      return c.json(retry, 429, {
+        "Cache-Control": "no-store",
+        "Retry-After": String(retry.retryAfterSeconds),
+      });
     }
 
     return c.json({ error }, providerStatusFromError(error) as 400 | 401 | 402 | 403 | 404 | 408 | 409 | 429 | 500 | 502 | 503 | 504, {

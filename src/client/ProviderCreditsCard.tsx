@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./canvas-v2.css";
+import "./canvas-zoom.css";
 import "./provider-credits.css";
 
 type BalancePayload = {
@@ -10,6 +11,8 @@ type BalancePayload = {
   stale?: boolean;
   warning?: string;
   error?: string;
+  retryAt?: string;
+  retryAfterSeconds?: number;
 };
 
 type StoredBalance = {
@@ -41,8 +44,11 @@ function formatCredits(value: number) {
   return new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
 }
 
-function readableError(error: string | null) {
+function readableError(error: string | null, retryAt: Date | null) {
   if (!error) return null;
+  if (error === "provider_balance_429" && retryAt) {
+    return `tente novamente às ${retryAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  }
   const match = error.match(/provider_balance_(\d{3})/);
   if (match) return `erro ${match[1]}`;
   if (error === "provider_not_configured") return "provider não configurado";
@@ -57,6 +63,7 @@ export function ProviderCreditsCard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(Boolean(initial));
+  const [retryAt, setRetryAt] = useState<Date | null>(null);
 
   const applyBalance = useCallback((payload: BalancePayload) => {
     if (typeof payload.credits !== "number") return false;
@@ -67,16 +74,19 @@ export function ProviderCreditsCard() {
     setUpdatedAt(new Date(nextFetchedAt));
     setStale(Boolean(payload.stale || payload.cached));
     setError(payload.warning || null);
+    setRetryAt(null);
     saveStoredBalance({ provider: nextProvider, credits: payload.credits, fetchedAt: nextFetchedAt });
     return true;
   }, []);
 
   const requestBalance = useCallback(async (force = false) => {
+    if (retryAt && retryAt.getTime() > Date.now()) return;
     setLoading(true);
     setError(null);
     try {
       const response = await fetch(force ? "/api/provider-account?refresh=1" : "/api/provider-account", { cache: "no-store" });
       const payload = await response.json() as BalancePayload;
+      if (payload.retryAt) setRetryAt(new Date(payload.retryAt));
       if (!response.ok || !applyBalance(payload)) throw new Error(payload.error || `provider_balance_${response.status}`);
     } catch (cause) {
       const stored = loadStoredBalance();
@@ -90,13 +100,22 @@ export function ProviderCreditsCard() {
     } finally {
       setLoading(false);
     }
-  }, [applyBalance]);
+  }, [applyBalance, retryAt]);
 
   useEffect(() => { void requestBalance(false); }, [requestBalance]);
 
+  useEffect(() => {
+    if (!retryAt) return;
+    const delay = retryAt.getTime() - Date.now();
+    if (delay <= 0) { setRetryAt(null); return; }
+    const timer = window.setTimeout(() => setRetryAt(null), delay + 250);
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
+
   const unavailable = credits === null;
-  const errorText = readableError(error);
-  const statusLabel = loading ? "consultando" : unavailable ? "sem saldo" : stale ? "último saldo" : "ao vivo";
+  const coolingDown = Boolean(retryAt && retryAt.getTime() > Date.now());
+  const errorText = readableError(error, retryAt);
+  const statusLabel = loading ? "consultando" : coolingDown ? "aguarde" : unavailable ? "sem saldo" : stale ? "último saldo" : "ao vivo";
 
   return (
     <aside data-provider-credits-card className={`providerCreditsCard ${unavailable ? "isUnavailable" : ""}`} aria-live="polite">
@@ -113,7 +132,7 @@ export function ProviderCreditsCard() {
         <span title={error || undefined}>
           {loading ? "consultando provider…" : errorText || (updatedAt ? `${stale ? "último saldo" : "atualizado"} · ${updatedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "sem leitura ainda")}
         </span>
-        <button type="button" onClick={() => void requestBalance(true)} disabled={loading}>{loading ? "..." : "Atualizar"}</button>
+        <button type="button" onClick={() => void requestBalance(true)} disabled={loading || coolingDown}>{loading ? "..." : "Atualizar"}</button>
       </div>
       {credits !== null && <div className="providerCreditsFoot">Saldo disponível para gerações</div>}
     </aside>
