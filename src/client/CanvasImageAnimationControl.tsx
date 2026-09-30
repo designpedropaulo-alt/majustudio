@@ -6,6 +6,7 @@ import {
   imageAnimationModelForResolution,
   type ImageAnimationConfig,
 } from "../shared/image-animation-config";
+import { CanvasPromptMentions } from "./CanvasPromptMentions";
 import { StudioSelect } from "./StudioSelect";
 import { GenerationExecutionError } from "./generation-error-diagnostics";
 import { executeCanvasImageAnimation, type GenerationExecutionStatus } from "./generation-client";
@@ -56,6 +57,11 @@ export function CanvasImageAnimationControl({ projectId, node, board, sourceAsse
     onChange({ imageAnimationConfig: next, videoDurationSeconds: next.durationSeconds });
   };
 
+  const updatePrompt = (patch: Partial<CanvasNode>) => {
+    setRetryableFailure(true);
+    onChange(patch);
+  };
+
   const run = async () => {
     if (running) return;
     if (!sourceAssetId) { onNotify("Conecte uma imagem ao bloco Animar."); return; }
@@ -83,7 +89,7 @@ export function CanvasImageAnimationControl({ projectId, node, board, sourceAsse
   return <>
     {sourceAssetId ? <img className="canvasMediaPreview" src={`/api/assets/${sourceAssetId}/content`} alt="Imagem para animar" /> : <div className="canvasMediaEmpty">Conecte a imagem para animar</div>}
     <div className="canvasSectionLabel">DIREÇÃO</div>
-    <textarea className="canvasTextarea compact" placeholder="Como esta imagem deve ganhar movimento..." value={node.text} onChange={(event) => { setRetryableFailure(true); onChange({ text: event.target.value }); }} />
+    <CanvasPromptMentions node={node} board={board} onChange={updatePrompt} />
     <div className="canvasSectionLabel">ANIMAR IMAGEM</div>
     <div className="canvasSetting"><span>Modelo</span><span>{config.resolution === "1080p" ? "Kling 3.0 Turbo Pro" : "Kling 3.0 Turbo Standard"}</span></div>
     <div className="canvasSetting"><span>Resolução</span><StudioSelect ariaLabel="Resolução da animação" value={config.resolution} options={[{ value: "720p", label: "720p" }, { value: "1080p", label: "1080p" }]} onChange={(value) => updateConfig({ resolution: value as ImageAnimationConfig["resolution"] })} /></div>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { CanvasBoard, CanvasNode } from "../shared/canvas";
 import { DEFAULT_MOTION_VIDEO_CONFIG, MOTION_CHARACTER_ORIENTATIONS, MOTION_VIDEO_RESOLUTIONS, estimatedMotionCredits, type MotionVideoGenerationConfig } from "../shared/video-generation-config";
+import { CanvasPromptMentions } from "./CanvasPromptMentions";
 import { StudioSelect } from "./StudioSelect";
 import { GenerationExecutionError } from "./generation-error-diagnostics";
 import { executeCanvasVideoReplication, type GenerationExecutionStatus } from "./generation-client";
@@ -58,6 +59,11 @@ export function CanvasMotionTransferControl({ projectId, node, board, sourceAsse
     onChange({ videoGenerationConfig: { ...config, ...patch } });
   };
 
+  const updatePrompt = (patch: Partial<CanvasNode>) => {
+    setRetryableFailure(true);
+    onChange(patch);
+  };
+
   const run = async () => {
     if (running) return;
     if (!sourceAssetId) { onNotify("Conecte o vídeo de movimento ao bloco Replicar."); return; }
@@ -87,7 +93,7 @@ export function CanvasMotionTransferControl({ projectId, node, board, sourceAsse
   return <>
     {sourceAssetId ? <video className="canvasMediaPreview" src={`/api/assets/${sourceAssetId}/content`} muted controls preload="metadata" /> : <div className="canvasMediaEmpty video">Conecte o vídeo de movimento</div>}
     <div className="canvasSectionLabel">DIREÇÃO</div>
-    <textarea className="canvasTextarea compact" placeholder="Como a MAJU deve seguir o vídeo..." value={node.text} onChange={(event) => { setRetryableFailure(true); onChange({ text: event.target.value }); }} />
+    <CanvasPromptMentions node={node} board={board} onChange={updatePrompt} />
     <div className="canvasSectionLabel">MOTION TRANSFER</div>
     <div className="canvasSetting"><span>Modelo</span><span>Kling 3.0 Motion Control</span></div>
     <div className="canvasSetting"><span>Resolução</span><StudioSelect ariaLabel="Resolução do Motion Transfer" value={config.resolution} options={MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateConfig({ resolution: value as MotionVideoGenerationConfig["resolution"] })} /></div>

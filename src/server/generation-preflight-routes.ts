@@ -5,6 +5,7 @@ import type {
   GenerationKind,
   GenerationPreflightIssue,
   GenerationPreflightSnapshot,
+  GenerationPromptMentionSnapshot,
   GenerationReferenceSnapshot,
 } from "../shared/generation";
 import { DEFAULT_IMAGE_GENERATION_CONFIG } from "../shared/image-generation-config";
@@ -113,6 +114,50 @@ function promptFor(board: CanvasBoard, target: CanvasNode) {
   return parts.join("\n\n").trim();
 }
 
+export function resolvePromptMentions(
+  board: CanvasBoard,
+  target: CanvasNode,
+  issues: GenerationPreflightIssue[],
+): { text: string; mentions: GenerationPromptMentionSnapshot[] } {
+  const nodes = new Map(board.nodes.map((node) => [node.id, node]));
+  let text = target.text;
+  const mentions: GenerationPromptMentionSnapshot[] = [];
+
+  for (const mention of target.promptMentions ?? []) {
+    const token = `@${mention.label}`;
+    if (!text.includes(token)) continue;
+
+    const edge = board.edges.find((candidate) => candidate.target === target.id && candidate.source === mention.sourceNodeId);
+    const source = nodes.get(mention.sourceNodeId);
+    if (!edge || !source) {
+      issues.push({
+        code: "prompt_mention_not_connected",
+        message: `A menção ${token} não aponta mais para um node conectado. Reconecte ou remova a menção.`,
+        nodeId: mention.sourceNodeId,
+        assetId: mention.assetId,
+      });
+      continue;
+    }
+
+    const currentAssetId = source.assetId ?? null;
+    mentions.push({
+      token,
+      label: source.title.trim() || mention.label,
+      sourceNodeId: source.id,
+      sourceKind: source.kind,
+      role: edge.role,
+      assetId: currentAssetId,
+    });
+
+    const semantic = source.kind === "dna"
+      ? `DNA conectado "${source.title}" (identidade)`
+      : `referência conectada "${source.title}" (papel: ${edge.role})`;
+    text = text.split(token).join(semantic);
+  }
+
+  return { text, mentions };
+}
+
 function rawReferences(board: CanvasBoard, target: CanvasNode) {
   const nodes = new Map(board.nodes.map((node) => [node.id, node]));
   const refs: Array<{ node: CanvasNode; role: CanvasEdgeRole; assetId: string | null; text: string | null; name: string }> = [];
@@ -200,7 +245,8 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
     issues.push({ code: "dna_identity_board_missing", message: "O DNA MAJU está conectado, mas a Identity Board canônica não está definida." });
   }
 
-  const direction = promptFor(board, source);
+  const mentionResolution = resolvePromptMentions(board, source, issues);
+  const direction = promptFor(board, { ...source, text: mentionResolution.text });
   if (kind === "image" && !direction && !references.length && !dna) {
     issues.push({ code: "image_input_required", message: "A geração de imagem precisa de direção, referência ou DNA conectado." });
   }
@@ -279,6 +325,7 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
     sourceNodeId,
     kind,
     prompt: finalPrompt,
+    promptMentions: mentionResolution.mentions,
     controls: {
       composition: source.composition,
       clothes: source.clothes,
