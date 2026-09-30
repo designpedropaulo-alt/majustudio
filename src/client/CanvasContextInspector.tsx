@@ -182,12 +182,22 @@ export function CanvasContextInspector({
         </span>)}
       </div>
 
-      {isImage && <div className="canvasComposerQuickGrid">
-        <label><span>Modelo</span><StudioSelect ariaLabel="Modelo de imagem" value={imageConfig.model} options={IMAGE_MODELS.map((value) => ({ value, label: value.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst" }))} onChange={(value) => updateImageConfig({ model: value as ImageGenerationConfig["model"] })} /></label>
-        <label><span>Qualidade</span><StudioSelect ariaLabel="Qualidade" value={imageConfig.quality} options={IMAGE_QUALITIES.map((value) => ({ value, label: qualityLabel(value) }))} onChange={(value) => updateImageConfig({ quality: value as ImageGenerationConfig["quality"] })} /></label>
-        <label><span>Resolução</span><StudioSelect ariaLabel="Resolução" value={imageConfig.resolution} options={IMAGE_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateImageConfig({ resolution: value as ImageGenerationConfig["resolution"] })} /></label>
-        <label><span>Proporção</span><StudioSelect ariaLabel="Proporção" value={imageConfig.aspectRatio} options={IMAGE_ASPECT_RATIOS.filter((value) => value !== "auto" || imageConfig.resolution === "1K").map((value) => ({ value, label: value === "auto" ? "Automática" : value }))} onChange={(value) => updateImageConfig({ aspectRatio: value as ImageGenerationConfig["aspectRatio"] })} /></label>
-      </div>}
+      {isImage && <>
+        <div className="canvasComposerQuickGrid">
+          <label><span>Modelo</span><StudioSelect ariaLabel="Modelo de imagem" value={imageConfig.model} options={IMAGE_MODELS.map((value) => ({ value, label: value.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst" }))} onChange={(value) => updateImageConfig({ model: value as ImageGenerationConfig["model"] })} /></label>
+          <label><span>Qualidade</span><StudioSelect ariaLabel="Qualidade" value={imageConfig.quality} options={IMAGE_QUALITIES.map((value) => ({ value, label: qualityLabel(value) }))} onChange={(value) => updateImageConfig({ quality: value as ImageGenerationConfig["quality"] })} /></label>
+          <label><span>Resolução</span><StudioSelect ariaLabel="Resolução" value={imageConfig.resolution} options={IMAGE_RESOLUTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updateImageConfig({ resolution: value as ImageGenerationConfig["resolution"] })} /></label>
+          <label><span>Proporção</span><StudioSelect ariaLabel="Proporção" value={imageConfig.aspectRatio} options={IMAGE_ASPECT_RATIOS.filter((value) => value !== "auto" || imageConfig.resolution === "1K").map((value) => ({ value, label: value === "auto" ? "Automática" : value }))} onChange={(value) => updateImageConfig({ aspectRatio: value as ImageGenerationConfig["aspectRatio"] })} /></label>
+        </div>
+        <div className="canvasComposerPreservation">
+          <span className="canvasComposerSectionLabel">Preservação</span>
+          <div className="canvasComposerPreservationGrid">
+            <label><span>Composição</span><StudioSelect ariaLabel="Composição" value={node.composition} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }]} onChange={(value) => onChange({ composition: value as CanvasNode["composition"] })} /></label>
+            <label><span>Roupa</span><StudioSelect ariaLabel="Roupa" value={node.clothes} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => onChange({ clothes: value as CanvasNode["clothes"] })} /></label>
+            <label><span>Cenário</span><StudioSelect ariaLabel="Cenário" value={node.scene} options={[{ value: "free", label: "Livre" }, { value: "preserve", label: "Preservar" }, { value: "replace", label: "Trocar" }]} onChange={(value) => onChange({ scene: value as CanvasNode["scene"] })} /></label>
+          </div>
+        </div>
+      </>}
 
       {isAnimation && <div className="canvasComposerQuickGrid">
         <label><span>Modelo</span><strong className="canvasComposerStaticValue">Kling 3.0 Turbo</strong></label>
