@@ -22,6 +22,7 @@ import {
   estimatedMotionCredits,
   type MotionVideoGenerationConfig,
 } from "../shared/video-generation-config";
+import { CanvasGenerationHistory } from "./CanvasGenerationHistory";
 import { CanvasImageAnimationControl } from "./CanvasImageAnimationControl";
 import { CanvasMotionTransferControl } from "./CanvasMotionTransferControl";
 import { StudioSelect } from "./StudioSelect";
@@ -224,6 +225,7 @@ export function CanvasContextInspector({
     <button className="canvasInspectorPrompt" type="button" onClick={() => toggleSection("prompt")}><span>DIREÇÃO</span><strong>{node.text.trim() || (isImage ? "Descreva a imagem..." : "Descreva o movimento...")}</strong></button>
     {batchCount > 0 && isImage && <div className="canvasInspectorBatch">Modo em massa · {batchCount} referências</div>}
     <div className="canvasInspectorFooter"><span>{estimate == null ? "Conecte a fonte para estimar" : `≈ ${estimate.toFixed(2).replace(".", ",")} créditos`}</span><button type="button" disabled={running} onClick={() => void run()}>{running ? "Gerando…" : isMotion ? "Replicar" : "Gerar"}</button></div>
+    <CanvasGenerationHistory projectId={projectId} sourceNodeId={node.id} refreshKey={`${node.runId ?? ""}:${node.runStatus ?? ""}`} />
     <button className="canvasInspectorMore" type="button" onClick={() => setAdvanced((current) => !current)}>{advanced ? "Ocultar ajustes avançados" : "Mais ajustes"}</button>
     {renderPopover()}
     {advanced && <div className="canvasInspectorAdvanced">
