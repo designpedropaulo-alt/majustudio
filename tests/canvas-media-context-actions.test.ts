@@ -31,7 +31,7 @@ describe("Canvas media contextual actions", () => {
   it("keeps the action bar compact, floating and mobile-safe", () => {
     expect(css).toContain(".contextualCanvas .canvasMediaContextBar");
     expect(css).toContain("position:absolute");
-    expect(css).toContain("transform:translate(-50%, -100%)");
-    expect(css).toContain("@media (max-width: 760px)");
+    expect(css).toMatch(/transform:\s*translate\(-50%,\s*-100%\)/);
+    expect(css).toMatch(/@media\s*\(max-width:\s*760px\)/);
   });
 });
