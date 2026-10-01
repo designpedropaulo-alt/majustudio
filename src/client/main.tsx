@@ -175,6 +175,7 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
   const [modal, setModal] = useState<ProjectModal>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [error, setError] = useState("");
 
@@ -221,6 +222,24 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
     finally { setBusy(false); }
   }
 
+  async function duplicate(project: Project) {
+    if (duplicatingId) return;
+    setOpenMenu(null);
+    setDuplicatingId(project.id);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${project.id}/duplicate`, { method: "POST" });
+      if (!response.ok) throw new Error("duplicate_failed");
+      const payload = await response.json() as { project?: Project };
+      if (!payload.project) throw new Error("duplicate_missing_payload");
+      await loadProjects();
+    } catch {
+      setError("Não foi possível duplicar o projeto.");
+    } finally {
+      setDuplicatingId(null);
+    }
+  }
+
   async function remove(project: Project) {
     setOpenMenu(null);
     if (!window.confirm(`Excluir “${project.name}”?`)) return;
@@ -244,16 +263,16 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
         {filtered.map((project, index) => (
           <article className="projectCardCompact" key={project.id}>
             <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} onClick={() => onOpen(project)} />
-            <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">Projeto</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
+            <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">{duplicatingId === project.id ? "Duplicando…" : "Projeto"}</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
             <div className="projectMenuWrap">
               <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}><span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span></button>
-              {openMenu === project.id && <div className="projectMenu"><button type="button" onClick={() => openRename(project)}>Renomear</button><button className="danger" type="button" onClick={() => remove(project)}>Excluir</button></div>}
+              {openMenu === project.id && <div className="projectMenu"><button type="button" onClick={() => openRename(project)}>Renomear</button><button type="button" onClick={() => void duplicate(project)} disabled={!!duplicatingId}>Duplicar</button><button className="danger" type="button" onClick={() => remove(project)}>Excluir</button></div>}
             </div>
           </article>
         ))}
         {projectFilter === "all" && <button className="newProjectCard" type="button" onClick={openCreate}><span className="newProjectPlus">＋</span><strong>Novo projeto</strong><span>Comece em branco.</span></button>}
       </section>
-      {filtered.length === 0 && <div className="noResults">{query ? `Nenhum projeto encontrado para “${query}”.` : "Nenhum projeto recente nos últimos 7 dias."}</div>}
+      {filtered.length === 0 && <div className="noResults">{query ? `Nenhum projeto encontrado para “${query}”.` : projects.length === 0 ? "Nenhum projeto ainda. Crie a primeira tela para começar." : "Nenhum projeto recente nos últimos 7 dias."}</div>}
       {modal && (
         <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="project-modal-title">
