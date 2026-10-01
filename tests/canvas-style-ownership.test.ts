@@ -25,11 +25,12 @@ describe("Canvas style ownership", () => {
     expect(canvas.match(/className="canvasPort canvasPortOut"/g)).toHaveLength(1);
   });
 
-  it("keeps final graph presentation in one final layer", () => {
-    expect(recovery).toContain("This file owns the final graph presentation");
+  it("keeps final graph and overlay presentation in one final layer", () => {
+    expect(recovery).toContain("Final graph + overlay ownership");
+    expect(recovery).toContain("This layer owns menus, ports and edges only");
     expect(recovery).toContain(".canvasPage.contextualCanvas .canvasPortIn");
     expect(recovery).toContain(".canvasPage.contextualCanvas .canvasPortOut");
-    expect(recovery).toContain("stroke-dasharray: none !important");
-    expect(recovery).toContain("shape-rendering: geometricPrecision !important");
+    expect(recovery).toMatch(/stroke-dasharray:\s*none\s*!important/);
+    expect(recovery).toMatch(/shape-rendering:\s*geometricPrecision\s*!important/);
   });
 });
