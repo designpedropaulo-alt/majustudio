@@ -11,6 +11,7 @@ describe("Canvas node card polish", () => {
 
   it("keeps product nodes visually consistent", () => {
     const css = fs.readFileSync("src/client/canvas-node-card-polish.css", "utf8");
+    expect(css).toContain("--canvas-card-width:196px");
     expect(css).toContain("--canvas-card-radius:14px");
     expect(css).toContain(".canvasNode-upload");
     expect(css).toContain(".canvasNode-result_image");
@@ -18,24 +19,26 @@ describe("Canvas node card polish", () => {
     expect(css).toContain(".canvasNode-image");
     expect(css).toContain(".canvasNode-video_animate");
     expect(css).toContain(".canvasNode-video_replicate");
-    expect(css).toContain("width:208px !important");
-    expect(css).toContain("min-width:208px !important");
+    expect(css).toContain("width:var(--canvas-card-width) !important");
+    expect(css).toContain("height:156px !important");
   });
 
   it("keeps the creation palette limited to four compact product concepts", () => {
     const css = fs.readFileSync("src/client/canvas-node-card-polish.css", "utf8");
-    expect(css).toContain(".canvasPaletteGrid > button:nth-child(n+5) { display:none !important; }");
+    expect(css).toContain(".canvasPaletteGrid > button:nth-child(n+5)");
     expect(css).toContain('content:"Upload"');
     expect(css).toContain('content:"Texto"');
     expect(css).toContain('content:"Imagem"');
     expect(css).toContain('content:"Vídeo"');
-    expect(css).toContain("width:54px !important");
+    expect(css).toContain("max-width:52px !important");
   });
 
-  it("preserves quiet ports and clear selected state", () => {
+  it("keeps graph handles out of the card layer", () => {
     const css = fs.readFileSync("src/client/canvas-node-card-polish.css", "utf8");
-    expect(css).toContain(".canvasNode.selected");
-    expect(css).toContain("opacity:.06 !important");
-    expect(css).toContain("opacity:.88 !important");
+    const graph = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
+    expect(css).not.toContain(".canvasPort");
+    expect(css).not.toContain(".canvasEdgePath");
+    expect(graph).toContain(".canvasPort");
+    expect(graph).toContain(".canvasEdgePath");
   });
 });

@@ -1,6 +1,9 @@
-/* Final Canvas node/card polish — product-level consistency only.
-   Does not alter graph semantics, zoom/pan, providers or generation. */
+/* Canonical product-card + launcher layer.
+   Owns node/card geometry and the four-action launcher only.
+   Graph ports/edges live in canvas-recovery.css; composer lives in V4 CSS.
+   Creation cards read as simple actions. */
 .canvasPage.contextualCanvas {
+  --canvas-card-width:196px;
   --canvas-card-radius:14px;
   --canvas-card-border:color-mix(in srgb,var(--line) 86%,transparent);
   --canvas-card-hover:0 10px 26px rgba(0,0,0,.07);
@@ -14,18 +17,24 @@
   box-shadow:0 3px 12px rgba(0,0,0,.03) !important;
   transition:border-color .15s ease,box-shadow .15s ease,background .15s ease !important;
 }
-.canvasPage.contextualCanvas .canvasNode:hover { border-color:color-mix(in srgb,var(--text) 16%,var(--line)) !important; box-shadow:var(--canvas-card-hover) !important; }
-.canvasPage.contextualCanvas .canvasNode.selected { border-color:color-mix(in srgb,var(--text) 36%,var(--line)) !important; box-shadow:var(--canvas-card-selected) !important; }
+.canvasPage.contextualCanvas .canvasNode:hover {
+  border-color:color-mix(in srgb,var(--text) 16%,var(--line)) !important;
+  box-shadow:var(--canvas-card-hover) !important;
+}
+.canvasPage.contextualCanvas .canvasNode.selected {
+  border-color:color-mix(in srgb,var(--text) 36%,var(--line)) !important;
+  box-shadow:var(--canvas-card-selected) !important;
+}
 
-/* Product cards share one scale and header rhythm. */
+/* Upload / Image / Video / results share one visual scale. */
 .canvasPage.contextualCanvas .canvasNode-upload,
 .canvasPage.contextualCanvas .canvasNode-image,
 .canvasPage.contextualCanvas .canvasNode-video_animate,
 .canvasPage.contextualCanvas .canvasNode-video_replicate,
 .canvasPage.contextualCanvas .canvasNode-result_image,
 .canvasPage.contextualCanvas .canvasNode-result_video {
-  width:208px !important;
-  min-width:208px !important;
+  width:var(--canvas-card-width) !important;
+  min-width:var(--canvas-card-width) !important;
   overflow:visible !important;
 }
 .canvasPage.contextualCanvas .canvasNode-upload .canvasNodeHeader,
@@ -34,7 +43,7 @@
 .canvasPage.contextualCanvas .canvasNode-video_replicate .canvasNodeHeader,
 .canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeHeader,
 .canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeHeader {
-  min-height:34px !important;
+  min-height:36px !important;
   padding:8px 9px 6px !important;
   border-bottom:0 !important;
 }
@@ -60,11 +69,21 @@
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+.canvasPage.contextualCanvas .canvasNode-image .canvasNodeIcon,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasNodeIcon,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasNodeIcon,
+.canvasPage.contextualCanvas .canvasNode-upload .canvasNodeIcon,
+.canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeIcon,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeIcon {
+  display:none !important;
+}
 
-/* Upload and result media stay compact. */
+/* Media cards are thumbnails, not giant viewers. Full media remains available in viewer. */
 .canvasPage.contextualCanvas .canvasNode-upload .canvasNodeBody,
 .canvasPage.contextualCanvas .canvasNode-result_image .canvasNodeBody,
-.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeBody { padding:0 8px 8px !important; }
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasNodeBody {
+  padding:0 8px 8px !important;
+}
 .canvasPage.contextualCanvas .canvasNode-upload .canvasMediaPreview,
 .canvasPage.contextualCanvas .canvasNode-upload .canvasMediaEmpty,
 .canvasPage.contextualCanvas .canvasNode-result_image .canvasMediaPreview,
@@ -72,16 +91,21 @@
 .canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaEmpty {
   display:block;
   width:100% !important;
-  min-height:118px !important;
-  max-height:280px !important;
+  height:156px !important;
+  min-height:156px !important;
+  max-height:156px !important;
   border:1px solid color-mix(in srgb,var(--line) 72%,transparent) !important;
   border-radius:10px !important;
   background:var(--surface-2) !important;
-  object-fit:cover !important;
+  object-fit:contain !important;
   box-shadow:none !important;
 }
-.canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaPreview { aspect-ratio:9 / 16; background:#000 !important; }
-.canvasPage.contextualCanvas .canvasNode-upload .canvasMediaEmpty {
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaPreview {
+  background:#000 !important;
+  object-fit:contain !important;
+}
+.canvasPage.contextualCanvas .canvasNode-upload .canvasMediaEmpty,
+.canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaEmpty {
   display:grid !important;
   place-items:center;
   padding:14px !important;
@@ -91,32 +115,80 @@
   text-align:center;
 }
 
-/* Creation cards read as simple actions. */
+/* Creation cards are quiet surfaces; configuration lives in the attached composer. */
 .canvasPage.contextualCanvas .canvasNode-image .canvasCompactSummary,
 .canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactSummary,
 .canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactSummary {
-  min-height:92px !important;
-  display:grid !important;
-  place-items:center !important;
-  padding:8px !important;
+  position:relative;
+  min-height:112px !important;
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  padding:12px !important;
+  margin:0 8px 8px !important;
+  border:1px solid color-mix(in srgb,var(--line) 70%,transparent) !important;
+  border-radius:10px !important;
+  background:var(--surface-2) !important;
+  overflow:hidden;
 }
-.canvasPage.contextualCanvas .canvasCompactPrompt { min-height:38px; margin-top:6px !important; padding:7px 8px !important; border-radius:9px !important; font-size:8px !important; line-height:1.35 !important; }
-.canvasPage.contextualCanvas .canvasCompactChip { min-height:18px !important; padding:3px 6px !important; font-size:7px !important; }
-.canvasPage.contextualCanvas .canvasCompactActions { gap:5px !important; margin-top:6px !important; }
-.canvasPage.contextualCanvas .canvasNode .canvasActionButton,
-.canvasPage.contextualCanvas .canvasCompactActions button { min-height:27px !important; padding:0 8px !important; border-radius:8px !important; font-size:7.5px !important; }
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactChips,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactChips,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactChips,
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactActions,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactActions,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactActions {
+  display:none !important;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasCompactPrompt,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactPrompt,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasCompactPrompt {
+  width:100%;
+  min-height:0 !important;
+  max-height:48px;
+  margin:0 !important;
+  padding:0 !important;
+  border:0 !important;
+  background:transparent !important;
+  color:var(--muted) !important;
+  font-size:8px !important;
+  line-height:1.45 !important;
+  text-align:center;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasStatus,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasStatus,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasStatus {
+  position:absolute;
+  left:10px;
+  right:10px;
+  bottom:8px;
+  justify-content:center;
+}
+.canvasPage.contextualCanvas .canvasNode-image .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-video_animate .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-video_replicate .canvasNodeBody {
+  display:none !important;
+}
 
-/* Product palette: four always-visible compact actions, no expanding slab. */
+.canvasPage.contextualCanvas .canvasNode .canvasActionButton {
+  min-height:27px !important;
+  padding:0 8px !important;
+  border-radius:8px !important;
+  font-size:7.5px !important;
+}
+
+/* Four-action launcher. One icon source only; hover never expands the shell. */
 .canvasPage.contextualCanvas .canvasPalette,
 .canvasPage.contextualCanvas .canvasPalette.open,
 .canvasPage.contextualCanvas .canvasPalette:hover {
-  width:54px !important;
-  min-width:54px !important;
-  max-width:54px !important;
+  width:52px !important;
+  min-width:52px !important;
+  max-width:52px !important;
   height:auto !important;
+  min-height:0 !important;
   padding:6px !important;
+  border:1px solid color-mix(in srgb,var(--line) 82%,transparent) !important;
   border-radius:15px !important;
-  background:color-mix(in srgb,var(--surface) 96%,transparent) !important;
+  background:color-mix(in srgb,var(--surface) 97%,transparent) !important;
   box-shadow:0 9px 24px rgba(0,0,0,.07) !important;
   overflow:visible !important;
 }
@@ -127,6 +199,7 @@
   position:static !important;
   width:auto !important;
   min-width:0 !important;
+  margin:0 !important;
   padding:0 !important;
   border:0 !important;
   background:transparent !important;
@@ -137,16 +210,20 @@
 .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid {
   display:flex !important;
   flex-direction:column !important;
+  align-items:center !important;
   gap:5px !important;
+  margin:0 !important;
+  padding:0 !important;
 }
 .canvasPage.contextualCanvas .canvasPaletteGrid > button,
 .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button,
 .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button {
   position:relative;
-  width:42px !important;
-  min-width:42px !important;
-  height:42px !important;
-  min-height:42px !important;
+  width:40px !important;
+  min-width:40px !important;
+  max-width:40px !important;
+  height:40px !important;
+  min-height:40px !important;
   padding:0 !important;
   border:1px solid transparent !important;
   border-radius:11px !important;
@@ -156,10 +233,14 @@
   grid-template-rows:1fr !important;
   place-items:center !important;
   overflow:visible !important;
+  box-shadow:none !important;
+  transform:none !important;
 }
 .canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(n+5),
 .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button:nth-child(n+5),
-.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button:nth-child(n+5) { display:none !important; }
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button:nth-child(n+5) {
+  display:none !important;
+}
 .canvasPage.contextualCanvas .canvasPaletteGrid > button strong,
 .canvasPage.contextualCanvas .canvasPaletteGrid > button span,
 .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button strong,
@@ -170,20 +251,27 @@
   opacity:0 !important;
 }
 .canvasPage.contextualCanvas .canvasPaletteGrid > button::before {
-  grid-column:1 !important;
-  grid-row:1 !important;
+  content:"" !important;
   width:32px !important;
   height:32px !important;
   margin:0 !important;
   display:grid !important;
   place-items:center !important;
-  justify-self:center !important;
-  align-self:center !important;
   border-radius:9px !important;
-  background:var(--surface-2) !important;
+  background:transparent !important;
+  color:var(--text) !important;
+  font:500 15px/1 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif !important;
   transform:none !important;
 }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button strong::after { content:none !important; display:none !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(1)::before { content:"↥" !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(2)::before { content:"T" !important; font-family:Georgia,serif !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(3)::before { content:"▧" !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(4)::before { content:"▷" !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button strong::after,
+.canvasPage.contextualCanvas .canvasPaletteGrid > button span::after {
+  content:none !important;
+  display:none !important;
+}
 .canvasPage.contextualCanvas .canvasPaletteGrid > button::after {
   position:absolute;
   left:calc(100% + 9px);
@@ -209,25 +297,33 @@
 .canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(4)::after { content:"Vídeo"; }
 .canvasPage.contextualCanvas .canvasPaletteGrid > button:hover::after { opacity:1; }
 
-/* Ports remain quiet until interaction. */
-.canvasPage.contextualCanvas .canvasNode .canvasPort { opacity:.06 !important; }
-.canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
-.canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
-.canvasPage.contextualCanvas .canvasNode.connectable .canvasPort { opacity:.88 !important; }
-
-[data-theme="dark"] .canvasPage.contextualCanvas .canvasNode { box-shadow:0 5px 16px rgba(0,0,0,.18) !important; }
-[data-theme="dark"] .canvasPage.contextualCanvas .canvasNode:hover { box-shadow:0 11px 28px rgba(0,0,0,.26) !important; }
-[data-theme="dark"] .canvasPage.contextualCanvas .canvasNode.selected { box-shadow:0 0 0 2px color-mix(in srgb,var(--text) 11%,transparent),0 13px 32px rgba(0,0,0,.32) !important; }
+[data-theme="dark"] .canvasPage.contextualCanvas .canvasNode {
+  box-shadow:0 5px 16px rgba(0,0,0,.18) !important;
+}
+[data-theme="dark"] .canvasPage.contextualCanvas .canvasNode:hover {
+  box-shadow:0 11px 28px rgba(0,0,0,.26) !important;
+}
+[data-theme="dark"] .canvasPage.contextualCanvas .canvasNode.selected {
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--text) 11%,transparent),0 13px 32px rgba(0,0,0,.32) !important;
+}
 
 @media (max-width:760px) {
-  .canvasPage.contextualCanvas .canvasNode-upload,
-  .canvasPage.contextualCanvas .canvasNode-image,
-  .canvasPage.contextualCanvas .canvasNode-video_animate,
-  .canvasPage.contextualCanvas .canvasNode-video_replicate { width:196px !important; min-width:196px !important; }
+  .canvasPage.contextualCanvas { --canvas-card-width:188px; }
   .canvasPage.contextualCanvas .canvasPalette,
   .canvasPage.contextualCanvas .canvasPalette.open,
-  .canvasPage.contextualCanvas .canvasPalette:hover { width:50px !important; min-width:50px !important; max-width:50px !important; padding:5px !important; }
+  .canvasPage.contextualCanvas .canvasPalette:hover {
+    width:48px !important;
+    min-width:48px !important;
+    max-width:48px !important;
+    padding:4px !important;
+  }
   .canvasPage.contextualCanvas .canvasPaletteGrid > button,
   .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button,
-  .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button { width:40px !important; min-width:40px !important; height:40px !important; min-height:40px !important; }
+  .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button {
+    width:38px !important;
+    min-width:38px !important;
+    max-width:38px !important;
+    height:38px !important;
+    min-height:38px !important;
+  }
 }
