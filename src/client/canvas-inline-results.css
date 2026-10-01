@@ -1,0 +1,27 @@
+.canvasPage.contextualCanvas .canvasNode-image.hasInlineResult > .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-video_animate.hasInlineResult > .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-video_replicate.hasInlineResult > .canvasNodeBody {
+  display: block !important;
+  padding: 3px 12px 12px !important;
+}
+
+.canvasPage.contextualCanvas .canvasNode.hasInlineResult .canvasMediaPreview {
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+.canvasPage.contextualCanvas .canvasNode.hasInlineResult .canvasVideoCost {
+  margin-top: 8px;
+}
+
+.canvasPage.contextualCanvas .canvasNode.hasInlineResult .canvasActionRow {
+  margin-top: 8px;
+}
+
+.canvasPage.contextualCanvas .canvasEdgePath,
+.canvasPage.contextualCanvas .canvasEdgeHit {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
