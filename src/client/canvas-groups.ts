@@ -26,7 +26,7 @@ export function createCanvasGroup(
 
   return {
     ...board,
-    groups: [...groups, { id, name: name.trim() || "Grupo", nodeIds: uniqueIds, collapsed: false }],
+    groups: [...groups, { id, name: name.trim() || "Grupo", nodeIds: uniqueIds }],
   };
 }
 
@@ -44,7 +44,15 @@ export function renameCanvasGroup(board: CanvasBoard, groupId: string, name: str
 export function setCanvasGroupCollapsed(board: CanvasBoard, groupId: string, collapsed: boolean): CanvasBoard {
   const groups = board.groups ?? [];
   if (!groups.some((group) => group.id === groupId)) return board;
-  return { ...board, groups: groups.map((group) => group.id === groupId ? { ...group, collapsed } : group) };
+  return {
+    ...board,
+    groups: groups.map((group) => {
+      if (group.id !== groupId) return group;
+      if (collapsed) return { ...group, collapsed: true };
+      const { collapsed: _collapsed, ...expanded } = group;
+      return expanded;
+    }),
+  };
 }
 
 export function addNodesToCanvasGroup(board: CanvasBoard, groupId: string, nodeIds: Iterable<string>): CanvasBoard {
