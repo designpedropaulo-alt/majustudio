@@ -189,6 +189,11 @@ function withCompletedSource(board: CanvasBoard, nodeId: string, jobId: string):
 function isGenerationPending(node: CanvasNode) {
   return node.runStatus === "pending" || node.runStatus === "claimed" || node.runStatus === "running";
 }
+function generationFailureStage(error: unknown) {
+  const message = error instanceof Error ? error.message : "Erro na geração";
+  const code = typeof error === "object" && error !== null && "code" in error && typeof (error as { code?: unknown }).code === "string" ? (error as { code: string }).code : "";
+  return code && code !== message ? `${message} · ${code}` : message;
+}
 function compactGenerationStatus(node: CanvasNode, running: boolean) {
   const pending = isGenerationPending(node);
   const failed = node.runStatus === "failed";
@@ -398,9 +403,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       setSaveLabel("Salvo automaticamente");
       notify("Imagem gerada e adicionada ao Canvas");
     } catch (error) {
-      updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: "Erro na geração" });
+      const failureStage = generationFailureStage(error);
+      updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: failureStage });
       setSaveLabel("Erro na geração");
-      notify(error instanceof Error ? error.message : "Falha ao gerar imagem");
+      notify(failureStage);
     } finally { markGenerationRunning(nodeId, false); }
   }, [applyServerBoard, edges, groups, markGenerationRunning, nodeMap, nodes, notify, project.id, runningGenerationNodeIds, updateNode, viewport]);
 
@@ -419,8 +425,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const outcome = await executeCanvasImageAnimation({ projectId: project.id, sourceNodeId: nodeId, board, config, onStatus: (status) => updateNode(nodeId, nodePatchForGenerationStatus(status)) });
       applyServerBoard(withCompletedSource(outcome.board, nodeId, outcome.job.id)); setSaveLabel("Salvo automaticamente"); notify("Animação concluída e adicionada ao Canvas");
     } catch (error) {
-      updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: "Erro na geração" });
-      setSaveLabel("Erro na animação"); notify(error instanceof Error ? error.message : "Falha ao animar imagem");
+      const failureStage = generationFailureStage(error);
+      updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: failureStage });
+      setSaveLabel("Erro na animação"); notify(failureStage);
     } finally { markGenerationRunning(nodeId, false); }
   }, [applyServerBoard, assetForRoles, edges, groups, markGenerationRunning, nodeMap, nodes, notify, project.id, runningGenerationNodeIds, updateNode, viewport]);
 
@@ -445,8 +452,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const outcome = await executeCanvasVideoReplication({ projectId: project.id, sourceNodeId: nodeId, board, onStatus: (status) => updateNode(nodeId, nodePatchForGenerationStatus(status)) });
       applyServerBoard(withCompletedSource(outcome.board, nodeId, outcome.job.id)); setSaveLabel("Salvo automaticamente"); notify("Motion Transfer concluído e adicionado ao Canvas");
     } catch (error) {
-      updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: "Erro na geração" });
-      setSaveLabel("Erro no vídeo"); notify(error instanceof Error ? error.message : "Falha no Motion Transfer");
+      const failureStage = generationFailureStage(error);
+      updateNode(nodeId, { runStatus: "failed", progress: undefined, stage: failureStage });
+      setSaveLabel("Erro no vídeo"); notify(failureStage);
     } finally { markGenerationRunning(nodeId, false); }
   }, [applyServerBoard, assetForRoles, edges, groups, hasRole, markGenerationRunning, nodeMap, nodes, notify, project.id, runningGenerationNodeIds, updateNode, viewport]);
 

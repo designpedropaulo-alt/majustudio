@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 
 describe("MAJU DNA generation reference", () => {
-  it("uses the canonical Identity Board and configured authority assets as identity references", () => {
-    const source = fs.readFileSync("src/server/generation-preflight-routes.ts", "utf8");
-    expect(source).toContain("SELECT group_key,asset_id FROM dna_authority_assets");
-    expect(source).toContain("dna.identityBoardAssetId");
-    expect(source).toContain("...dna.authorityAssetIds.faceClose");
-    expect(source).toContain("...dna.authorityAssetIds.expressionAngle");
-    expect(source).toContain("...dna.authorityAssetIds.fullBody");
-    expect(source).toContain("...dna.authorityAssetIds.back");
-    expect(source).toContain('role: "identity"');
-    expect(source).toContain("new Set(canonicalIds)");
-    expect(source).toContain('"Identity Board canônica"');
-    expect(source).toContain('"Referência canônica MAJU"');
+  it("uses only the single canonical Identity Board as the DNA image reference", () => {
+    const preflight = fs.readFileSync("src/server/generation-preflight-routes.ts", "utf8");
+    const execution = fs.readFileSync("src/server/generation-execution-routes.ts", "utf8");
+
+    expect(preflight).toContain('name: "Identity Board canônica"');
+    expect(preflight).toContain('role: "identity"');
+    expect(preflight).toContain("dna?.identityBoardAssetId");
+    expect(preflight).not.toContain("SELECT group_key,asset_id FROM dna_authority_assets");
+    expect(preflight).not.toContain("...dna.authorityAssetIds.faceClose");
+    expect(preflight).not.toContain('"Referência canônica MAJU"');
+
+    expect(execution).toContain("maju_identity_board_required");
+    expect(execution).toContain("ref.assetId === identity.identityBoardAssetId");
   });
 });

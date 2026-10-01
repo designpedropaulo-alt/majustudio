@@ -79,18 +79,13 @@ async function readDna(db: D1Database): Promise<GenerationDnaSnapshot | null> {
     if (Array.isArray(parsed)) rules = parsed.filter((item): item is string => typeof item === "string");
   } catch {}
 
-  const authorityRows = await db.prepare(
-    `SELECT group_key,asset_id FROM dna_authority_assets WHERE profile_id='maju' ORDER BY group_key,sort_order,created_at`,
-  ).all<{ group_key: "face_close" | "expression_angle" | "full_body" | "back"; asset_id: string }>();
-  const authorityAssetIds = { faceClose: [] as string[], expressionAngle: [] as string[], fullBody: [] as string[], back: [] as string[] };
-  for (const item of authorityRows.results ?? []) {
-    if (item.group_key === "face_close") authorityAssetIds.faceClose.push(item.asset_id);
-    else if (item.group_key === "expression_angle") authorityAssetIds.expressionAngle.push(item.asset_id);
-    else if (item.group_key === "full_body") authorityAssetIds.fullBody.push(item.asset_id);
-    else if (item.group_key === "back") authorityAssetIds.back.push(item.asset_id);
-  }
-
-  return { profileId: "maju", traits, rules, identityBoardAssetId: row.identity_board_asset_id, authorityAssetIds };
+  return {
+    profileId: "maju",
+    traits,
+    rules,
+    identityBoardAssetId: row.identity_board_asset_id,
+    authorityAssetIds: { faceClose: [], expressionAngle: [], fullBody: [], back: [] },
+  };
 }
 
 function generationKind(node: CanvasNode): GenerationKind | null {
@@ -241,8 +236,8 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
     issues.push({ code: "dna_profile_missing", message: "O bloco DNA MAJU está conectado, mas o perfil canônico não foi encontrado." });
   }
 
-  if (dna && !dna.identityBoardAssetId && !Object.values(dna.authorityAssetIds).some((ids) => ids.length > 0)) {
-    issues.push({ code: "dna_identity_reference_missing", message: "O DNA MAJU está ativo, mas não possui nenhuma imagem canônica utilizável." });
+  if (dna && !dna.identityBoardAssetId) {
+    issues.push({ code: "dna_identity_board_missing", message: "O DNA MAJU está ativo, mas a imagem canônica única não está definida." });
   }
 
   const mentionResolution = resolvePromptMentions(board, source, issues);
@@ -250,21 +245,20 @@ async function buildPreflight(env: Bindings, projectId: string, sourceNodeId: st
   if (kind === "image" && !direction && !references.length && !dna) {
     issues.push({ code: "image_input_required", message: "A geração de imagem precisa de direção, referência ou DNA conectado." });
   }
-  if (kind === "image" && dna) {
-    const canonicalIds = [
-      dna.identityBoardAssetId,
-      ...dna.authorityAssetIds.faceClose,
-      ...dna.authorityAssetIds.expressionAngle,
-      ...dna.authorityAssetIds.fullBody,
-      ...dna.authorityAssetIds.back,
-    ].filter((id): id is string => !!id);
-    for (const [index, assetId] of [...new Set(canonicalIds)].entries()) {
-      const media = await validateAsset(env, assetId, projectId, issues);
-      if (media?.media_kind !== "image") continue;
+  if (kind === "image" && dna?.identityBoardAssetId) {
+    const media = await validateAsset(env, dna.identityBoardAssetId, projectId, issues);
+    if (media?.media_kind === "image") {
       references.unshift({
-        sourceNodeId: "maju", sourceKind: "dna", role: "identity", assetId, text: null,
-        name: index === 0 && assetId === dna.identityBoardAssetId ? "Identity Board canônica" : "Referência canônica MAJU",
-        mediaKind: media.media_kind, mimeType: media.mime_type, sizeBytes: media.size_bytes, durationSeconds: null,
+        sourceNodeId: "maju",
+        sourceKind: "dna",
+        role: "identity",
+        assetId: dna.identityBoardAssetId,
+        text: null,
+        name: "Identity Board canônica",
+        mediaKind: media.media_kind,
+        mimeType: media.mime_type,
+        sizeBytes: media.size_bytes,
+        durationSeconds: null,
       });
     }
   }

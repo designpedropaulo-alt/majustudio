@@ -46,8 +46,10 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
   if (request.preflight.controls.identity === "maju" && (identity.authority !== "canonical" || !request.preflight.dna)) {
     throw new Error("maju_dna_required");
   }
-  const canonicalReferenceIds = new Set([identity.identityBoardAssetId, ...identity.authorityAssetIds].filter((id): id is string => !!id));
-  if (request.preflight.controls.identity === "maju" && !request.preflight.references.some((ref) => !!ref.assetId && canonicalReferenceIds.has(ref.assetId))) {
+  if (request.preflight.controls.identity === "maju" && !identity.identityBoardAssetId) {
+    throw new Error("maju_identity_board_required");
+  }
+  if (request.preflight.controls.identity === "maju" && !request.preflight.references.some((ref) => ref.assetId === identity.identityBoardAssetId && ref.role === "identity")) {
     throw new Error("maju_identity_reference_required");
   }
   const imageGenerationConfig = parseImageGenerationConfig(request.imageGenerationConfig ?? request.preflight.imageGenerationConfig) ?? { ...DEFAULT_IMAGE_GENERATION_CONFIG };
