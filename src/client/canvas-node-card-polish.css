@@ -108,7 +108,8 @@
 
 /* Product palette: four always-visible compact actions, no expanding slab. */
 .canvasPage.contextualCanvas .canvasPalette,
-.canvasPage.contextualCanvas .canvasPalette.open {
+.canvasPage.contextualCanvas .canvasPalette.open,
+.canvasPage.contextualCanvas .canvasPalette:hover {
   width:54px !important;
   min-width:54px !important;
   max-width:54px !important;
@@ -131,14 +132,19 @@
   background:transparent !important;
   box-shadow:none !important;
 }
-.canvasPage.contextualCanvas .canvasPaletteGrid {
+.canvasPage.contextualCanvas .canvasPaletteGrid,
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid,
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid {
   display:flex !important;
   flex-direction:column !important;
   gap:5px !important;
 }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button {
+.canvasPage.contextualCanvas .canvasPaletteGrid > button,
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button,
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button {
   position:relative;
   width:42px !important;
+  min-width:42px !important;
   height:42px !important;
   min-height:42px !important;
   padding:0 !important;
@@ -146,17 +152,38 @@
   border-radius:11px !important;
   background:var(--surface-2) !important;
   display:grid !important;
+  grid-template-columns:1fr !important;
+  grid-template-rows:1fr !important;
   place-items:center !important;
   overflow:visible !important;
 }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(n+5) { display:none !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(n+5),
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button:nth-child(n+5),
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button:nth-child(n+5) { display:none !important; }
 .canvasPage.contextualCanvas .canvasPaletteGrid > button strong,
-.canvasPage.contextualCanvas .canvasPaletteGrid > button span { font-size:0 !important; }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button strong::after { display:block; color:var(--text); font-size:13px; font-weight:650; line-height:1; }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(1) strong::after { content:"＋"; font-size:18px; font-weight:400; }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(2) strong::after { content:"T"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(3) strong::after { content:"▧"; font-size:14px; }
-.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(4) strong::after { content:"▶"; font-size:11px; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button span,
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button strong,
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button span,
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button strong,
+.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button span {
+  display:none !important;
+  opacity:0 !important;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid > button::before {
+  grid-column:1 !important;
+  grid-row:1 !important;
+  width:32px !important;
+  height:32px !important;
+  margin:0 !important;
+  display:grid !important;
+  place-items:center !important;
+  justify-self:center !important;
+  align-self:center !important;
+  border-radius:9px !important;
+  background:var(--surface-2) !important;
+  transform:none !important;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid > button strong::after { content:none !important; display:none !important; }
 .canvasPage.contextualCanvas .canvasPaletteGrid > button::after {
   position:absolute;
   left:calc(100% + 9px);
@@ -198,6 +225,9 @@
   .canvasPage.contextualCanvas .canvasNode-video_animate,
   .canvasPage.contextualCanvas .canvasNode-video_replicate { width:196px !important; min-width:196px !important; }
   .canvasPage.contextualCanvas .canvasPalette,
-  .canvasPage.contextualCanvas .canvasPalette.open { width:50px !important; min-width:50px !important; max-width:50px !important; padding:5px !important; }
-  .canvasPage.contextualCanvas .canvasPaletteGrid > button { width:40px !important; height:40px !important; min-height:40px !important; }
+  .canvasPage.contextualCanvas .canvasPalette.open,
+  .canvasPage.contextualCanvas .canvasPalette:hover { width:50px !important; min-width:50px !important; max-width:50px !important; padding:5px !important; }
+  .canvasPage.contextualCanvas .canvasPaletteGrid > button,
+  .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button,
+  .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button { width:40px !important; min-width:40px !important; height:40px !important; min-height:40px !important; }
 }
