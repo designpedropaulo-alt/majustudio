@@ -120,6 +120,30 @@ function animationSelectorValue(model: ImageAnimationModel): VideoModelValue {
   return (model.startsWith("kling-3.0-turbo/") ? "kling" : model) as VideoModelValue;
 }
 
+function mediaKindForNode(source: CanvasNode): "image" | "video" | "other" {
+  if (source.assetMediaKind === "video" || source.kind === "result_video") return "video";
+  if (source.assetMediaKind === "image" || source.kind === "result_image") return "image";
+  return "other";
+}
+
+function videoRoleForSource(source: CanvasNode, motionMode: boolean): CanvasEdge["role"] {
+  if (source.kind === "text") return "prompt";
+  if (source.kind === "dna") return "identity";
+  const mediaKind = mediaKindForNode(source);
+  if (mediaKind === "image") return "anchor";
+  if (mediaKind === "video") return motionMode ? "source" : "reference";
+  return "reference";
+}
+
+function normalizeVideoEdges(board: CanvasBoard, targetId: string, motionMode: boolean): CanvasEdge[] {
+  const nodeMap = new Map(board.nodes.map((candidate) => [candidate.id, candidate]));
+  return board.edges.map((edge) => {
+    if (edge.target !== targetId) return edge;
+    const source = nodeMap.get(edge.source);
+    return source ? { ...edge, role: videoRoleForSource(source, motionMode) } : edge;
+  });
+}
+
 export function CanvasContextInspector({
   projectId, node, board, x, y, sourceAssetId, anchorConnected, dnaConnected, running,
   onChange, onRunImage, onRunAnimation, onRunMotion, onBoard, onSaveLabel, onNotify,
@@ -127,11 +151,12 @@ export function CanvasContextInspector({
   const isImage = node.kind === "image";
   const isAnimation = node.kind === "video_animate";
   const isMotion = node.kind === "video_replicate";
+  const isVideo = isAnimation || isMotion;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickSettingsRef = useRef<HTMLDivElement>(null);
   const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
   const [attaching, setAttaching] = useState(false);
-  if (!isImage && !isAnimation && !isMotion) return null;
+  if (!isImage && !isVideo) return null;
 
   const imageConfig = node.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG;
   const animationConfig = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
@@ -206,31 +231,39 @@ export function CanvasContextInspector({
   };
 
   const selectVideoModel = (value: VideoModelValue) => {
-    if (value === "motion") {
-      if (!isMotion) onChange({ kind: "video_replicate", title: "Vídeo", videoGenerationConfig: { ...motionConfig } });
-      return;
+    const motionMode = value === "motion";
+    let nextNode: CanvasNode;
+    if (motionMode) {
+      nextNode = { ...node, kind: "video_replicate", title: "Vídeo", videoGenerationConfig: { ...motionConfig } };
+    } else {
+      const nextModel: ImageAnimationModel = value === "kling"
+        ? imageAnimationModelForResolution(animationConfig.resolution === "1080p" ? "1080p" : "720p")
+        : value;
+      const resolution = supportedAnimationResolutions(nextModel).includes(animationConfig.resolution)
+        ? animationConfig.resolution
+        : defaultAnimationResolution(nextModel);
+      const minDuration = nextModel.startsWith("seedance-") ? 4 : 3;
+      const nextConfig: ImageAnimationConfig = {
+        ...animationConfig,
+        model: nextModel,
+        resolution,
+        durationSeconds: Math.min(maxAnimationDuration(nextModel), Math.max(minDuration, animationConfig.durationSeconds)),
+        aspectRatio: animationConfig.aspectRatio ?? "auto",
+      };
+      nextNode = { ...node, kind: "video_animate", title: "Vídeo", imageAnimationConfig: nextConfig, videoDurationSeconds: nextConfig.durationSeconds };
     }
-    const nextModel: ImageAnimationModel = value === "kling"
-      ? imageAnimationModelForResolution(animationConfig.resolution === "1080p" ? "1080p" : "720p")
-      : value;
-    const resolution = supportedAnimationResolutions(nextModel).includes(animationConfig.resolution)
-      ? animationConfig.resolution
-      : defaultAnimationResolution(nextModel);
-    const minDuration = nextModel.startsWith("seedance-") ? 4 : 3;
-    const nextConfig: ImageAnimationConfig = {
-      ...animationConfig,
-      model: nextModel,
-      resolution,
-      durationSeconds: Math.min(maxAnimationDuration(nextModel), Math.max(minDuration, animationConfig.durationSeconds)),
-      aspectRatio: animationConfig.aspectRatio ?? "auto",
-    };
-    onChange({ kind: "video_animate", title: "Vídeo", imageAnimationConfig: nextConfig, videoDurationSeconds: nextConfig.durationSeconds });
+    onBoard({
+      ...board,
+      nodes: board.nodes.map((candidate) => candidate.id === node.id ? nextNode : candidate),
+      edges: normalizeVideoEdges(board, node.id, motionMode),
+    });
+    onNotify(motionMode ? "Motion Control selecionado · imagem = Âncora, vídeo = Movimento" : "Modelo de vídeo selecionado · imagem = Âncora");
   };
 
   const attachFile = async (file: File) => {
-    const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(file.name);
+    const fileIsVideo = file.type.startsWith("video/") || /\.(mp4|mov|m4v)$/i.test(file.name);
     const isImageFile = file.type.startsWith("image/");
-    if (!isVideo && !isImageFile) { onNotify("Escolha uma imagem ou vídeo."); return; }
+    if (!fileIsVideo && !isImageFile) { onNotify("Escolha uma imagem ou vídeo."); return; }
     setAttaching(true);
     onNotify("Anexando referência…");
     try {
@@ -251,10 +284,12 @@ export function CanvasContextInspector({
         progress: 100,
         stage: body.asset.mediaKind === "video" && body.asset.durationSeconds != null ? `Vídeo pronto · ${body.asset.durationSeconds.toFixed(1)}s` : "Referência pronta",
       };
-      const role: CanvasEdge["role"] = isImage ? "reference" : isAnimation ? "anchor" : body.asset.mediaKind === "video" ? "source" : "anchor";
+      const role: CanvasEdge["role"] = isImage ? "reference" : videoRoleForSource(uploadNode, isMotion);
       const edge: CanvasEdge = { id: crypto.randomUUID(), source: uploadNode.id, target: node.id, role };
       onBoard({ ...board, nodes: [...board.nodes, uploadNode], edges: [...board.edges, edge] });
-      onNotify(body.asset.mediaKind === "video" ? "Vídeo anexado e conectado" : "Imagem anexada e conectada");
+      onNotify(body.asset.mediaKind === "video"
+        ? isMotion ? "Vídeo conectado como Movimento" : "Vídeo conectado como referência"
+        : isVideo ? "Imagem conectada como Âncora" : "Imagem anexada e conectada");
     } catch (error) {
       onNotify(error instanceof Error ? error.message : "Falha ao anexar referência.");
     } finally { setAttaching(false); }
@@ -322,6 +357,7 @@ export function CanvasContextInspector({
           <div className="canvasV4Control compact"><StudioSelect ariaLabel="Duração do vídeo" value={String(animationConfig.durationSeconds)} options={Array.from({ length: animationMaxDuration - animationMinDuration + 1 }, (_, index) => animationMinDuration + index).map((value) => ({ value: String(value), label: `${value}s` }))} onChange={(value) => updateAnimationConfig({ durationSeconds: Number(value) })} /></div>
           <div className="canvasV4Control compact"><StudioSelect ariaLabel="Movimento" value={animationConfig.movement} options={[{ value: "subtle", label: "Sutil" }, { value: "natural", label: "Natural" }, { value: "dynamic", label: "Dinâmico" }]} onChange={(value) => updateAnimationConfig({ movement: value as ImageAnimationConfig["movement"] })} /></div>
         </>}
+        <span className="canvasV4VideoModeHint">{isMotion ? "Âncora + Movimento" : "Âncora → vídeo"}</span>
       </>}
       <span className="canvasV4Cost" title={isMotion ? `Motion Control: ${motionRate} créditos por segundo do vídeo de referência. Cobrança ao gerar.` : isAnimation ? `${imageAnimationModelLabel(animationConfig.model)}: estimativa baseada em resolução e duração. Cobrança ao gerar.` : "Estimativa de créditos. Cobrança ao gerar."}>{costLabel}</span>
       <button className="canvasV4Run" type="button" disabled={running} onClick={() => void run()} aria-label={isImage ? "Gerar imagem" : "Gerar vídeo"}>↑</button>
