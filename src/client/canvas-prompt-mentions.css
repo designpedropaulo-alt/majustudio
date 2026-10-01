@@ -16,35 +16,42 @@
 }
 .canvasMentionMenu button {
   width:100%;
-  min-height:44px;
+  min-height:48px;
   display:grid;
-  grid-template-columns:28px minmax(0,1fr);
+  grid-template-columns:34px minmax(0,1fr);
   align-items:center;
-  gap:8px;
+  gap:9px;
   padding:6px 8px;
   border:0;
-  border-radius:9px;
+  border-radius:10px;
   background:transparent;
   color:var(--text);
   text-align:left;
+  cursor:pointer;
 }
 .canvasMentionMenu button:hover,
 .canvasMentionMenu button.active { background:var(--surface-2); }
 .canvasMentionIcon {
-  width:28px;
-  height:28px;
+  width:34px;
+  height:34px;
   display:grid;
   place-items:center;
-  border-radius:8px;
+  border-radius:9px;
   background:color-mix(in srgb,var(--surface-2) 86%,var(--surface));
   font-size:13px;
   font-weight:700;
 }
+.canvasMentionMenu .canvasMentionThumb {
+  width:34px;
+  height:34px;
+  flex-basis:34px;
+  border-radius:9px;
+}
 .canvasMentionMenu strong,
 .canvasMentionMenu small { display:block; }
 .canvasMentionMenu strong { overflow:hidden; font-size:10px; line-height:1.25; text-overflow:ellipsis; white-space:nowrap; }
-.canvasMentionMenu small { margin-top:2px; color:var(--muted); font-size:8px; line-height:1.2; }
-.canvasMentionEmpty { padding:10px; color:var(--muted); font-size:9px; line-height:1.4; }
+.canvasMentionMenu small { margin-top:3px; color:var(--muted); font-size:8px; line-height:1.2; }
+.canvasMentionEmpty { padding:11px; color:var(--muted); font-size:9px; line-height:1.45; }
 .canvasMentionChips { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; }
 .canvasMentionChips span {
   max-width:100%;
