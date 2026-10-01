@@ -12,7 +12,8 @@ import {
   type ImageAnimationInput,
 } from "./poyo-image-animation-provider";
 
-type Bindings = { DB: D1Database; MEDIA: R2Bucket; POYO_API_KEY?: string; POYO_BASE_URL?: string };
+type Bindings = { DB: D1Database; MEDIA: R2Bucket; POYO_API_KEY?: string; POYO_BASE_URL?: string; ENABLE_PAID_VIDEO_PROVIDER?: string };
+const paidVideoReady = (env: Bindings) => env.ENABLE_PAID_VIDEO_PROVIDER === "true" && Boolean(env.POYO_API_KEY?.trim());
 type PreflightRow = { snapshot_json: string };
 type JobRow = {
   id: string; project_id: string; preflight_id: string; source_node_id: string; kind: GenerationJob["kind"];
@@ -137,6 +138,7 @@ async function runAnimation(env: Bindings, jobId: string, request: GenerationReq
 }
 
 imageAnimationRoutes.post("/image-animation-jobs", async (c) => {
+  if (!paidVideoReady(c.env)) return c.json({ error: "paid_video_provider_disabled" }, 503);
   const body: { preflightId?: unknown; idempotencyKey?: unknown; config?: unknown } = await c.req.json().catch(() => ({}));
   if (typeof body.preflightId !== "string" || typeof body.idempotencyKey !== "string" || !body.idempotencyKey.trim()) return c.json({ error: "invalid_generation_request" }, 400);
   const config = parseImageAnimationConfig(body.config);

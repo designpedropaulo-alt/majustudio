@@ -7,7 +7,8 @@ import { DEFAULT_MOTION_VIDEO_CONFIG, estimatedMotionCredits, parseMotionVideoGe
 import { appendGeneratedCanvasResult } from "./generation-canvas-append";
 import { PoyoKlingMotionTransferProvider } from "./poyo-motion-transfer-provider";
 
-type Bindings = { DB: D1Database; MEDIA: R2Bucket; POYO_API_KEY?: string; POYO_BASE_URL?: string };
+type Bindings = { DB: D1Database; MEDIA: R2Bucket; POYO_API_KEY?: string; POYO_BASE_URL?: string; ENABLE_PAID_VIDEO_PROVIDER?: string };
+const paidVideoReady = (env: Bindings) => env.ENABLE_PAID_VIDEO_PROVIDER === "true" && Boolean(env.POYO_API_KEY?.trim());
 type PreflightRow = { snapshot_json: string };
 type JobRow = { id: string; project_id: string; preflight_id: string; source_node_id: string; kind: GenerationJob["kind"]; status: GenerationJob["status"]; idempotency_key: string; provider_key: string | null; error_code: string | null; created_at: string; started_at: string | null; finished_at: string | null };
 type ResultRow = { id: string; job_id: string; project_id: string; source_node_id: string; result_node_id: string; mime_type: string; size_bytes: number; width: number | null; height: number | null; created_at: string };
@@ -100,6 +101,7 @@ async function runMotionTransfer(env: Bindings, jobId: string, request: Generati
 }
 
 motionTransferRoutes.post("/video-generation-jobs", async (c) => {
+  if (!paidVideoReady(c.env)) return c.json({ error: "paid_video_provider_disabled" }, 503);
   const body: { preflightId?: unknown; idempotencyKey?: unknown } = await c.req.json().catch(() => ({}));
   if (typeof body.preflightId !== "string" || typeof body.idempotencyKey !== "string" || !body.idempotencyKey.trim()) return c.json({ error: "invalid_generation_request" }, 400);
   const row = await c.env.DB.prepare("SELECT snapshot_json FROM generation_preflights WHERE id=?1").bind(body.preflightId).first<PreflightRow>();
