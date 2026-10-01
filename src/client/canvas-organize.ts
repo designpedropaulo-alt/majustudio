@@ -11,6 +11,14 @@ export type CanvasOrganizeAction =
   | "distribute-horizontal"
   | "distribute-vertical";
 
+export type CanvasSnapGuide = {
+  axis: "x" | "y";
+  position: number;
+  from: number;
+  to: number;
+  source: "peer" | "grid";
+};
+
 type Point = { x: number; y: number };
 type SnapInput = {
   nodes: CanvasNode[];
@@ -31,14 +39,14 @@ function sizeFor(id: string, sizes: Record<string, CanvasNodeSize>) {
   return sizes[id] ?? { width: DEFAULT_W, height: DEFAULT_H };
 }
 
-function nearestDelta(value: number, candidates: number[], threshold: number) {
-  let best: number | null = null;
+function nearestMatch(value: number, candidates: number[], threshold: number) {
+  let best: { delta: number; target: number } | null = null;
   let bestDistance = threshold + 1;
   for (const candidate of candidates) {
     const delta = candidate - value;
     const distance = Math.abs(delta);
     if (distance <= threshold && distance < bestDistance) {
-      best = delta;
+      best = { delta, target: candidate };
       bestDistance = distance;
     }
   }
@@ -46,11 +54,11 @@ function nearestDelta(value: number, candidates: number[], threshold: number) {
 }
 
 export function snapCanvasDelta({ nodes, movingIds, origins, dx, dy, sizes, grid = 10, threshold = 7, disabled = false }: SnapInput) {
-  if (disabled || !movingIds.length) return { dx, dy };
+  if (disabled || !movingIds.length) return { dx, dy, guides: [] as CanvasSnapGuide[] };
 
   const moving = new Set(movingIds);
   const primary = nodes.find((node) => moving.has(node.id) && origins[node.id]);
-  if (!primary) return { dx, dy };
+  if (!primary) return { dx, dy, guides: [] as CanvasSnapGuide[] };
 
   const primaryOrigin = origins[primary.id];
   const primarySize = sizeFor(primary.id, sizes);
@@ -63,32 +71,47 @@ export function snapCanvasDelta({ nodes, movingIds, origins, dx, dy, sizes, grid
 
   const xCandidates: number[] = [];
   const yCandidates: number[] = [];
+  let peerMinX = movingLeft;
+  let peerMaxX = movingRight;
+  let peerMinY = movingTop;
+  let peerMaxY = movingBottom;
   for (const node of nodes) {
     if (moving.has(node.id)) continue;
     const size = sizeFor(node.id, sizes);
     xCandidates.push(node.x, node.x + size.width / 2, node.x + size.width);
     yCandidates.push(node.y, node.y + size.height / 2, node.y + size.height);
+    peerMinX = Math.min(peerMinX, node.x);
+    peerMaxX = Math.max(peerMaxX, node.x + size.width);
+    peerMinY = Math.min(peerMinY, node.y);
+    peerMaxY = Math.max(peerMaxY, node.y + size.height);
   }
 
-  const xCorrections = [
-    nearestDelta(movingLeft, xCandidates, threshold),
-    nearestDelta(movingCenterX, xCandidates, threshold),
-    nearestDelta(movingRight, xCandidates, threshold),
-  ].filter((value): value is number => value !== null);
-  const yCorrections = [
-    nearestDelta(movingTop, yCandidates, threshold),
-    nearestDelta(movingCenterY, yCandidates, threshold),
-    nearestDelta(movingBottom, yCandidates, threshold),
-  ].filter((value): value is number => value !== null);
+  const xMatches = [
+    nearestMatch(movingLeft, xCandidates, threshold),
+    nearestMatch(movingCenterX, xCandidates, threshold),
+    nearestMatch(movingRight, xCandidates, threshold),
+  ].filter((value): value is { delta: number; target: number } => value !== null);
+  const yMatches = [
+    nearestMatch(movingTop, yCandidates, threshold),
+    nearestMatch(movingCenterY, yCandidates, threshold),
+    nearestMatch(movingBottom, yCandidates, threshold),
+  ].filter((value): value is { delta: number; target: number } => value !== null);
 
-  const peerX = xCorrections.sort((a, b) => Math.abs(a) - Math.abs(b))[0];
-  const peerY = yCorrections.sort((a, b) => Math.abs(a) - Math.abs(b))[0];
-  const gridX = Math.round(movingLeft / grid) * grid - movingLeft;
-  const gridY = Math.round(movingTop / grid) * grid - movingTop;
+  const peerX = xMatches.sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta))[0];
+  const peerY = yMatches.sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta))[0];
+  const gridTargetX = Math.round(movingLeft / grid) * grid;
+  const gridTargetY = Math.round(movingTop / grid) * grid;
+  const gridX = gridTargetX - movingLeft;
+  const gridY = gridTargetY - movingTop;
+  const guides: CanvasSnapGuide[] = [];
+
+  if (peerX) guides.push({ axis: "x", position: peerX.target, from: peerMinY - 40, to: peerMaxY + 40, source: "peer" });
+  if (peerY) guides.push({ axis: "y", position: peerY.target, from: peerMinX - 40, to: peerMaxX + 40, source: "peer" });
 
   return {
-    dx: dx + (peerX ?? gridX),
-    dy: dy + (peerY ?? gridY),
+    dx: dx + (peerX?.delta ?? gridX),
+    dy: dy + (peerY?.delta ?? gridY),
+    guides,
   };
 }
 
@@ -164,6 +187,75 @@ export function organizeCanvasSelection(
       const patch = patches.get(node.id);
       return patch ? { ...node, ...patch } : node;
     }),
+  };
+}
+
+export function autoArrangeCanvasFlow(
+  board: CanvasBoard,
+  sizes: Record<string, CanvasNodeSize>,
+  ids?: Iterable<string>,
+  options: { columnGap?: number; rowGap?: number } = {},
+): CanvasBoard {
+  const columnGap = options.columnGap ?? 110;
+  const rowGap = options.rowGap ?? 54;
+  const chosen = ids ? new Set(ids) : new Set(board.nodes.map((node) => node.id));
+  const selected = board.nodes.filter((node) => chosen.has(node.id));
+  if (selected.length < 2) return board;
+
+  const selectedSet = new Set(selected.map((node) => node.id));
+  const incoming = new Map<string, number>();
+  const outgoing = new Map<string, string[]>();
+  selected.forEach((node) => { incoming.set(node.id, 0); outgoing.set(node.id, []); });
+  for (const edge of board.edges) {
+    if (!selectedSet.has(edge.source) || !selectedSet.has(edge.target)) continue;
+    outgoing.get(edge.source)?.push(edge.target);
+    incoming.set(edge.target, (incoming.get(edge.target) ?? 0) + 1);
+  }
+
+  const roots = selected.filter((node) => (incoming.get(node.id) ?? 0) === 0).sort((a, b) => a.y - b.y || a.x - b.x);
+  const queue = roots.length ? roots.map((node) => ({ id: node.id, level: 0 })) : [{ id: selected[0].id, level: 0 }];
+  const levelById = new Map<string, number>();
+  while (queue.length) {
+    const current = queue.shift()!;
+    const known = levelById.get(current.id);
+    if (known != null && known >= current.level) continue;
+    levelById.set(current.id, current.level);
+    for (const target of outgoing.get(current.id) ?? []) queue.push({ id: target, level: current.level + 1 });
+  }
+  for (const node of selected) if (!levelById.has(node.id)) levelById.set(node.id, 0);
+
+  const levels = new Map<number, CanvasNode[]>();
+  for (const node of selected) {
+    const level = levelById.get(node.id) ?? 0;
+    const bucket = levels.get(level) ?? [];
+    bucket.push(node);
+    levels.set(level, bucket);
+  }
+  for (const bucket of levels.values()) bucket.sort((a, b) => a.y - b.y || a.x - b.x);
+
+  const minX = Math.min(...selected.map((node) => node.x));
+  const minY = Math.min(...selected.map((node) => node.y));
+  const levelKeys = [...levels.keys()].sort((a, b) => a - b);
+  const columnX = new Map<number, number>();
+  let x = minX;
+  for (const level of levelKeys) {
+    columnX.set(level, x);
+    const widest = Math.max(...(levels.get(level) ?? []).map((node) => sizeFor(node.id, sizes).width));
+    x += widest + columnGap;
+  }
+
+  const patches = new Map<string, Point>();
+  for (const level of levelKeys) {
+    let y = minY;
+    for (const node of levels.get(level) ?? []) {
+      patches.set(node.id, { x: columnX.get(level) ?? minX, y });
+      y += sizeFor(node.id, sizes).height + rowGap;
+    }
+  }
+
+  return {
+    ...board,
+    nodes: board.nodes.map((node) => patches.has(node.id) ? { ...node, ...patches.get(node.id)! } : node),
   };
 }
 
