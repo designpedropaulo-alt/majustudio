@@ -4,7 +4,7 @@ import type { GenerationPreflightSnapshot, GenerationReferenceSnapshot } from ".
 import type { GenerationJob, GenerationRequest, GenerationResult, ProviderMotionTransferInputs, ProviderReferenceImage, ProviderVideoInput } from "../shared/generation-execution";
 import { provenanceFrom } from "../shared/generation-provenance";
 import { DEFAULT_MOTION_VIDEO_CONFIG, estimatedMotionCredits, parseMotionVideoGenerationConfig } from "../shared/video-generation-config";
-import { appendGeneratedCanvasResult } from "./generation-canvas-append";
+import { replaceGeneratedCanvasSource } from "./generation-canvas-append";
 import { PoyoKlingMotionTransferProvider } from "./poyo-motion-transfer-provider";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket; POYO_API_KEY?: string; POYO_BASE_URL?: string; ENABLE_PAID_VIDEO_PROVIDER?: string };
@@ -60,7 +60,7 @@ async function runMotionTransfer(env: Bindings, jobId: string, request: Generati
     const actualCredits = typeof output.metadata.actualCredits === "number" ? output.metadata.actualCredits : null;
     const finishedAt = new Date().toISOString();
     const resultId = crypto.randomUUID();
-    const resultNodeId = crypto.randomUUID();
+    const resultNodeId = request.sourceNodeId;
     const libraryAssetId = crypto.randomUUID();
     const libraryName = request.prompt.trim().split("\n")[0]?.slice(0, 120) || "Motion Transfer MAJU";
     resultKey = `generation-results/${request.projectId}/${jobId}/${resultId}.mp4`;
@@ -73,13 +73,13 @@ async function runMotionTransfer(env: Bindings, jobId: string, request: Generati
     const source = board.nodes.find((node) => node.id === request.sourceNodeId);
     if (!source) throw new Error("source_node_not_found");
     const node: CanvasNode = {
-      id: resultNodeId, kind: "result_video", x: source.x + 360, y: source.y, title: "Resultado vídeo", text: "",
+      ...source,
+      id: request.sourceNodeId, kind: "video_replicate", title: "Vídeo",
       composition: source.composition, clothes: source.clothes, scene: source.scene, identity: request.preflight.controls.identity,
       assetId: resultId, assetUrl: `/api/generation-results/${resultId}/media`, assetMediaKind: "video", videoEngine: "kling",
       videoDurationSeconds: output.durationSeconds ?? inputs.sourceVideo.durationSeconds ?? undefined, videoGenerationConfig: config,
       estimatedCredits, actualCredits, runId: jobId, runStatus: "completed", progress: 100, stage: "Concluído",
     };
-    const resultEdge = { id: crypto.randomUUID(), source: request.sourceNodeId, target: resultNodeId, role: "result" as const };
     const metadata = { ...output.metadata, providerKey: provider.key, videoGenerationConfig: config, estimatedCredits, actualCredits, outputDurationSeconds: output.durationSeconds, sourceDurationSeconds: inputs.sourceVideo.durationSeconds };
     const provenance = provenanceFrom(request, resultId, provider.key, metadata);
     provenance.provider.model = config.model;
@@ -87,7 +87,7 @@ async function runMotionTransfer(env: Bindings, jobId: string, request: Generati
       env.DB.prepare("INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,NULL,NULL,?9,?10)").bind(resultId, jobId, request.projectId, request.sourceNodeId, resultNodeId, resultKey, output.mimeType, output.bytes.byteLength, JSON.stringify(metadata), finishedAt),
       env.DB.prepare("INSERT INTO library_assets(id,name,kind,identity_variant,identity_role,mime_type,size_bytes,r2_key,created_at) VALUES(?1,?2,'video',NULL,NULL,?3,?4,?5,?6)").bind(libraryAssetId, libraryName, output.mimeType, output.bytes.byteLength, libraryKey, finishedAt),
       env.DB.prepare("INSERT INTO generation_provenance(result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)").bind(resultId, JSON.stringify(provenance.request), JSON.stringify(request.preflight), provenance.dna ? JSON.stringify(provenance.dna) : null, JSON.stringify(provenance.references), provenance.provider.key, provenance.provider.model, JSON.stringify(provenance.parameters), provenance.createdAt),
-      appendGeneratedCanvasResult(env.DB, request.projectId, node, resultEdge, finishedAt),
+      replaceGeneratedCanvasSource(env.DB, request.projectId, request.sourceNodeId, node, finishedAt),
       env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2 WHERE id=?1").bind(jobId, finishedAt),
     ]);
   } catch (error) {

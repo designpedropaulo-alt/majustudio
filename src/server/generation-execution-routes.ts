@@ -6,7 +6,7 @@ import { provenanceFrom } from "../shared/generation-provenance";
 import { identityPlanFromPreflight } from "../shared/identity-execution";
 import { sanitizeImageControls } from "../shared/image-generation-controls";
 import { DEFAULT_IMAGE_GENERATION_CONFIG, estimatedImageCredits, parseImageGenerationConfig } from "../shared/image-generation-config";
-import { appendGeneratedCanvasResult } from "./generation-canvas-append";
+import { replaceGeneratedCanvasSource } from "./generation-canvas-append";
 import { getImageProvider } from "./generation-providers";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket; POYO_API_KEY?: string; POYO_BASE_URL?: string; ENABLE_PAID_IMAGE_PROVIDER?: string };
@@ -64,7 +64,7 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
     const actualCredits = typeof output.metadata.actualCredits === "number" ? output.metadata.actualCredits : null;
     const resultMetadata = { ...output.metadata, providerKey: provider.key, imageGenerationConfig, estimatedCredits, actualCredits };
     const resultId = crypto.randomUUID();
-    const resultNodeId = crypto.randomUUID();
+    const resultNodeId = request.sourceNodeId;
     const libraryAssetId = crypto.randomUUID();
     const libraryName = request.prompt.trim().slice(0, 120) || "Imagem gerada";
     key = `generation-results/${request.projectId}/${jobId}/${resultId}.png`;
@@ -77,12 +77,12 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
     const source = board.nodes.find((node) => node.id === request.sourceNodeId);
     if (!source) throw new Error("source_node_not_found");
     const node: CanvasNode = {
-      id: resultNodeId, kind: "result_image", x: source.x + 360, y: source.y, title: "Resultado imagem", text: "",
+      ...source,
+      id: request.sourceNodeId, kind: "image", title: "Imagem",
       composition: controls.composition, clothes: controls.clothes, scene: controls.scene, identity: identity.authority === "canonical" ? "maju" : "free",
       assetId: resultId, assetUrl: `/api/generation-results/${resultId}/media`, assetMediaKind: "image", runId: jobId,
       runStatus: "completed", progress: 100, stage: "Concluído", imageGenerationConfig, estimatedCredits, actualCredits,
     };
-    const resultEdge = { id: crypto.randomUUID(), source: request.sourceNodeId, target: resultNodeId, role: "result" as const };
     const finishedAt = new Date().toISOString();
     const provenance = provenanceFrom(request, resultId, provider.key, { controls, identity, imageGenerationConfig, estimatedCredits, actualCredits, width: output.width, height: output.height, mimeType: output.mimeType });
     provenance.provider.model = typeof output.metadata.providerModel === "string" ? output.metadata.providerModel : null;
@@ -91,7 +91,7 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
       env.DB.prepare("INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)").bind(resultId, jobId, request.projectId, request.sourceNodeId, resultNodeId, key, output.mimeType, output.bytes.byteLength, output.width, output.height, JSON.stringify({ ...resultMetadata, identityAuthority: identity.authority }), finishedAt),
       env.DB.prepare("INSERT INTO library_assets(id,name,kind,identity_variant,identity_role,mime_type,size_bytes,r2_key,created_at) VALUES(?1,?2,'generated_image',NULL,NULL,?3,?4,?5,?6)").bind(libraryAssetId, libraryName, output.mimeType, output.bytes.byteLength, libraryKey, finishedAt),
       env.DB.prepare("INSERT INTO generation_provenance(result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)").bind(resultId, JSON.stringify(provenance.request), JSON.stringify(request.preflight), provenance.dna ? JSON.stringify(provenance.dna) : null, JSON.stringify(provenance.references), provenance.provider.key, provenance.provider.model, JSON.stringify(provenance.parameters), provenance.createdAt),
-      appendGeneratedCanvasResult(env.DB, request.projectId, node, resultEdge, finishedAt),
+      replaceGeneratedCanvasSource(env.DB, request.projectId, request.sourceNodeId, node, finishedAt),
       env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2 WHERE id=?1").bind(jobId, finishedAt),
     ]);
   } catch (error) {

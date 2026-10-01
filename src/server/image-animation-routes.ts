@@ -3,7 +3,7 @@ import { parseCanvasBoard, type CanvasNode } from "../shared/canvas";
 import type { GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
 import type { GenerationJob, GenerationRequest, GenerationResult } from "../shared/generation-execution";
 import { provenanceFrom } from "../shared/generation-provenance";
-import { appendGeneratedCanvasResult } from "./generation-canvas-append";
+import { replaceGeneratedCanvasSource } from "./generation-canvas-append";
 import {
   PoyoKlingImageAnimationProvider,
   estimatedImageAnimationCredits,
@@ -97,7 +97,7 @@ async function runAnimation(env: Bindings, jobId: string, request: GenerationReq
     const actualCredits = typeof output.metadata.actualCredits === "number" ? output.metadata.actualCredits : null;
     const finishedAt = new Date().toISOString();
     const resultId = crypto.randomUUID();
-    const resultNodeId = crypto.randomUUID();
+    const resultNodeId = request.sourceNodeId;
     const libraryAssetId = crypto.randomUUID();
     const libraryName = request.prompt.trim().split("\n")[0]?.slice(0, 120) || "Animação MAJU";
     resultKey = `generation-results/${request.projectId}/${jobId}/${resultId}.mp4`;
@@ -110,13 +110,13 @@ async function runAnimation(env: Bindings, jobId: string, request: GenerationReq
     const source = board.nodes.find((node) => node.id === request.sourceNodeId);
     if (!source) throw new Error("source_node_not_found");
     const resultNode: CanvasNode = {
-      id: resultNodeId, kind: "result_video", x: source.x + 360, y: source.y, title: "Resultado animação", text: "",
+      ...source,
+      id: request.sourceNodeId, kind: "video_animate", title: "Vídeo",
       composition: source.composition, clothes: source.clothes, scene: source.scene, identity: request.preflight.controls.identity,
       assetId: resultId, assetUrl: `/api/generation-results/${resultId}/media`, assetMediaKind: "video", videoEngine: "kling",
       videoDurationSeconds: output.durationSeconds ?? config.durationSeconds, estimatedCredits, actualCredits, runId: jobId,
       runStatus: "completed", progress: 100, stage: `Kling 3.0 Turbo · ${config.resolution} · ${config.movement}`,
     };
-    const resultEdge = { id: crypto.randomUUID(), source: request.sourceNodeId, target: resultNodeId, role: "result" as const };
     const metadata = { ...output.metadata, providerKey: provider.key, animationConfig: config, estimatedCredits, actualCredits, outputDurationSeconds: output.durationSeconds };
     const provenance = provenanceFrom(request, resultId, provider.key, metadata);
     provenance.provider.model = config.model;
@@ -124,7 +124,7 @@ async function runAnimation(env: Bindings, jobId: string, request: GenerationReq
       env.DB.prepare("INSERT INTO generation_results(id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,NULL,NULL,?9,?10)").bind(resultId, jobId, request.projectId, request.sourceNodeId, resultNodeId, resultKey, output.mimeType, output.bytes.byteLength, JSON.stringify(metadata), finishedAt),
       env.DB.prepare("INSERT INTO library_assets(id,name,kind,identity_variant,identity_role,mime_type,size_bytes,r2_key,created_at) VALUES(?1,?2,'video',NULL,NULL,?3,?4,?5,?6)").bind(libraryAssetId, libraryName, output.mimeType, output.bytes.byteLength, libraryKey, finishedAt),
       env.DB.prepare("INSERT INTO generation_provenance(result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)").bind(resultId, JSON.stringify(provenance.request), JSON.stringify(request.preflight), provenance.dna ? JSON.stringify(provenance.dna) : null, JSON.stringify(provenance.references), provenance.provider.key, provenance.provider.model, JSON.stringify(provenance.parameters), provenance.createdAt),
-      appendGeneratedCanvasResult(env.DB, request.projectId, resultNode, resultEdge, finishedAt),
+      replaceGeneratedCanvasSource(env.DB, request.projectId, request.sourceNodeId, resultNode, finishedAt),
       env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2 WHERE id=?1").bind(jobId, finishedAt),
     ]);
   } catch (error) {
