@@ -1,0 +1,33 @@
+name: Canvas groups UI patch
+
+on:
+  push:
+    branches:
+      - feat/canvas-groups-ui
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.event.head_commit.message != 'Apply Canvas groups UI patch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/canvas-groups-ui
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/apply-canvas-groups-ui.mjs
+      - name: Commit patch
+        run: |
+          if git diff --quiet; then
+            echo "No patch changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/client/CanvasPage.tsx src/client/canvas-groups-ui.css tests/canvas-groups-ui.test.ts
+          git commit -m "Apply Canvas groups UI patch"
+          git push origin HEAD:feat/canvas-groups-ui
