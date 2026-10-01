@@ -32,8 +32,11 @@ import {
   type CanvasSelectionPayload,
 } from "./canvas-editing";
 import {
+  addNodesToCanvasGroup,
   createCanvasGroup,
+  removeNodesFromCanvasGroup,
   renameCanvasGroup,
+  setCanvasGroupCollapsed,
   ungroupCanvasGroup,
   canvasGroupBounds,
 } from "./canvas-groups";
@@ -202,6 +205,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(() => new Set());
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
   const [pan, setPan] = useState<PanState>(null);
   const [marquee, setMarquee] = useState<MarqueeState>(null);
@@ -523,6 +527,31 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     commitGraph(ungroupCanvasGroup(currentBoard(), groupId));
     notify("Grupo desfeito");
   }, [commitGraph, currentBoard, notify]);
+  const addSelectionToGroup = useCallback(() => {
+    if (!selectedGroupId) return;
+    const group = groups.find((item) => item.id === selectedGroupId);
+    if (!group) return;
+    const chosen = [...selectedNodeIds].filter((id) => !group.nodeIds.includes(id));
+    if (!chosen.length) { notify("Selecione também blocos fora do grupo"); return; }
+    commitGraph(addNodesToCanvasGroup(currentBoard(), selectedGroupId, chosen));
+    notify(`${chosen.length} bloco(s) adicionados ao grupo`);
+  }, [commitGraph, currentBoard, groups, notify, selectedGroupId, selectedNodeIds]);
+  const removeSelectionFromGroup = useCallback(() => {
+    if (!selectedGroupId) return;
+    const group = groups.find((item) => item.id === selectedGroupId);
+    if (!group) return;
+    const chosen = [...group.nodeIds].filter((id) => !selectedNodeIds.has(id));
+    if (!chosen.length) { notify("Ctrl/Cmd+clique nos membros que quer retirar"); return; }
+    commitGraph(removeNodesFromCanvasGroup(currentBoard(), selectedGroupId, chosen));
+    setSelectedGroupId(null);
+    notify(`${chosen.length} bloco(s) removidos do grupo`);
+  }, [commitGraph, currentBoard, groups, notify, selectedGroupId, selectedNodeIds]);
+  const toggleSelectedGroupCollapsed = useCallback(() => {
+    if (!selectedGroupId) return;
+    const group = groups.find((item) => item.id === selectedGroupId);
+    if (!group) return;
+    commitGraph(setCanvasGroupCollapsed(currentBoard(), selectedGroupId, !group.collapsed));
+  }, [commitGraph, currentBoard, groups, selectedGroupId]);
   const organizeSelection = useCallback((action: CanvasOrganizeAction) => {
     if (selectedNodeIds.size < 2) return;
     if (action.startsWith("distribute-") && selectedNodeIds.size < 3) { notify("Selecione pelo menos 3 blocos para distribuir"); return; }
@@ -810,9 +839,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           const bounds = canvasGroupBounds(group, board, nodeSizes);
           if (!bounds) return null;
           const allSelected = group.nodeIds.every((id) => selectedNodeIds.has(id));
-          return <section key={group.id} className={`canvasGroupFrame ${allSelected ? "selected" : ""}`} style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height }} onPointerDown={(event) => { event.stopPropagation(); const ids = group.nodeIds.filter((id) => nodeMap.has(id)); setSelectedNodeIds(new Set(ids)); setSelectedNodeId(ids[0] ?? null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); }}>
+          const collapsed = group.collapsed === true;
+          return <section key={group.id} className={`canvasGroupFrame ${allSelected ? "selected" : ""} ${collapsed ? "collapsed" : ""}`} style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: collapsed ? 42 : bounds.height }} onPointerDown={(event) => { event.stopPropagation(); const ids = group.nodeIds.filter((id) => nodeMap.has(id)); setSelectedGroupId(group.id); setSelectedNodeIds((current) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return new Set([...current, ...ids]); return new Set(ids); }); setSelectedNodeId(ids[0] ?? null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); }}>
             <div className="canvasGroupHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); const ids = group.nodeIds.filter((id) => nodeMap.has(id)); const origins = Object.fromEntries(nodes.filter((node) => ids.includes(node.id)).map((node) => [node.id, { x: node.x, y: node.y }])); setSelectedNodeIds(new Set(ids)); setSelectedNodeId(ids[0] ?? null); setSelectedEdgeId(null); setDrag({ ids, startX: event.clientX, startY: event.clientY, origins, beforeBoard: currentBoard() }); }}>
-              <strong>{group.name}</strong><span>{group.nodeIds.length} blocos</span><div className="canvasGroupActions"><button type="button" onClick={(event) => { event.stopPropagation(); renameGroup(group); }}>Renomear</button><button type="button" onClick={(event) => { event.stopPropagation(); ungroup(group.id); }}>Desagrupar</button></div>
+              <strong>{group.name}</strong><span>{group.nodeIds.length} blocos</span><div className="canvasGroupActions"><button type="button" onClick={(event) => { event.stopPropagation(); setSelectedGroupId(group.id); commitGraph(setCanvasGroupCollapsed(currentBoard(), group.id, !group.collapsed)); }}>{group.collapsed ? "Expandir" : "Recolher"}</button><button type="button" onClick={(event) => { event.stopPropagation(); renameGroup(group); }}>Renomear</button><button type="button" onClick={(event) => { event.stopPropagation(); ungroup(group.id); setSelectedGroupId(null); }}>Desagrupar</button></div>
             </div>
           </section>;
         })}
@@ -825,6 +855,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 120 }; const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; return <path d={smoothEdgePath(x1, y1, point.x, point.y).path} className="canvasEdgePath canvasEdgeDraft" />; })()}
         </svg>
         {nodes.map((node) => {
+          if (groups.some((group) => group.collapsed && group.nodeIds.includes(node.id))) return null;
           const compatible = connecting && connecting.sourceId !== node.id && canConnectCanvasNodes(nodeMap.get(connecting.sourceId)?.kind ?? "note", node.kind);
           const batchCount = node.kind === "image" ? batchCountFor(node.id) : 0;
           const dnaConnected = hasRole(node.id, "identity");
@@ -866,6 +897,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       ["align-left", "Esq"], ["align-center-x", "Centro"], ["align-right", "Dir"], ["align-top", "Topo"], ["align-center-y", "Meio"], ["align-bottom", "Base"], ["distribute-horizontal", "Distribuir ↔"], ["distribute-vertical", "Distribuir ↕"],
     ] as [CanvasOrganizeAction, string][]).map(([action, label]) => <button key={action} type="button" disabled={action.startsWith("distribute-") && selectedNodeIds.size < 3} onClick={() => organizeSelection(action)} style={{ border: 0, borderRadius: 8, padding: "7px 9px", background: "color-mix(in srgb, currentColor 7%, transparent)", color: "inherit", font: "inherit", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" }}>{label}</button>)}</div>}
     {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasConnectionHint">{selectedNodeIds.size} blocos selecionados · ⌘/Ctrl+G agrupa · snap ativo · Alt ao arrastar desliga o snap · setas movem 1px · Shift+setas movem 10px · ⌘/Ctrl+Z desfazer</div>}
+    {selectedGroupId && !connecting && !marquee && <div className="canvasGroupToolbar" onPointerDown={(event) => event.stopPropagation()}><button type="button" onClick={toggleSelectedGroupCollapsed}>{groups.find((group) => group.id === selectedGroupId)?.collapsed ? "Expandir grupo" : "Recolher grupo"}</button><button type="button" onClick={addSelectionToGroup}>Adicionar seleção</button><button type="button" onClick={removeSelectionFromGroup}>Remover desmarcados</button></div>}
     {marquee && <div className="canvasConnectionHint">Arraste para selecionar blocos · Shift/Cmd/Ctrl soma à seleção · Alt+arraste move o Canvas · Esc cancela.</div>}
     {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível · Esc ou clique no vazio para cancelar.</div>}{toast && <div className="canvasToast">{toast}</div>}
   </div>;

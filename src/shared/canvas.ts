@@ -104,6 +104,7 @@ export type CanvasGroup = {
   id: string;
   name: string;
   nodeIds: string[];
+  collapsed?: boolean;
 };
 
 export type CanvasViewport = { x: number; y: number; zoom: number };
@@ -298,7 +299,7 @@ function normalizeGroups(value: unknown, nodeIds: Set<string>): CanvasGroup[] {
     const members = [...new Set(raw.nodeIds.filter((nodeId): nodeId is string => typeof nodeId === "string" && nodeIds.has(nodeId) && !assigned.has(nodeId)))];
     if (members.length < 2) continue;
     members.forEach((nodeId) => assigned.add(nodeId));
-    groups.push({ id, name, nodeIds: members });
+    groups.push({ id, name, nodeIds: members, collapsed: raw.collapsed === true });
   }
   return groups;
 }
