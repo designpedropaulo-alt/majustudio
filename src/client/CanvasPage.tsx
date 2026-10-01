@@ -31,10 +31,12 @@ import {
   type CanvasSelectionPayload,
 } from "./canvas-editing";
 import {
+  autoArrangeCanvasFlow,
   nudgeCanvasSelection,
   organizeCanvasSelection,
   snapCanvasDelta,
   type CanvasOrganizeAction,
+  type CanvasSnapGuide,
 } from "./canvas-organize";
 import {
   executeCanvasImageAnimation,
@@ -202,6 +204,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [toast, setToast] = useState("");
   const [serverLoaded, setServerLoaded] = useState(false);
   const [nodeSizes, setNodeSizes] = useState<Record<string, NodeSize>>({});
+  const [snapGuides, setSnapGuides] = useState<CanvasSnapGuide[]>([]);
   const [runningGenerationNodeIds, setRunningGenerationNodeIds] = useState<Set<string>>(() => new Set());
   const canvasRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -502,6 +505,15 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     commitGraph(organized);
     notify(action.startsWith("distribute-") ? "Blocos distribuídos" : "Blocos alinhados");
   }, [commitGraph, currentBoard, nodeSizes, notify, selectedNodeIds]);
+  const autoArrange = useCallback(() => {
+    if (nodes.length < 2) { notify("Adicione pelo menos 2 blocos para organizar"); return; }
+    const chosen = selectedNodeIds.size > 1 ? selectedNodeIds : undefined;
+    const board = currentBoard();
+    const arranged = autoArrangeCanvasFlow(board, nodeSizes, chosen);
+    if (arranged === board) return;
+    commitGraph(arranged);
+    notify(chosen ? `${selectedNodeIds.size} blocos organizados` : "Canvas organizado automaticamente");
+  }, [commitGraph, currentBoard, nodeSizes, nodes.length, notify, selectedNodeIds]);
   const nudgeSelection = useCallback((dx: number, dy: number) => {
     const chosen = selectedNodeIds.size ? selectedNodeIds : selectedNodeId ? new Set([selectedNodeId]) : new Set<string>();
     if (!chosen.size) return;
@@ -610,6 +622,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
         const rawDx = (event.clientX - drag.startX) / viewport.zoom;
         const rawDy = (event.clientY - drag.startY) / viewport.zoom;
         const snapped = snapCanvasDelta({ nodes, movingIds: drag.ids, origins: drag.origins, dx: rawDx, dy: rawDy, sizes: nodeSizes, disabled: event.altKey });
+        setSnapGuides(snapped.guides);
         setNodes((current) => current.map((node) => {
           const origin = drag.origins[node.id];
           return origin ? { ...node, x: origin.x + snapped.dx, y: origin.y + snapped.dy } : node;
@@ -661,6 +674,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           setSelectedEdgeId(null);
         }
       }
+      setSnapGuides([]);
       setDrag(null); setPan(null); setMarquee(null);
     };
     window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
@@ -791,6 +805,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           </article>;
         })}
       </div>
+      {snapGuides.map((guide, index) => guide.axis === "x" ? <div key={`x-${guide.position}-${index}`} aria-hidden="true" className="canvasSnapGuide canvasSnapGuideX" style={{ position: "absolute", pointerEvents: "none", zIndex: 17, left: viewport.x + guide.position * viewport.zoom, top: viewport.y + guide.from * viewport.zoom, width: 1, height: Math.max(1, (guide.to - guide.from) * viewport.zoom), background: "currentColor", opacity: .42 }} /> : <div key={`y-${guide.position}-${index}`} aria-hidden="true" className="canvasSnapGuide canvasSnapGuideY" style={{ position: "absolute", pointerEvents: "none", zIndex: 17, left: viewport.x + guide.from * viewport.zoom, top: viewport.y + guide.position * viewport.zoom, width: Math.max(1, (guide.to - guide.from) * viewport.zoom), height: 1, background: "currentColor", opacity: .42 }} />)}
       {marqueeStyle && <div aria-hidden="true" className="canvasMarquee" style={{ position: "absolute", pointerEvents: "none", zIndex: 18, border: "1px solid currentColor", background: "color-mix(in srgb, currentColor 8%, transparent)", borderRadius: 4, ...marqueeStyle }} />}
       {selectedNode && selectedNodeIds.size <= 1 && mediaBarPosition && <CanvasMediaContextBar node={selectedNode} left={mediaBarPosition.left} top={mediaBarPosition.top} onAction={(action) => {
         if (action === "reference") addResultTarget(selectedNode, "image", "reference");
@@ -800,13 +815,13 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       }} />}
       {serverLoaded && nodes.length === 0 && <div className="canvasEmptyState" onPointerDown={(event) => event.stopPropagation()}><strong>Comece pelo que você quer criar</strong><span>Adicione uma mídia existente ou abra um bloco de geração. O Canvas continua livre para você organizar depois.</span><div className="canvasEmptyActions"><button type="button" onClick={() => addNode("upload")}>Adicionar mídia</button><button className="primary" type="button" onClick={() => addNode("image")}>Adicionar imagem</button></div></div>}
       <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">ADICIONAR AO CANVAS</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} draggable type="button" onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(DRAG_NODE_MIME, kind); }} onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
-      <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={fitCanvasToNodes}>Ajustar</button></div>
+      <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={fitCanvasToNodes}>Ajustar</button><button type="button" className="fit" onClick={autoArrange}>Organizar</button></div>
       <ProviderCreditsCard />
       {selectedNode && selectedNodeIds.size <= 1 && inspectorPosition && <CanvasContextInspector projectId={project.id} node={selectedNode} board={{ version: 2, viewport, nodes, edges }} x={inspectorPosition.x} y={inspectorPosition.y} batchCount={selectedNode.kind === "image" ? batchCountFor(selectedNode.id) : 0} sourceAssetId={selectedNode.kind === "video_replicate" ? assetForRoles(selectedNode.id, ["source"]) : selectedNode.kind === "video_animate" ? assetForRoles(selectedNode.id, ["anchor", "source"]) : undefined} anchorConnected={selectedNode.kind === "video_replicate" && hasRole(selectedNode.id, "anchor")} dnaConnected={hasRole(selectedNode.id, "identity")} running={runningGenerationNodeIds.has(selectedNode.id)} onChange={(patch) => updateNode(selectedNode.id, patch)} onRunImage={() => void runImageGeneration(selectedNode.id)} onRunAnimation={() => void runImageAnimation(selectedNode.id)} onRunMotion={() => void runMotionTransfer(selectedNode.id)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} onClose={() => selectOnlyNode(null)} />}
     </div>
     {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { const board = currentBoard(); commitGraph({ ...board, edges: board.edges.map((item) => item.id === edge.id ? { ...item, role } : item) }); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
     {nodeMenu && (() => { const node = nodeMap.get(nodeMenu.nodeId); if (!node) return null; return <div className="canvasNodeMenu" role="menu" style={{ left: Math.min(nodeMenu.x, window.innerWidth - 180), top: Math.min(nodeMenu.y + 8, window.innerHeight - 110) }}><button type="button" role="menuitem" onClick={() => { duplicateSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco duplicado"); }}>Duplicar bloco</button><button className="danger" type="button" role="menuitem" onClick={() => { deleteSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco excluído"); }}>Excluir bloco</button></div>; })()}
-    {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasSelectionToolbar" onPointerDown={(event) => event.stopPropagation()} style={{ position: "fixed", left: "50%", bottom: 48, transform: "translateX(-50%)", zIndex: 45, display: "flex", alignItems: "center", gap: 4, padding: 6, border: "1px solid color-mix(in srgb, currentColor 16%, transparent)", borderRadius: 12, background: "color-mix(in srgb, Canvas 94%, transparent)", boxShadow: "0 12px 34px rgba(0,0,0,.14)", backdropFilter: "blur(14px)", maxWidth: "calc(100vw - 28px)", overflowX: "auto" }}><span style={{ fontSize: 11, opacity: .66, padding: "0 6px", whiteSpace: "nowrap" }}>{selectedNodeIds.size} selecionados</span>{([
+    {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasSelectionToolbar" onPointerDown={(event) => event.stopPropagation()} style={{ position: "fixed", left: "50%", bottom: 48, transform: "translateX(-50%)", zIndex: 45, display: "flex", alignItems: "center", gap: 4, padding: 6, border: "1px solid color-mix(in srgb, currentColor 16%, transparent)", borderRadius: 12, background: "color-mix(in srgb, Canvas 94%, transparent)", boxShadow: "0 12px 34px rgba(0,0,0,.14)", backdropFilter: "blur(14px)", maxWidth: "calc(100vw - 28px)", overflowX: "auto" }}><span style={{ fontSize: 11, opacity: .66, padding: "0 6px", whiteSpace: "nowrap" }}>{selectedNodeIds.size} selecionados</span><button type="button" onClick={autoArrange} style={{ border: 0, borderRadius: 8, padding: "7px 9px", background: "color-mix(in srgb, currentColor 10%, transparent)", color: "inherit", font: "inherit", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" }}>Organizar auto</button>{([
       ["align-left", "Esq"], ["align-center-x", "Centro"], ["align-right", "Dir"], ["align-top", "Topo"], ["align-center-y", "Meio"], ["align-bottom", "Base"], ["distribute-horizontal", "Distribuir ↔"], ["distribute-vertical", "Distribuir ↕"],
     ] as [CanvasOrganizeAction, string][]).map(([action, label]) => <button key={action} type="button" disabled={action.startsWith("distribute-") && selectedNodeIds.size < 3} onClick={() => organizeSelection(action)} style={{ border: 0, borderRadius: 8, padding: "7px 9px", background: "color-mix(in srgb, currentColor 7%, transparent)", color: "inherit", font: "inherit", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" }}>{label}</button>)}</div>}
     {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasConnectionHint">{selectedNodeIds.size} blocos selecionados · snap ativo · Alt ao arrastar desliga o snap · setas movem 1px · Shift+setas movem 10px · ⌘/Ctrl+Z desfazer</div>}
