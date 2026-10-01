@@ -19,9 +19,15 @@ import { CanvasMediaContextBar } from "./CanvasMediaContextBar";
 import { CanvasUploadControl } from "./CanvasUploadControl";
 import { ProviderCreditsCard } from "./ProviderCreditsCard";
 import {
+  applyCanvasHistory,
   copyCanvasSelection,
-  duplicateCanvasNode,
+  createCanvasHistory,
+  deleteCanvasSelection,
   pasteCanvasSelection,
+  pushCanvasHistory,
+  redoCanvasHistory,
+  undoCanvasHistory,
+  type CanvasHistory,
   type CanvasSelectionPayload,
 } from "./canvas-editing";
 import {
@@ -164,6 +170,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [edges, setEdges] = useState<CanvasEdge[]>(initial.current.edges);
   const [viewport, setViewport] = useState(initial.current.viewport);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(() => new Set());
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
   const [pan, setPan] = useState<PanState>(null);
@@ -181,6 +188,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const saveTimer = useRef<number | null>(null);
   const autoRecoveredProjectId = useRef<string | null>(null);
   const clipboardRef = useRef<CanvasSelectionPayload | null>(null);
+  const historyRef = useRef<CanvasHistory>(createCanvasHistory(initial.current));
   void theme;
 
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2400); }, []);
@@ -196,6 +204,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     setNodes(board.nodes);
     setEdges(board.edges);
     setViewport(board.viewport);
+    setSelectedNodeId(null);
+    setSelectedNodeIds(new Set());
+    historyRef.current = createCanvasHistory(board);
     localStorage.setItem(storageKey(project.id), JSON.stringify(board));
   }, [project.id]);
   const persistBoard = useCallback(async (board: CanvasBoard) => {
@@ -203,6 +214,27 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const response = await fetch(`/api/projects/${project.id}/canvas`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ board }) });
     if (!response.ok) throw new Error("canvas_save_failed");
   }, [project.id]);
+
+  const currentBoard = useCallback((): CanvasBoard => ({ version: 2, viewport, nodes, edges }), [edges, nodes, viewport]);
+  const commitGraph = useCallback((nextBoard: CanvasBoard) => {
+    const syncedPresent = createCanvasHistory(currentBoard()).present;
+    historyRef.current = pushCanvasHistory({ ...historyRef.current, present: syncedPresent }, nextBoard);
+    setNodes(nextBoard.nodes);
+    setEdges(nextBoard.edges);
+  }, [currentBoard]);
+  const selectOnlyNode = useCallback((id: string | null) => {
+    setSelectedNodeId(id);
+    setSelectedNodeIds(id ? new Set([id]) : new Set());
+  }, []);
+  const selectNode = useCallback((id: string, additive: boolean) => {
+    if (!additive) { selectOnlyNode(id); return; }
+    setSelectedNodeIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      setSelectedNodeId(next.has(id) ? id : (next.values().next().value ?? null));
+      return next;
+    });
+  }, [selectOnlyNode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -213,7 +245,11 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
         if (response.ok) {
           const payload = await response.json() as { board?: unknown };
           const board = parseCanvasBoard(payload.board);
-          if (!cancelled && board) { setNodes(board.nodes); setEdges(board.edges); setViewport(board.viewport); localStorage.setItem(storageKey(project.id), JSON.stringify(board)); }
+          if (!cancelled && board) {
+            setNodes(board.nodes); setEdges(board.edges); setViewport(board.viewport);
+            setSelectedNodeId(null); setSelectedNodeIds(new Set()); historyRef.current = createCanvasHistory(board);
+            localStorage.setItem(storageKey(project.id), JSON.stringify(board));
+          }
         }
       } finally { if (!cancelled) { setServerLoaded(true); setSaveLabel("Salvo automaticamente"); } }
     })();
@@ -405,9 +441,9 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     const identitySourceId = originId ? edges.find((edge) => edge.target === originId && edge.role === "identity")?.source : undefined;
     if (identitySourceId && kind === "image") nextEdges.push({ id: crypto.randomUUID(), source: identitySourceId, target: target.id, role: "identity" });
     setNodes((current) => [...current, target]); setEdges((current) => [...current, ...nextEdges]);
-    setSelectedNodeId(target.id); setSelectedEdgeId(null); setPaletteOpen(false);
+    selectOnlyNode(target.id); setSelectedEdgeId(null); setPaletteOpen(false);
     notify(mode === "variation" ? "Variação preparada. Revise e clique em Gerar imagem." : mode === "animate" ? "Imagem conectada ao bloco de animação." : mode === "motion" ? "Vídeo conectado como movimento. Agora conecte a imagem Âncora." : "Mídia conectada como referência.");
-  }, [edges, notify]);
+  }, [edges, notify, selectOnlyNode]);
   const downloadResult = useCallback((node: CanvasNode) => {
     if (!node.assetUrl) { notify("Resultado sem arquivo disponível."); return; }
     const extension = node.kind === "result_video" || node.assetMediaKind === "video" ? "mp4" : "png";
@@ -415,22 +451,44 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     document.body.appendChild(link); link.click(); link.remove();
   }, [notify]);
   const deleteEdge = useCallback((id: string) => {
-    setEdges((current) => current.filter((edge) => edge.id !== id));
+    const board = currentBoard();
+    commitGraph({ ...board, edges: board.edges.filter((edge) => edge.id !== id) });
     setSelectedEdgeId((current) => current === id ? null : current);
     setEdgeMenu((current) => current?.edgeId === id ? null : current);
-  }, []);
-  const deleteNode = useCallback((id: string) => {
-    setNodes((current) => current.filter((node) => node.id !== id));
-    setEdges((current) => current.filter((edge) => edge.source !== id && edge.target !== id));
-    setSelectedNodeId((current) => current === id ? null : current); setSelectedEdgeId(null);
-    setNodeMenu((current) => current?.nodeId === id ? null : current);
-  }, []);
-  const duplicateNode = useCallback((source: CanvasNode) => {
-    const duplicate = duplicateCanvasNode(source, crypto.randomUUID());
-    setNodes((current) => [...current, duplicate]);
-    setSelectedNodeId(duplicate.id);
+  }, [commitGraph, currentBoard]);
+  const deleteSelectedNodes = useCallback((ids: Iterable<string>) => {
+    const chosen = [...ids];
+    if (!chosen.length) return;
+    const board = deleteCanvasSelection(currentBoard(), chosen);
+    commitGraph(board);
+    setSelectedNodeIds(new Set()); setSelectedNodeId(null); setSelectedEdgeId(null); setNodeMenu(null);
+  }, [commitGraph, currentBoard]);
+  const duplicateSelectedNodes = useCallback((ids: Iterable<string>) => {
+    const chosen = [...ids];
+    if (!chosen.length) return;
+    const payload = copyCanvasSelection(currentBoard(), chosen);
+    const duplicated = pasteCanvasSelection(currentBoard(), payload, () => crypto.randomUUID(), 28);
+    commitGraph(duplicated.board);
+    setSelectedNodeIds(new Set(duplicated.pastedNodeIds));
+    setSelectedNodeId(duplicated.pastedNodeIds[0] ?? null);
     setSelectedEdgeId(null);
-  }, []);
+  }, [commitGraph, currentBoard]);
+  const undoGraph = useCallback(() => {
+    const next = undoCanvasHistory(historyRef.current);
+    if (next === historyRef.current) { notify("Nada para desfazer"); return; }
+    historyRef.current = next;
+    const board = applyCanvasHistory(currentBoard(), next);
+    setNodes(board.nodes); setEdges(board.edges); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null);
+    notify("Desfeito");
+  }, [currentBoard, notify]);
+  const redoGraph = useCallback(() => {
+    const next = redoCanvasHistory(historyRef.current);
+    if (next === historyRef.current) { notify("Nada para refazer"); return; }
+    historyRef.current = next;
+    const board = applyCanvasHistory(currentBoard(), next);
+    setNodes(board.nodes); setEdges(board.edges); setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null);
+    notify("Refeito");
+  }, [currentBoard, notify]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -445,36 +503,53 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
       const modifier = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
-      if (modifier && key === "c" && selectedNodeId) {
+      const chosenIds = selectedNodeIds.size ? [...selectedNodeIds] : selectedNodeId ? [selectedNodeId] : [];
+
+      if (modifier && key === "a") {
         event.preventDefault();
-        clipboardRef.current = copyCanvasSelection({ version: 2, viewport, nodes, edges }, [selectedNodeId]);
-        notify("Bloco copiado");
+        const all = new Set(nodes.map((node) => node.id));
+        setSelectedNodeIds(all); setSelectedNodeId(nodes[0]?.id ?? null); setSelectedEdgeId(null);
+        notify(`${all.size} blocos selecionados`);
+        return;
+      }
+      if (modifier && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redoGraph(); else undoGraph();
+        return;
+      }
+      if (modifier && key === "y") {
+        event.preventDefault(); redoGraph(); return;
+      }
+      if (modifier && key === "c" && chosenIds.length) {
+        event.preventDefault();
+        clipboardRef.current = copyCanvasSelection(currentBoard(), chosenIds);
+        notify(chosenIds.length === 1 ? "Bloco copiado" : `${chosenIds.length} blocos copiados`);
         return;
       }
       if (modifier && key === "v" && clipboardRef.current?.nodes.length) {
         event.preventDefault();
-        const pasted = pasteCanvasSelection({ version: 2, viewport, nodes, edges }, clipboardRef.current, () => crypto.randomUUID());
-        setNodes(pasted.board.nodes);
-        setEdges(pasted.board.edges);
+        const pasted = pasteCanvasSelection(currentBoard(), clipboardRef.current, () => crypto.randomUUID());
+        commitGraph(pasted.board);
+        setSelectedNodeIds(new Set(pasted.pastedNodeIds));
         setSelectedNodeId(pasted.pastedNodeIds[0] ?? null);
         setSelectedEdgeId(null);
         notify(pasted.pastedNodeIds.length === 1 ? "Bloco colado" : `${pasted.pastedNodeIds.length} blocos colados`);
         return;
       }
-      if (modifier && key === "d" && selectedNode) {
+      if (modifier && key === "d" && chosenIds.length) {
         event.preventDefault();
-        duplicateNode(selectedNode);
-        notify("Bloco duplicado");
+        duplicateSelectedNodes(chosenIds);
+        notify(chosenIds.length === 1 ? "Bloco duplicado" : `${chosenIds.length} blocos duplicados`);
         return;
       }
 
       if (event.key !== "Delete" && event.key !== "Backspace") return;
       if (selectedEdgeId) { event.preventDefault(); deleteEdge(selectedEdgeId); notify("Ligação excluída"); return; }
-      if (!selectedNodeId) return;
-      event.preventDefault(); deleteNode(selectedNodeId); notify("Bloco excluído");
+      if (!chosenIds.length) return;
+      event.preventDefault(); deleteSelectedNodes(chosenIds); notify(chosenIds.length === 1 ? "Bloco excluído" : `${chosenIds.length} blocos excluídos`);
     };
     window.addEventListener("keydown", onKeyDown); return () => window.removeEventListener("keydown", onKeyDown);
-  }, [connecting, deleteEdge, deleteNode, duplicateNode, edges, nodes, notify, selectedEdgeId, selectedNode, selectedNodeId, viewport]);
+  }, [commitGraph, connecting, currentBoard, deleteEdge, deleteSelectedNodes, duplicateSelectedNodes, nodes, notify, redoGraph, selectedEdgeId, selectedNodeId, selectedNodeIds, undoGraph]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
@@ -505,8 +580,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     if (!canConnectCanvasNodes(source.kind, target.kind)) { notify("Essa ligação não é permitida"); return setConnecting(null); }
     if (edges.some((edge) => edge.source === source.id && edge.target === target.id)) { notify("Esses blocos já estão conectados"); return setConnecting(null); }
     const edge: CanvasEdge = { id: crypto.randomUUID(), source: source.id, target: target.id, role: defaultCanvasEdgeRole(source.kind, target.kind) };
-    setEdges((current) => [...current, edge]); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setConnecting(null); notify("Ligação criada");
-  }, [connecting, edges, nodeMap, notify]);
+    const board = currentBoard();
+    commitGraph({ ...board, edges: [...board.edges, edge] });
+    selectOnlyNode(null); setSelectedEdgeId(edge.id); setConnecting(null); notify("Ligação criada");
+  }, [commitGraph, connecting, currentBoard, edges, nodeMap, notify, selectOnlyNode]);
 
   const edgeGeometry = useCallback((edge: CanvasEdge) => {
     const source = nodeMap.get(edge.source); const target = nodeMap.get(edge.target); if (!source || !target) return null;
@@ -518,7 +595,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   }, [nodeMap, nodeSizes]);
 
   const inspectorPosition = useMemo(() => {
-    if (!selectedNode || !["image", "video_replicate", "video_animate"].includes(selectedNode.kind)) return null;
+    if (!selectedNode || selectedNodeIds.size > 1 || !["image", "video_replicate", "video_animate"].includes(selectedNode.kind)) return null;
     const canvas = canvasRef.current;
     const width = canvas?.clientWidth ?? window.innerWidth;
     const height = canvas?.clientHeight ?? Math.max(500, window.innerHeight - 54);
@@ -533,17 +610,17 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     else if (rightSpace < COMPOSER_W && leftSpace < COMPOSER_W) x = Math.max(12, Math.min(width - COMPOSER_W - 12, screenLeft + (size.width * viewport.zoom - COMPOSER_W) / 2));
     const y = Math.max(12, Math.min(screenTop, height - COMPOSER_H - 12));
     return { x, y };
-  }, [nodeSizes, selectedNode, viewport]);
+  }, [nodeSizes, selectedNode, selectedNodeIds.size, viewport]);
 
   const mediaBarPosition = useMemo(() => {
-    if (!selectedNode || !selectedNode.assetId || !selectedNode.assetUrl || !["upload", "result_image", "result_video"].includes(selectedNode.kind)) return null;
+    if (!selectedNode || selectedNodeIds.size > 1 || !selectedNode.assetId || !selectedNode.assetUrl || !["upload", "result_image", "result_video"].includes(selectedNode.kind)) return null;
     const canvas = canvasRef.current;
     const width = canvas?.clientWidth ?? window.innerWidth;
     const size = nodeSizes[selectedNode.id] ?? { width: NODE_W, height: 140 };
     const centerX = viewport.x + (selectedNode.x + size.width / 2) * viewport.zoom;
     const top = viewport.y + selectedNode.y * viewport.zoom - 8;
     return { left: Math.max(150, Math.min(width - 150, centerX)), top: Math.max(58, top) };
-  }, [nodeSizes, selectedNode, viewport]);
+  }, [nodeSizes, selectedNode, selectedNodeIds.size, viewport]);
 
   const renderCompactSummary = (node: CanvasNode, dnaConnected: boolean, batchCount: number) => {
     const running = runningGenerationNodeIds.has(node.id);
@@ -553,13 +630,13 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const config = node.imageGenerationConfig ?? DEFAULT_IMAGE_GENERATION_CONFIG;
       const estimated = estimatedImageCredits(config);
       const actionLabel = running ? "Gerando…" : pending ? "Retomar geração" : failed ? "Tentar novamente" : `Gerar imagem · ≈ ${estimated.toFixed(2).replace(".", ",")}`;
-      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">{config.model.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst"}</span><span className="canvasCompactChip">{qualityLabel(config.quality)}</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.aspectRatio}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}{batchCount > 0 && <span className="canvasCompactChip">Lote · {batchCount}</span>}</div><div className="canvasCompactPrompt">{node.text || "Descreva o que você quer criar"}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runImageGeneration(node.id)}>{actionLabel}</button></div></div>;
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">{config.model.endsWith("flare") ? "GPT 2.5 Flare" : "GPT 2.5 Sunburst"}</span><span className="canvasCompactChip">{qualityLabel(config.quality)}</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.aspectRatio}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}{batchCount > 0 && <span className="canvasCompactChip">Lote · {batchCount}</span>}</div><div className="canvasCompactPrompt">{node.text || "Descreva o que você quer criar"}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => selectOnlyNode(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runImageGeneration(node.id)}>{actionLabel}</button></div></div>;
     }
     if (node.kind === "video_animate") {
       const config = node.imageAnimationConfig ?? DEFAULT_IMAGE_ANIMATION_CONFIG;
       const estimated = estimatedImageAnimationCredits(config);
       const actionLabel = running ? "Gerando…" : pending ? "Retomar animação" : failed ? "Tentar novamente" : `Gerar vídeo · ≈ ${estimated.toFixed(2).replace(".", ",")}`;
-      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 Turbo</span><span className="canvasCompactChip">{config.durationSeconds}s</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{movementLabel(config.movement)}</span></div><div className="canvasCompactPrompt">{node.text || "Descreva como o vídeo deve se mover"}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runImageAnimation(node.id)}>{actionLabel}</button></div></div>;
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 Turbo</span><span className="canvasCompactChip">{config.durationSeconds}s</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{movementLabel(config.movement)}</span></div><div className="canvasCompactPrompt">{node.text || "Descreva como o vídeo deve se mover"}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => selectOnlyNode(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runImageAnimation(node.id)}>{actionLabel}</button></div></div>;
     }
     if (node.kind === "video_replicate") {
       const config = node.videoGenerationConfig ?? DEFAULT_MOTION_VIDEO_CONFIG;
@@ -569,20 +646,20 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const duration = source?.videoDurationSeconds ?? (durationText ? Number(durationText) : null);
       const estimated = duration && Number.isFinite(duration) ? estimatedMotionCredits(duration, config.resolution) : null;
       const actionLabel = running ? "Gerando…" : pending ? "Retomar Motion Transfer" : failed ? "Tentar novamente" : estimated ? `Replicar · ≈ ${estimated.toFixed(2).replace(".", ",")}` : "Replicar";
-      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 MC</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.characterOrientation === "video" ? "Seguir vídeo" : "Seguir imagem"}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}</div><div className="canvasCompactPrompt">{sourceAssetId ? "Movimento ✓" : "Conecte o vídeo de movimento"} · {hasRole(node.id, "anchor") ? "Imagem ✓" : "Imagem pendente"}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => setSelectedNodeId(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runMotionTransfer(node.id)}>{actionLabel}</button></div></div>;
+      return <div className="canvasCompactSummary"><div className="canvasCompactChips"><span className="canvasCompactChip">Kling 3.0 MC</span><span className="canvasCompactChip">{config.resolution}</span><span className="canvasCompactChip">{config.characterOrientation === "video" ? "Seguir vídeo" : "Seguir imagem"}</span>{dnaConnected && <span className="canvasCompactChip">DNA ✓</span>}</div><div className="canvasCompactPrompt">{sourceAssetId ? "Movimento ✓" : "Conecte o vídeo de movimento"} · {hasRole(node.id, "anchor") ? "Imagem ✓" : "Imagem pendente"}</div>{compactGenerationStatus(node, running)}<div className="canvasCompactActions"><button type="button" onClick={() => selectOnlyNode(node.id)}>Ajustes</button><button className="primary" type="button" disabled={running} onClick={() => void runMotionTransfer(node.id)}>{actionLabel}</button></div></div>;
     }
     return null;
   };
 
   return <div className="canvasPage contextualCanvas">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.canvasMediaContextBar,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } setSelectedNodeId(null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.canvasMediaContextBar,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } selectOnlyNode(null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
       <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
             const g = edgeGeometry(edge); if (!g) return null;
             const selected = selectedEdgeId === edge.id;
-            return <g key={edge.id}><path d={g.path} className={`canvasEdgePath ${selected ? "selected" : ""}`} /><path d={g.path} className="canvasEdgeHit" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setEdgeMenu(null); setNodeMenu(null); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }} /><foreignObject x={g.labelX - 45} y={g.labelY - 12} width="90" height="24"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); setSelectedNodeId(null); setSelectedEdgeId(edge.id); setNodeMenu(null); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject></g>;
+            return <g key={edge.id}><path d={g.path} className={`canvasEdgePath ${selected ? "selected" : ""}`} /><path d={g.path} className="canvasEdgeHit" onPointerDown={(event) => { event.stopPropagation(); selectOnlyNode(null); setSelectedEdgeId(edge.id); setEdgeMenu(null); setNodeMenu(null); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }} /><foreignObject x={g.labelX - 45} y={g.labelY - 12} width="90" height="24"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); selectOnlyNode(null); setSelectedEdgeId(edge.id); setNodeMenu(null); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject></g>;
           })}
           {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 120 }; const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; return <path d={smoothEdgePath(x1, y1, point.x, point.y).path} className="canvasEdgePath canvasEdgeDraft" />; })()}
         </svg>
@@ -590,9 +667,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           const compatible = connecting && connecting.sourceId !== node.id && canConnectCanvasNodes(nodeMap.get(connecting.sourceId)?.kind ?? "note", node.kind);
           const batchCount = node.kind === "image" ? batchCountFor(node.id) : 0;
           const dnaConnected = hasRole(node.id, "identity");
-          return <article key={node.id} data-canvas-node-id={node.id} className={`canvasNode canvasNode-${node.kind} ${selectedNodeId === node.id ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); if (!(event.target as HTMLElement).closest(".canvasNodeMenuButton")) setNodeMenu(null); }}>
-            <button className="canvasPort canvasPortIn" type="button" aria-label="Entrada" onPointerUp={(event) => { event.stopPropagation(); connectTo(node.id); }} /><button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setNodeMenu(null); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
-            <div className="canvasNodeHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setDrag({ id: node.id, startX: event.clientX, startY: event.clientY, nodeX: node.x, nodeY: node.y }); }}><div className="canvasNodeHeading"><span className="canvasNodeIcon" /><div><strong>{displayNodeTitle(node)}</strong><span>{NODE_LABEL[node.kind]}</span></div></div><button className="canvasNodeMenuButton" type="button" aria-label="Ações do bloco" aria-haspopup="menu" aria-expanded={nodeMenu?.nodeId === node.id} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu((current) => current?.nodeId === node.id ? null : { nodeId: node.id, x: event.clientX, y: event.clientY }); }}>•••</button></div>
+          const selected = selectedNodeIds.has(node.id) || selectedNodeId === node.id;
+          return <article key={node.id} data-canvas-node-id={node.id} className={`canvasNode canvasNode-${node.kind} ${selected ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); selectNode(node.id, event.metaKey || event.ctrlKey || event.shiftKey); setSelectedEdgeId(null); setEdgeMenu(null); if (!(event.target as HTMLElement).closest(".canvasNodeMenuButton")) setNodeMenu(null); }}>
+            <button className="canvasPort canvasPortIn" type="button" aria-label="Entrada" onPointerUp={(event) => { event.stopPropagation(); connectTo(node.id); }} /><button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); selectOnlyNode(node.id); setSelectedEdgeId(null); setNodeMenu(null); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
+            <div className="canvasNodeHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); if (!selectedNodeIds.has(node.id)) selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setDrag({ id: node.id, startX: event.clientX, startY: event.clientY, nodeX: node.x, nodeY: node.y }); }}><div className="canvasNodeHeading"><span className="canvasNodeIcon" /><div><strong>{displayNodeTitle(node)}</strong><span>{NODE_LABEL[node.kind]}</span></div></div><button className="canvasNodeMenuButton" type="button" aria-label="Ações do bloco" aria-haspopup="menu" aria-expanded={nodeMenu?.nodeId === node.id} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu((current) => current?.nodeId === node.id ? null : { nodeId: node.id, x: event.clientX, y: event.clientY }); }}>•••</button></div>
             {renderCompactSummary(node, dnaConnected, batchCount)}
             <div className="canvasNodeBody">
               {node.kind === "text" && <textarea className="canvasTextarea" placeholder="Descreva aqui o que você quer criar..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} />}
@@ -607,7 +685,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           </article>;
         })}
       </div>
-      {selectedNode && mediaBarPosition && <CanvasMediaContextBar node={selectedNode} left={mediaBarPosition.left} top={mediaBarPosition.top} onAction={(action) => {
+      {selectedNode && selectedNodeIds.size <= 1 && mediaBarPosition && <CanvasMediaContextBar node={selectedNode} left={mediaBarPosition.left} top={mediaBarPosition.top} onAction={(action) => {
         if (action === "reference") addResultTarget(selectedNode, "image", "reference");
         else if (action === "variation") addResultTarget(selectedNode, "image", "variation");
         else if (action === "animate") addResultTarget(selectedNode, "video_animate", "animate");
@@ -617,10 +695,11 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       <aside className={`canvasPalette ${paletteOpen ? "open" : ""}`} onMouseEnter={() => setPaletteOpen(true)} onMouseLeave={() => setPaletteOpen(false)}><button className="canvasPaletteTrigger" type="button" onClick={() => setPaletteOpen((current) => !current)} aria-label="Abrir blocos">＋</button><div className="canvasPaletteContent"><div className="canvasPaletteTitle">ADICIONAR AO CANVAS</div><div className="canvasPaletteGrid">{PALETTE_KINDS.map((kind) => <button key={kind} draggable type="button" onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(DRAG_NODE_MIME, kind); }} onClick={() => addNode(kind)}><strong>{NODE_LABEL[kind]}</strong><span>{paletteDescription(kind)}</span></button>)}</div></div></aside>
       <div className="canvasZoom"><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.max(.25, current.zoom - .1) }))}>−</button><span>{Math.round(viewport.zoom * 100)}%</span><button type="button" onClick={() => setViewport((current) => ({ ...current, zoom: Math.min(1.6, current.zoom + .1) }))}>＋</button><button type="button" className="fit" onClick={fitCanvasToNodes}>Ajustar</button></div>
       <ProviderCreditsCard />
-      {selectedNode && inspectorPosition && <CanvasContextInspector projectId={project.id} node={selectedNode} board={{ version: 2, viewport, nodes, edges }} x={inspectorPosition.x} y={inspectorPosition.y} batchCount={selectedNode.kind === "image" ? batchCountFor(selectedNode.id) : 0} sourceAssetId={selectedNode.kind === "video_replicate" ? assetForRoles(selectedNode.id, ["source"]) : selectedNode.kind === "video_animate" ? assetForRoles(selectedNode.id, ["anchor", "source"]) : undefined} anchorConnected={selectedNode.kind === "video_replicate" && hasRole(selectedNode.id, "anchor")} dnaConnected={hasRole(selectedNode.id, "identity")} running={runningGenerationNodeIds.has(selectedNode.id)} onChange={(patch) => updateNode(selectedNode.id, patch)} onRunImage={() => void runImageGeneration(selectedNode.id)} onRunAnimation={() => void runImageAnimation(selectedNode.id)} onRunMotion={() => void runMotionTransfer(selectedNode.id)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} onClose={() => setSelectedNodeId(null)} />}
+      {selectedNode && selectedNodeIds.size <= 1 && inspectorPosition && <CanvasContextInspector projectId={project.id} node={selectedNode} board={{ version: 2, viewport, nodes, edges }} x={inspectorPosition.x} y={inspectorPosition.y} batchCount={selectedNode.kind === "image" ? batchCountFor(selectedNode.id) : 0} sourceAssetId={selectedNode.kind === "video_replicate" ? assetForRoles(selectedNode.id, ["source"]) : selectedNode.kind === "video_animate" ? assetForRoles(selectedNode.id, ["anchor", "source"]) : undefined} anchorConnected={selectedNode.kind === "video_replicate" && hasRole(selectedNode.id, "anchor")} dnaConnected={hasRole(selectedNode.id, "identity")} running={runningGenerationNodeIds.has(selectedNode.id)} onChange={(patch) => updateNode(selectedNode.id, patch)} onRunImage={() => void runImageGeneration(selectedNode.id)} onRunAnimation={() => void runImageAnimation(selectedNode.id)} onRunMotion={() => void runMotionTransfer(selectedNode.id)} onBoard={applyServerBoard} onSaveLabel={setSaveLabel} onNotify={notify} onClose={() => selectOnlyNode(null)} />}
     </div>
-    {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { setEdges((current) => current.map((item) => item.id === edge.id ? { ...item, role } : item)); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
-    {nodeMenu && (() => { const node = nodeMap.get(nodeMenu.nodeId); if (!node) return null; return <div className="canvasNodeMenu" role="menu" style={{ left: Math.min(nodeMenu.x, window.innerWidth - 180), top: Math.min(nodeMenu.y + 8, window.innerHeight - 110) }}><button type="button" role="menuitem" onClick={() => { duplicateNode(node); setNodeMenu(null); notify("Bloco duplicado"); }}>Duplicar bloco</button><button className="danger" type="button" role="menuitem" onClick={() => { deleteNode(node.id); setNodeMenu(null); notify("Bloco excluído"); }}>Excluir bloco</button></div>; })()}
+    {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { const board = currentBoard(); commitGraph({ ...board, edges: board.edges.map((item) => item.id === edge.id ? { ...item, role } : item) }); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
+    {nodeMenu && (() => { const node = nodeMap.get(nodeMenu.nodeId); if (!node) return null; return <div className="canvasNodeMenu" role="menu" style={{ left: Math.min(nodeMenu.x, window.innerWidth - 180), top: Math.min(nodeMenu.y + 8, window.innerHeight - 110) }}><button type="button" role="menuitem" onClick={() => { duplicateSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco duplicado"); }}>Duplicar bloco</button><button className="danger" type="button" role="menuitem" onClick={() => { deleteSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco excluído"); }}>Excluir bloco</button></div>; })()}
+    {selectedNodeIds.size > 1 && !connecting && <div className="canvasConnectionHint">{selectedNodeIds.size} blocos selecionados · ⌘/Ctrl+C copiar · ⌘/Ctrl+D duplicar · Delete excluir · ⌘/Ctrl+Z desfazer</div>}
     {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível · Esc ou clique no vazio para cancelar.</div>}{toast && <div className="canvasToast">{toast}</div>}
   </div>;
 }
