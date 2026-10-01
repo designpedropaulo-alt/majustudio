@@ -14,14 +14,14 @@ describe("Canvas image node V5 composer", () => {
   });
 
   it("keeps prompt, references and controls readable and compact", () => {
-    expect(css).toContain("min-height:48px");
-    expect(css).toContain("font-size:9px");
+    expect(css).toContain("min-height:56px !important");
+    expect(css).toContain("font-size:10px !important");
     expect(css).toContain("max-height:190px !important");
     expect(css).toContain("overflow-y:auto");
   });
 
   it("keeps quick settings from covering the Canvas", () => {
-    expect(css).toContain("max-width:min(270px, calc(100vw - 36px))");
-    expect(css).toContain("max-height:260px");
+    expect(css).toContain("max-width:min(280px, calc(100vw - 36px))");
+    expect(css).toContain("max-height:250px");
   });
 });

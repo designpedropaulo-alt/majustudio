@@ -5,16 +5,17 @@ const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 const productCss = fs.readFileSync("src/client/canvas-node-card-polish.css", "utf8");
 
 describe("Canvas four product palette", () => {
-  it("keeps the legacy execution kinds available internally for saved boards", () => {
-    expect(canvas).toContain('video_replicate: "Replicar movimento"');
-    expect(canvas).toContain('video_animate: "Animar imagem"');
+  it("keeps legacy video execution kinds available internally for saved boards", () => {
+    expect(canvas).toContain('video_replicate: "Vídeo"');
+    expect(canvas).toContain('video_animate: "Vídeo"');
     expect(canvas).toContain('kind === "video_replicate"');
     expect(canvas).toContain('kind === "video_animate"');
   });
 
-  it("exposes only four product entries for new creation", () => {
-    expect(productCss).toContain(".canvasPaletteGrid > button:nth-child(n+5)");
-    expect(productCss).toContain("display:none !important");
+  it("exposes exactly four product entries structurally for new creation", () => {
+    expect(canvas).toContain('const PALETTE_KINDS: CanvasNodeKind[] = ["upload", "text", "image", "video_animate"]');
+    expect(canvas).not.toContain('PALETTE_KINDS: CanvasNodeKind[] = ["upload", "text", "image", "video_animate", "video_replicate"');
+    expect(productCss).not.toContain("button:nth-child(n+5)");
     expect(productCss).toContain('content:"Upload"');
     expect(productCss).toContain('content:"Texto"');
     expect(productCss).toContain('content:"Imagem"');
@@ -26,8 +27,9 @@ describe("Canvas four product palette", () => {
     expect(productCss).toContain('content:"Texto"');
   });
 
-  it("presents legacy video action nodes as the single Vídeo product", () => {
+  it("presents both legacy video node kinds as the single Vídeo product", () => {
     expect(productCss).toContain(".canvasNode-video_animate");
     expect(productCss).toContain(".canvasNode-video_replicate");
+    expect(canvas).toContain('if (node.kind === "video_animate" || node.kind === "video_replicate") return "Vídeo"');
   });
 });

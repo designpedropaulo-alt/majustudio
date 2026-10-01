@@ -93,13 +93,15 @@ describe("Canvas hardening audit", () => {
     expect(board?.viewport.zoom).toBe(0.65);
   });
 
-  it("keeps the final loaded recovery stylesheet small and focused", () => {
+  it("keeps the final recovery stylesheet focused on graph and overlays", () => {
     expect(canvasSource).toContain('import "./canvas-recovery.css"');
-    expect(finalCss).toContain("Canvas foundation overrides");
-    expect(finalCss).toContain(".contextualCanvas .canvasNodeHeading strong");
-    expect(finalCss).toContain("font-size: 9px");
+    expect(finalCss).toContain("Final graph + overlay ownership");
+    expect(finalCss).toContain("This layer owns menus, ports and edges only");
     expect(finalCss).toContain(".contextualCanvas .studioSelectMenu");
-    expect(finalCss).toContain("overflow: auto");
-    expect(finalCss).toContain("@media (max-width: 760px)");
+    expect(finalCss).toMatch(/overflow:\s*auto/);
+    expect(finalCss).toContain(".canvasPort");
+    expect(finalCss).toContain(".canvasEdgePath");
+    expect(finalCss).not.toContain(".canvasNodeHeading strong");
+    expect(finalCss).not.toContain(".canvasCompactPrompt");
   });
 });

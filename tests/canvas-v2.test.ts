@@ -54,6 +54,6 @@ describe("Canvas V2 visual system", () => {
     expect(css).toContain(".canvasEmptyActions");
     expect(canvas).toContain("Comece pelo que você quer criar");
     expect(canvas).toContain("Adicionar mídia");
-    expect(canvas).toContain("Adicionar imagem IA");
+    expect(canvas).toContain("Adicionar imagem");
   });
 });
