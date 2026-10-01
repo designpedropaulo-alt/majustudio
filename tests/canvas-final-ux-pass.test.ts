@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const recovery = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
+const productCss = fs.readFileSync("src/client/canvas-node-card-polish.css", "utf8");
 const select = fs.readFileSync("src/client/StudioSelect.tsx", "utf8");
 
 describe("Canvas final UX pass", () => {
@@ -19,9 +20,9 @@ describe("Canvas final UX pass", () => {
     expect(select).toContain("window.dispatchEvent(new CustomEvent(STUDIO_SELECT_OPEN_EVENT");
   });
 
-  it("keeps product naming and empty cards simple", () => {
-    expect(recovery).toContain('content: "Imagem"');
-    expect(recovery).toContain('content: "Vídeo"');
-    expect(recovery).toContain("Empty generation cards read as actions");
+  it("keeps product naming and empty cards simple in the product polish layer", () => {
+    expect(productCss).toContain('content:"Imagem"');
+    expect(productCss).toContain('content:"Vídeo"');
+    expect(productCss).toContain("Creation cards read as simple actions");
   });
 });
