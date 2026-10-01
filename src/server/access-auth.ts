@@ -9,7 +9,7 @@ type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
 type JwkCache = { teamDomain: string; expiresAt: number; keys: AccessJwk[] };
 let jwkCache: JwkCache | null = null;
 const PROTECTED_MUTATIONS: Array<(method:string,path:string)=>boolean> = [
- (m,p)=>m==="POST"&&p==="/api/projects",(m,p)=>["PUT","PATCH","DELETE"].includes(m)&&p.startsWith("/api/projects/"),(m,p)=>m==="POST"&&p==="/api/library",(m,p)=>m==="DELETE"&&p.startsWith("/api/library/"),(m,p)=>m==="PATCH"&&p==="/api/dna/maju",(m,p)=>m==="POST"&&p==="/api/canvas-assets",(m,p)=>m==="DELETE"&&p.startsWith("/api/canvas-assets/"),(m,p)=>m==="POST"&&p==="/api/generation-preflights",(m,p)=>m==="POST"&&p==="/api/generation-jobs"
+ (m,p)=>m==="POST"&&p==="/api/projects",(m,p)=>["POST","PUT","PATCH","DELETE"].includes(m)&&p.startsWith("/api/projects/"),(m,p)=>m==="POST"&&p==="/api/library",(m,p)=>m==="DELETE"&&p.startsWith("/api/library/"),(m,p)=>m==="PATCH"&&p==="/api/dna/maju",(m,p)=>m==="POST"&&p==="/api/canvas-assets",(m,p)=>m==="DELETE"&&p.startsWith("/api/canvas-assets/"),(m,p)=>m==="POST"&&p==="/api/generation-preflights",(m,p)=>m==="POST"&&p==="/api/generation-jobs"
 ];
 function decodeBase64Url(value:string){const normalized=value.replace(/-/g,"+").replace(/_/g,"/");const padded=normalized.padEnd(Math.ceil(normalized.length/4)*4,"=");const binary=atob(padded);return Uint8Array.from(binary,char=>char.charCodeAt(0));}
 function decodeJson<T>(value:string):T{return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T;}
