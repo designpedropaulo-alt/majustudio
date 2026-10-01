@@ -11,7 +11,7 @@ describe("Canvas final UX pass", () => {
     expect(recovery).toContain("stroke-linecap: round !important");
     expect(recovery).toContain("stroke-linejoin: round !important");
     expect(recovery).toContain("shape-rendering: geometricPrecision !important");
-    expect(recovery).toContain("vector-effect: non-scaling-stroke !important");
+    expect(recovery).not.toMatch(/vector-effect\s*:\s*non-scaling-stroke/);
   });
 
   it("allows only one StudioSelect menu to remain open", () => {
