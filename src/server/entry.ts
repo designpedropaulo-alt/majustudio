@@ -12,6 +12,9 @@ import { libraryUploadRoutes } from "./library-upload-routes";
 import { libraryOrganizationRoutes } from "./library-organization-routes";
 import { projectDuplicateRoutes } from "./project-duplicate-routes";
 import { projectPreviewRoutes } from "./project-preview-routes";
+import { resultsRoutes } from "./results-routes";
+import { referenceRoutes } from "./reference-routes";
+import { dnaHistoryRoutes } from "./dna-history-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -27,12 +30,13 @@ root.use("/api/*", async (c, next) => {
   await next();
 });
 
-// Dedicated Library routes live before the legacy app route so upload buffering
-// and organization metadata share one canonical public API surface.
 root.route("/api", libraryUploadRoutes);
 root.route("/api", libraryOrganizationRoutes);
 root.route("/api", projectDuplicateRoutes);
 root.route("/api", projectPreviewRoutes);
+root.route("/api", resultsRoutes);
+root.route("/api", referenceRoutes);
+root.route("/api", dnaHistoryRoutes);
 root.route("/", app);
 root.route("/api", canvasMediaRoutes);
 root.route("/api", canvasRoutes);
