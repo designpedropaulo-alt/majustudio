@@ -76,7 +76,64 @@
   overflow: auto;
 }
 
+/*
+ * Canonical product palette.
+ *
+ * Internally the Canvas still understands legacy action kinds so saved boards
+ * keep working, but new creation exposes only the four product concepts the
+ * user works with: Upload, Texto, Imagem and Vídeo. The fourth entry maps to
+ * the generic video composer; model selection inside that composer decides
+ * whether execution uses animation, Motion Control or Seedance.
+ */
+.contextualCanvas .canvasPaletteGrid button {
+  display: none !important;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(-n+4) {
+  display: flex !important;
+}
+
+/* A previous V3 layer hid Texto; the canonical palette explicitly restores it. */
+.contextualCanvas .canvasPaletteGrid button:nth-child(2) {
+  display: flex !important;
+}
+
+/* Hide the legacy "Animar imagem" vocabulary from the product palette. */
+.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong,
+.contextualCanvas .canvasPaletteGrid button:nth-child(4) span {
+  font-size: 0 !important;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after {
+  content: "Vídeo";
+  font-size: 9px;
+}
+
+.contextualCanvas .canvasPaletteGrid button:nth-child(4) span::after {
+  content: "Geração e movimento";
+  font-size: 8px;
+}
+
+/* Legacy video action nodes remain executable, but read simply as Vídeo. */
+.contextualCanvas .canvasNode-video_animate .canvasNodeHeading strong,
+.contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong {
+  font-size: 0 !important;
+}
+
+.contextualCanvas .canvasNode-video_animate .canvasNodeHeading strong::after,
+.contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong::after {
+  content: "Vídeo";
+  font-size: 9px;
+}
+
+.contextualCanvas .canvasNode-video_animate .canvasNodeHeading span,
+.contextualCanvas .canvasNode-video_replicate .canvasNodeHeading span {
+  display: none;
+}
+
 @media (max-width: 760px) {
   .contextualCanvas .canvasNodeHeading strong { font-size: 8.5px; }
-  .contextualCanvas .canvasCompactPrompt { font-size: 7px; }
+  .contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after,
+  .contextualCanvas .canvasNode-video_animate .canvasNodeHeading strong::after,
+  .contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong::after { font-size: 8.5px; }
 }
