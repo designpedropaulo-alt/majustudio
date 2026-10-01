@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import "./canvas-v2.css";
-import "./canvas-nodes-v3.css";
-import "./canvas-node-card-polish.css";
-import "./canvas-zoom.css";
 import "./provider-credits.css";
-import "./canvas-v4-studio.css";
-import "./canvas-v4-studio-fixes.css";
 
 type BalancePayload = {
   provider?: string;

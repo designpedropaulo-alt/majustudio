@@ -2,9 +2,11 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 describe("Canvas node card polish", () => {
-  it("loads the final card polish layer", () => {
+  it("loads the final card polish layer from the Canvas owner", () => {
+    const recovery = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
     const credits = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
-    expect(credits).toContain('import "./canvas-node-card-polish.css"');
+    expect(recovery).toContain('@import "./canvas-node-card-polish.css";');
+    expect(credits).not.toContain('import "./canvas-node-card-polish.css"');
   });
 
   it("keeps product nodes visually consistent", () => {

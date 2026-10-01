@@ -77,18 +77,29 @@ walk(join(root, "src", "client"), (full) => {
 });
 
 const cssReachable = new Set();
+function visitCss(file) {
+  if (cssReachable.has(file) || !cssCandidates.has(file)) return;
+  cssReachable.add(file);
+  const text = readFileSync(join(root, file), "utf8");
+  const importPattern = /@import\s+(?:url\()?\s*["']([^"']+\.css)["']\s*\)?[^;]*;/g;
+  for (const match of text.matchAll(importPattern)) {
+    const target = resolveImport(file, match[1], [".css"]);
+    if (target) visitCss(target);
+  }
+}
+
 for (const file of sourceReachable) {
   const text = readFileSync(join(root, file), "utf8");
   const importPattern = /(?:import|export)\s+(?:[^"']*?\s+from\s+)?["']([^"']+\.css)["']/g;
   for (const match of text.matchAll(importPattern)) {
     const target = resolveImport(file, match[1], [".css"]);
-    if (target && cssCandidates.has(target)) cssReachable.add(target);
+    if (target) visitCss(target);
   }
 }
 
 const indexHtml = readFileSync(join(root, "index.html"), "utf8");
 for (const css of cssCandidates) {
-  if (indexHtml.includes(`/${css}`)) cssReachable.add(css);
+  if (indexHtml.includes(`/${css}`)) visitCss(css);
 }
 
 const deadCss = [...cssCandidates].filter((file) => !cssReachable.has(file)).sort();
