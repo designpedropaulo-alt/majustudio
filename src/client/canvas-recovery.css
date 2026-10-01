@@ -4,7 +4,7 @@
 @import "./canvas-zoom.css";
 
 /*
- * Canvas final ownership layer.
+ * Canvas foundation overrides — final ownership layer.
  *
  * CanvasPage imports this file once. Legacy layout modules are pulled in above
  * in a deterministic order instead of being injected by ProviderCreditsCard.
