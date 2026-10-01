@@ -7,7 +7,7 @@ const recoveryCss = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
 
 describe("Canvas product shell", () => {
   it("keeps the visible creation palette structurally focused on four product actions", () => {
-    expect(canvas).toContain('const PALETTE_KINDS: PaletteKind[] = ["upload", "text", "image", "video_animate"]');
+    expect(canvas).toContain('const PALETTE_KINDS: CanvasNodeKind[] = ["upload", "text", "image", "video_animate"]');
     expect(productCss).not.toContain(".canvasPaletteGrid > button:nth-child(n+5)");
     expect(productCss).toContain(".canvasPaletteGrid > button:nth-child(4)::after");
     expect(productCss).toContain('content:"Vídeo"');
