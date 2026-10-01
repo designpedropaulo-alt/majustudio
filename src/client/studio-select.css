@@ -102,6 +102,32 @@
   line-height: 1;
 }
 
+/* Composer controls expose their purpose without technical helper text. */
+.canvasPage.contextualCanvas .canvasV4Composer .studioSelect::before {
+  content: attr(data-label);
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  left: 12px;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 6.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.canvasPage.contextualCanvas .canvasV4Composer .studioSelectTrigger > span:first-child {
+  padding-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvasPage.contextualCanvas .canvasV4Composer .studioSelect.open::before { color: var(--text); opacity: .62; }
+
 @keyframes studioSelectIn {
   from { opacity: 0; transform: translateY(-4px) scale(.99); }
   to { opacity: 1; transform: translateY(0) scale(1); }

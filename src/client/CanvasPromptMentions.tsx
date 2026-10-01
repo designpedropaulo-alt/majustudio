@@ -47,6 +47,25 @@ function kindLabel(node: CanvasNode) {
   return "Node";
 }
 
+function roleLabel(role: CanvasPromptMention["role"]) {
+  const labels: Record<string, string> = {
+    prompt: "Prompt",
+    reference: "Referência",
+    composition: "Composição",
+    clothes: "Roupa",
+    scene: "Cenário",
+    face: "Rosto",
+    body: "Corpo",
+    identity: "Identidade",
+    source: "Movimento",
+    anchor: "Âncora",
+    frame: "Frame",
+    batch: "Lote",
+    other: "Referência",
+  };
+  return labels[role] ?? "Referência";
+}
+
 function MentionThumb({ source }: { source: CanvasNode }) {
   const isVideo = source.assetMediaKind === "video" || source.kind === "result_video";
   const imageUrl = isVideo ? source.videoPosterUrl : source.assetUrl;
@@ -142,9 +161,9 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
       onKeyDown={onKeyDown}
       onClick={(event) => setTrigger(mentionTrigger(event.currentTarget.value, event.currentTarget.selectionStart ?? 0))}
     />
-    {trigger && <div className="canvasMentionMenu" role="listbox" aria-label="Nodes conectados" onWheelCapture={(event) => event.stopPropagation()}>
-      {options.length === 0 ? <div className="canvasMentionEmpty">Nenhum node conectado. Conecte uma referência para usar @.</div>
-        : filtered.length === 0 ? <div className="canvasMentionEmpty">Nenhum node conectado corresponde a “{trigger.query}”.</div>
+    {trigger && <div className="canvasMentionMenu" role="listbox" aria-label="Referências conectadas" onWheelCapture={(event) => event.stopPropagation()}>
+      {options.length === 0 ? <div className="canvasMentionEmpty">Nenhuma referência conectada. Conecte uma imagem, vídeo ou texto para usar @.</div>
+        : filtered.length === 0 ? <div className="canvasMentionEmpty">Nenhuma referência corresponde a “{trigger.query}”.</div>
           : filtered.map((option, index) => <button
             key={option.node.id}
             type="button"
@@ -155,7 +174,7 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
             onClick={() => choose(option)}
           >
             <MentionThumb source={option.node} />
-            <span><strong>{option.node.title}</strong><small>{kindLabel(option.node)} · {option.role}</small></span>
+            <span><strong>{option.node.title}</strong><small>{kindLabel(option.node)} · {roleLabel(option.role)}</small></span>
           </button>)}
     </div>}
     {(node.promptMentions?.length ?? 0) > 0 && <div className="canvasMentionChips">

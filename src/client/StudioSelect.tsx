@@ -39,7 +39,7 @@ export function StudioSelect<T extends string>({
   }, []);
 
   return (
-    <div className={`studioSelect ${open ? "open" : ""}`} ref={rootRef}>
+    <div className={`studioSelect ${open ? "open" : ""}`} ref={rootRef} data-label={ariaLabel}>
       <button
         className="studioSelectTrigger"
         type="button"
