@@ -1,4 +1,5 @@
 import type { CanvasBoard, CanvasEdge, CanvasGroup, CanvasNode } from "../shared/canvas";
+import { deleteNodesFromCanvasGroups } from "./canvas-groups";
 
 export type CanvasSelectionPayload = {
   nodes: CanvasNode[];
@@ -87,14 +88,12 @@ export function pasteCanvasSelection(
 export function deleteCanvasSelection(board: CanvasBoard, selectedNodeIds: Iterable<string>): CanvasBoard {
   const ids = new Set(selectedNodeIds);
   if (!ids.size) return board;
-  return {
+  const next = {
     ...board,
     nodes: board.nodes.filter((node) => !ids.has(node.id)),
     edges: board.edges.filter((edge) => !ids.has(edge.source) && !ids.has(edge.target)),
-    groups: (board.groups ?? [])
-      .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((nodeId) => !ids.has(nodeId)) }))
-      .filter((group) => group.nodeIds.length >= 2),
   };
+  return deleteNodesFromCanvasGroups(next, ids);
 }
 
 export type CanvasHistory = {
