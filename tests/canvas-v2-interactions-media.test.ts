@@ -7,8 +7,10 @@ const prepared = fs.readFileSync("src/client/PreparedMediaPage.tsx", "utf8");
 const preparedCss = fs.readFileSync("src/client/prepared-media.css", "utf8");
 
 describe("Canvas V2 interaction and media fixes", () => {
-  it("cancels a draft connection with Escape or a click on empty canvas", () => {
-    expect(canvas).toContain('event.key === "Escape" && connecting');
+  it("cancels draft connection or marquee with Escape and a connection with empty-canvas click", () => {
+    expect(canvas).toContain('event.key === "Escape" && (connecting || marquee)');
+    expect(canvas).toContain('setConnecting(null);');
+    expect(canvas).toContain('setMarquee(null);');
     expect(canvas).toContain('if (connecting) { setConnecting(null); return; }');
     expect(canvas).toContain("Esc ou clique no vazio para cancelar");
   });
