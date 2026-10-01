@@ -30,12 +30,13 @@ describe("contextual Canvas UI", () => {
   });
 
   it("keeps semantic edges visually quiet without hiding selected edges", () => {
-    expect(canvas).toContain("C ${g.c1} ${g.y1}, ${g.c2} ${g.y2}");
+    expect(canvas).toContain("function smoothEdgePath");
+    expect(canvas).toContain("d={g.path}");
     expect(canvas).toContain("ROLE_LABEL");
     expect(recoveryCss).toContain(".contextualCanvas .edgeRoleButton");
-    expect(recoveryCss).toContain("opacity: 0");
+    expect(recoveryCss).toMatch(/opacity:\s*0/);
     expect(recoveryCss).toContain(".contextualCanvas .edgeRoleButton.selected");
-    expect(recoveryCss).toContain("opacity: 1");
+    expect(recoveryCss).toMatch(/opacity:\s*1/);
   });
 
   it("keeps image, animation and motion settings from the approved contextual Canvas", () => {
@@ -72,13 +73,14 @@ describe("contextual Canvas UI", () => {
     expect(mediaCss).toContain("margin-top: 13px");
   });
 
-  it("keeps the final recovery layer intentionally small and readable", () => {
+  it("keeps the final recovery layer intentionally focused on graph and overlays", () => {
     expect(canvas).toContain('import "./canvas-recovery.css"');
-    expect(recoveryCss).toContain("Canvas foundation overrides");
-    expect(recoveryCss).toContain(".contextualCanvas .canvasNodeHeading strong");
-    expect(recoveryCss).toContain("font-size: 9px");
-    expect(recoveryCss).toContain(".contextualCanvas .canvasCompactPrompt");
-    expect(recoveryCss).toContain("font-size: 7.5px");
-    expect(recoveryCss).toContain("max-height: min(320px, calc(100vh - 96px))");
+    expect(recoveryCss).toContain("Final graph + overlay ownership");
+    expect(recoveryCss).toContain("This layer owns menus, ports and edges only");
+    expect(recoveryCss).not.toContain(".contextualCanvas .canvasNodeHeading strong");
+    expect(recoveryCss).not.toContain(".contextualCanvas .canvasCompactPrompt");
+    expect(recoveryCss).toMatch(/max-height:\s*min\(320px,calc\(100vh - 96px\)\)/);
+    expect(recoveryCss).toContain(".canvasPort");
+    expect(recoveryCss).toContain(".canvasEdgePath");
   });
 });
