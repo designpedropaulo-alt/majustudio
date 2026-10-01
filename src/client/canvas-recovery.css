@@ -1,9 +1,14 @@
+@import "./canvas-v2.css";
+@import "./canvas-nodes-v3.css";
+@import "./canvas-node-card-polish.css";
+@import "./canvas-zoom.css";
+
 /*
- * Canvas foundation overrides.
+ * Canvas final ownership layer.
  *
- * Recovery stays intentionally small: readability, bounded overlays and
- * smooth graph rendering. Product palette/card geometry lives in the final
- * card polish layer; composer geometry lives in canvas-v4-polish.css.
+ * CanvasPage imports this file once. Legacy layout modules are pulled in above
+ * in a deterministic order instead of being injected by ProviderCreditsCard.
+ * This file owns the final graph presentation (the two node ports and edges).
  */
 
 .contextualCanvas .canvasNode { font-size: 10px; }
@@ -23,9 +28,25 @@
   overscroll-behavior: contain;
 }
 
+/* Exactly two structural ports exist per node: one input and one output. */
+.canvasPage.contextualCanvas .canvasPort {
+  width: 9px !important;
+  height: 9px !important;
+  border: 1.25px solid color-mix(in srgb, var(--text) 34%, var(--line)) !important;
+  background: var(--surface) !important;
+  box-shadow: none !important;
+  opacity: .08 !important;
+}
+.canvasPage.contextualCanvas .canvasPortIn { left: -5px !important; }
+.canvasPage.contextualCanvas .canvasPortOut { right: -5px !important; }
+.canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
+.canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
+.canvasPage.contextualCanvas .canvasNode.connectable .canvasPort {
+  opacity: .9 !important;
+}
+
 /* Smooth continuous graph connections. */
-.canvasPage.contextualCanvas .canvasEdges,
-.canvasPage.contextualCanvas .canvasEdges svg { overflow: visible; }
+.canvasPage.contextualCanvas .canvasEdges { overflow: visible; }
 .canvasPage.contextualCanvas .canvasEdgePath,
 .canvasPage.contextualCanvas .canvasEdgeDraft {
   fill: none !important;
