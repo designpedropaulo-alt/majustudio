@@ -144,6 +144,10 @@ function normalizeVideoEdges(board: CanvasBoard, targetId: string, motionMode: b
   });
 }
 
+function formatCredits(value: number | null) {
+  return value == null || !Number.isFinite(value) ? "—" : value.toFixed(2).replace(".", ",");
+}
+
 export function CanvasContextInspector({
   projectId, node, board, x, y, sourceAssetId, anchorConnected, dnaConnected, running,
   onChange, onRunImage, onRunAnimation, onRunMotion, onBoard, onSaveLabel, onNotify,
@@ -298,9 +302,12 @@ export function CanvasContextInspector({
   const estimate = isImage ? estimatedImageCredits(imageConfig) : isAnimation ? estimatedImageAnimationCredits(animationConfig) : motionEstimate;
   const run = isImage ? onRunImage : isAnimation ? onRunAnimation : onRunMotion;
   const motionRate = motionConfig.resolution === "1080p" ? 15 : 9;
-  const costLabel = isMotion && estimate == null
-    ? `${motionRate} cr/s · ao gerar`
-    : estimate == null ? "—" : `≈ ${estimate.toFixed(2).replace(".", ",")} cr. · ao gerar`;
+  const animationRate = isAnimation && animationConfig.durationSeconds > 0 && estimate != null ? estimate / animationConfig.durationSeconds : null;
+  const costLabel = isImage
+    ? `${formatCredits(estimate)} cr · ${formatCredits(estimate)} cr`
+    : isAnimation
+      ? `${formatCredits(animationRate)} cr/s · ${formatCredits(estimate)} cr`
+      : `${motionRate} cr/s · ${formatCredits(estimate)} cr`;
   const videoModelValue: VideoModelValue = isMotion ? "motion" : animationSelectorValue(animationConfig.model);
   const animationResolutions = supportedAnimationResolutions(animationConfig.model);
   const animationMinDuration = animationConfig.model.startsWith("seedance-") ? 4 : 3;
@@ -359,7 +366,7 @@ export function CanvasContextInspector({
         </>}
         <span className="canvasV4VideoModeHint">{isMotion ? "Âncora + Movimento" : "Âncora → vídeo"}</span>
       </>}
-      <span className="canvasV4Cost" title={isMotion ? `Motion Control: ${motionRate} créditos por segundo do vídeo de referência. Cobrança ao gerar.` : isAnimation ? `${imageAnimationModelLabel(animationConfig.model)}: estimativa baseada em resolução e duração. Cobrança ao gerar.` : "Estimativa de créditos. Cobrança ao gerar."}>{costLabel}</span>
+      <span className="canvasV4Cost" title={isMotion ? `Motion Control: ${motionRate} créditos por segundo do vídeo de referência.` : isAnimation ? `${imageAnimationModelLabel(animationConfig.model)}: custo por segundo · custo total.` : "Custo por geração · custo total."}>{costLabel}</span>
       <button className="canvasV4Run" type="button" disabled={running} onClick={() => void run()} aria-label={isImage ? "Gerar imagem" : "Gerar vídeo"}>↑</button>
     </div>
 
