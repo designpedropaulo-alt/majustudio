@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 
 describe("Canvas palette and composer root fixes", () => {
   it("keeps the launcher compact under hover/open and suppresses the legacy duplicate glyph", () => {
-    const css = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
+    const css = fs.readFileSync("src/client/canvas-node-card-polish.css", "utf8");
     expect(css).toContain(".canvasPalette:hover");
-    expect(css).toContain("max-width: 54px !important");
+    expect(css).toContain("max-width:54px !important");
     expect(css).toContain("button:nth-child(n+5)");
     expect(css).toContain("strong::after");
-    expect(css).toContain("content: none !important");
+    expect(css).toContain("content:none !important");
   });
 
   it("keeps the V4 composer inside the viewport instead of trusting the stale node-side width calculation", () => {
