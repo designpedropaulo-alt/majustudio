@@ -14,11 +14,8 @@ async function projectExists(db: D1Database, projectId: string) {
 async function readCanvas(db: D1Database, projectId: string): Promise<CanvasBoard | null> {
   const row = await db.prepare("SELECT board_json FROM project_canvases WHERE project_id=?1").bind(projectId).first<CanvasRow>();
   if (!row) return null;
-  try {
-    return parseCanvasBoard(JSON.parse(row.board_json));
-  } catch {
-    return null;
-  }
+  try { return parseCanvasBoard(JSON.parse(row.board_json)); }
+  catch { return null; }
 }
 
 canvasRoutes.get("/projects/:id/canvas", async (c) => {
@@ -28,9 +25,11 @@ canvasRoutes.get("/projects/:id/canvas", async (c) => {
 });
 
 canvasRoutes.post("/projects/:id/canvas/library-assets", async (c) => {
-  const body: { assetId?: unknown } = await c.req.json().catch(() => ({}));
+  const body: { assetId?: unknown; x?: unknown; y?: unknown } = await c.req.json().catch(() => ({}));
   if (typeof body.assetId !== "string" || !body.assetId) return c.json({ error: "library_asset_id_required" }, 400);
-  const result = await appendLibraryAssetToProjectCanvas(c.env.DB, c.req.param("id"), body.assetId);
+  const hasPosition = typeof body.x === "number" && Number.isFinite(body.x) && typeof body.y === "number" && Number.isFinite(body.y);
+  const position = hasPosition ? { x: body.x as number, y: body.y as number } : null;
+  const result = await appendLibraryAssetToProjectCanvas(c.env.DB, c.req.param("id"), body.assetId, position);
   if ("error" in result) return c.json({ error: result.error }, result.error === "project_not_found" ? 404 : 400);
   return c.json({ ok: true, board: result.board, node: result.node, updatedAt: result.updatedAt }, 201);
 });
