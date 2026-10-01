@@ -40,7 +40,9 @@ describe("Image animation pipeline", () => {
     expect(config).toContain('config.resolution === "1080p" ? 114 : config.resolution === "720p" ? 63 : 28');
     expect(config).toContain('config.resolution === "1080p" ? 90 : config.resolution === "720p" ? 40 : 20');
     expect(client).toContain("estimatedImageAnimationCredits(config)");
-    expect(inspector).toContain("ao gerar");
+    expect(inspector).toContain("animationRate");
+    expect(inspector).toContain('cr/s · ${formatCredits(estimate)} cr');
+    expect(inspector).not.toContain("ao gerar");
   });
 
   it("keeps image animation separate from motion transfer", () => {
