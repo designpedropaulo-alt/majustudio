@@ -57,8 +57,21 @@ import "./canvas-recovery.css";
 
 type Theme = "light" | "dark";
 type Props = { project: Project; theme: Theme; onTheme: () => void; onExit: () => void };
-type DragState = { id: string; startX: number; startY: number; nodeX: number; nodeY: number } | null;
+type DragState = {
+  ids: string[];
+  startX: number;
+  startY: number;
+  origins: Record<string, { x: number; y: number }>;
+  beforeBoard: CanvasBoard;
+} | null;
 type PanState = { startX: number; startY: number; viewX: number; viewY: number } | null;
+type MarqueeState = {
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  additive: boolean;
+} | null;
 type ConnectionState = { sourceId: string; x: number; y: number } | null;
 type EdgeMenuState = { edgeId: string; x: number; y: number } | null;
 type NodeMenuState = { nodeId: string; x: number; y: number } | null;
@@ -174,6 +187,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
   const [pan, setPan] = useState<PanState>(null);
+  const [marquee, setMarquee] = useState<MarqueeState>(null);
   const [connecting, setConnecting] = useState<ConnectionState>(null);
   const [edgeMenu, setEdgeMenu] = useState<EdgeMenuState>(null);
   const [nodeMenu, setNodeMenu] = useState<NodeMenuState>(null);
@@ -492,9 +506,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && connecting) {
+      if (event.key === "Escape" && (connecting || marquee)) {
         event.preventDefault();
         setConnecting(null);
+        setMarquee(null);
         return;
       }
 
@@ -549,7 +564,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       event.preventDefault(); deleteSelectedNodes(chosenIds); notify(chosenIds.length === 1 ? "Bloco excluído" : `${chosenIds.length} blocos excluídos`);
     };
     window.addEventListener("keydown", onKeyDown); return () => window.removeEventListener("keydown", onKeyDown);
-  }, [commitGraph, connecting, currentBoard, deleteEdge, deleteSelectedNodes, duplicateSelectedNodes, nodes, notify, redoGraph, selectedEdgeId, selectedNodeId, selectedNodeIds, undoGraph]);
+  }, [commitGraph, connecting, currentBoard, deleteEdge, deleteSelectedNodes, duplicateSelectedNodes, marquee, nodes, notify, redoGraph, selectedEdgeId, selectedNodeId, selectedNodeIds, undoGraph]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
@@ -564,14 +579,65 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
-      if (drag) updateNode(drag.id, { x: drag.nodeX + (event.clientX - drag.startX) / viewport.zoom, y: drag.nodeY + (event.clientY - drag.startY) / viewport.zoom });
+      if (drag) {
+        const dx = (event.clientX - drag.startX) / viewport.zoom;
+        const dy = (event.clientY - drag.startY) / viewport.zoom;
+        setNodes((current) => current.map((node) => {
+          const origin = drag.origins[node.id];
+          return origin ? { ...node, x: origin.x + dx, y: origin.y + dy } : node;
+        }));
+      }
       if (pan) setViewport((current) => ({ ...current, x: pan.viewX + event.clientX - pan.startX, y: pan.viewY + event.clientY - pan.startY }));
+      if (marquee) {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (rect) setMarquee((current) => current ? { ...current, x: event.clientX - rect.left, y: event.clientY - rect.top } : current);
+      }
       if (connecting) setConnecting((current) => current ? { ...current, x: event.clientX, y: event.clientY } : current);
     };
-    const onUp = () => { setDrag(null); setPan(null); };
+    const onUp = () => {
+      if (drag) {
+        setNodes((current) => {
+          const moved = drag.ids.some((id) => {
+            const origin = drag.origins[id];
+            const node = current.find((candidate) => candidate.id === id);
+            return !!origin && !!node && (Math.abs(node.x - origin.x) > .001 || Math.abs(node.y - origin.y) > .001);
+          });
+          if (moved) {
+            const nextBoard: CanvasBoard = { ...drag.beforeBoard, nodes: current };
+            const syncedPresent = createCanvasHistory(drag.beforeBoard).present;
+            historyRef.current = pushCanvasHistory({ ...historyRef.current, present: syncedPresent }, nextBoard);
+          }
+          return current;
+        });
+      }
+      if (marquee) {
+        const left = Math.min(marquee.startX, marquee.x);
+        const right = Math.max(marquee.startX, marquee.x);
+        const top = Math.min(marquee.startY, marquee.y);
+        const bottom = Math.max(marquee.startY, marquee.y);
+        if (right - left >= 3 || bottom - top >= 3) {
+          const worldLeft = (left - viewport.x) / viewport.zoom;
+          const worldRight = (right - viewport.x) / viewport.zoom;
+          const worldTop = (top - viewport.y) / viewport.zoom;
+          const worldBottom = (bottom - viewport.y) / viewport.zoom;
+          const inside = nodes.filter((node) => {
+            const size = nodeSizes[node.id] ?? { width: NODE_W, height: 140 };
+            return node.x + size.width >= worldLeft && node.x <= worldRight && node.y + size.height >= worldTop && node.y <= worldBottom;
+          }).map((node) => node.id);
+          setSelectedNodeIds((current) => {
+            const next = marquee.additive ? new Set(current) : new Set<string>();
+            inside.forEach((id) => next.add(id));
+            setSelectedNodeId(inside[0] ?? (marquee.additive ? (next.values().next().value ?? null) : null));
+            return next;
+          });
+          setSelectedEdgeId(null);
+        }
+      }
+      setDrag(null); setPan(null); setMarquee(null);
+    };
     window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
     return () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
-  }, [connecting, drag, pan, updateNode, viewport.zoom]);
+  }, [connecting, drag, marquee, nodeSizes, nodes, pan, viewport.x, viewport.y, viewport.zoom]);
 
   const connectTo = useCallback((targetId: string) => {
     if (!connecting) return;
@@ -622,6 +688,18 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     return { left: Math.max(150, Math.min(width - 150, centerX)), top: Math.max(58, top) };
   }, [nodeSizes, selectedNode, selectedNodeIds.size, viewport]);
 
+  const marqueeStyle = useMemo(() => {
+    if (!marquee) return null;
+    const left = Math.min(marquee.startX, marquee.x);
+    const top = Math.min(marquee.startY, marquee.y);
+    return {
+      left,
+      top,
+      width: Math.abs(marquee.x - marquee.startX),
+      height: Math.abs(marquee.y - marquee.startY),
+    };
+  }, [marquee]);
+
   const renderCompactSummary = (node: CanvasNode, dnaConnected: boolean, batchCount: number) => {
     const running = runningGenerationNodeIds.has(node.id);
     const pending = isGenerationPending(node);
@@ -653,7 +731,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   return <div className="canvasPage contextualCanvas">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.canvasMediaContextBar,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } selectOnlyNode(null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.canvasMediaContextBar,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } const rect = canvasRef.current?.getBoundingClientRect(); if (!rect) return; setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); if (event.altKey || event.button === 1) { setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); return; } const additive = event.metaKey || event.ctrlKey || event.shiftKey; if (!additive) selectOnlyNode(null); setMarquee({ startX: event.clientX - rect.left, startY: event.clientY - rect.top, x: event.clientX - rect.left, y: event.clientY - rect.top, additive }); }}>
       <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
@@ -670,7 +748,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           const selected = selectedNodeIds.has(node.id) || selectedNodeId === node.id;
           return <article key={node.id} data-canvas-node-id={node.id} className={`canvasNode canvasNode-${node.kind} ${selected ? "selected" : ""} ${compatible ? "connectable" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={(event) => { event.stopPropagation(); selectNode(node.id, event.metaKey || event.ctrlKey || event.shiftKey); setSelectedEdgeId(null); setEdgeMenu(null); if (!(event.target as HTMLElement).closest(".canvasNodeMenuButton")) setNodeMenu(null); }}>
             <button className="canvasPort canvasPortIn" type="button" aria-label="Entrada" onPointerUp={(event) => { event.stopPropagation(); connectTo(node.id); }} /><button className="canvasPort canvasPortOut" type="button" aria-label="Criar ligação" onPointerDown={(event) => { event.stopPropagation(); selectOnlyNode(node.id); setSelectedEdgeId(null); setNodeMenu(null); setConnecting({ sourceId: node.id, x: event.clientX, y: event.clientY }); }} />
-            <div className="canvasNodeHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); if (!selectedNodeIds.has(node.id)) selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); setDrag({ id: node.id, startX: event.clientX, startY: event.clientY, nodeX: node.x, nodeY: node.y }); }}><div className="canvasNodeHeading"><span className="canvasNodeIcon" /><div><strong>{displayNodeTitle(node)}</strong><span>{NODE_LABEL[node.kind]}</span></div></div><button className="canvasNodeMenuButton" type="button" aria-label="Ações do bloco" aria-haspopup="menu" aria-expanded={nodeMenu?.nodeId === node.id} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu((current) => current?.nodeId === node.id ? null : { nodeId: node.id, x: event.clientX, y: event.clientY }); }}>•••</button></div>
+            <div className="canvasNodeHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); const ids = selectedNodeIds.has(node.id) && selectedNodeIds.size > 1 ? [...selectedNodeIds] : [node.id]; if (ids.length === 1 && !selectedNodeIds.has(node.id)) selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); const origins = Object.fromEntries(nodes.filter((candidate) => ids.includes(candidate.id)).map((candidate) => [candidate.id, { x: candidate.x, y: candidate.y }])); setDrag({ ids, startX: event.clientX, startY: event.clientY, origins, beforeBoard: currentBoard() }); }}><div className="canvasNodeHeading"><span className="canvasNodeIcon" /><div><strong>{displayNodeTitle(node)}</strong><span>{NODE_LABEL[node.kind]}</span></div></div><button className="canvasNodeMenuButton" type="button" aria-label="Ações do bloco" aria-haspopup="menu" aria-expanded={nodeMenu?.nodeId === node.id} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu((current) => current?.nodeId === node.id ? null : { nodeId: node.id, x: event.clientX, y: event.clientY }); }}>•••</button></div>
             {renderCompactSummary(node, dnaConnected, batchCount)}
             <div className="canvasNodeBody">
               {node.kind === "text" && <textarea className="canvasTextarea" placeholder="Descreva aqui o que você quer criar..." value={node.text} onChange={(event) => updateNode(node.id, { text: event.target.value })} />}
@@ -685,6 +763,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           </article>;
         })}
       </div>
+      {marqueeStyle && <div aria-hidden="true" className="canvasMarquee" style={{ position: "absolute", pointerEvents: "none", zIndex: 18, border: "1px solid currentColor", background: "color-mix(in srgb, currentColor 8%, transparent)", borderRadius: 4, ...marqueeStyle }} />}
       {selectedNode && selectedNodeIds.size <= 1 && mediaBarPosition && <CanvasMediaContextBar node={selectedNode} left={mediaBarPosition.left} top={mediaBarPosition.top} onAction={(action) => {
         if (action === "reference") addResultTarget(selectedNode, "image", "reference");
         else if (action === "variation") addResultTarget(selectedNode, "image", "variation");
@@ -699,7 +778,8 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     </div>
     {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { const board = currentBoard(); commitGraph({ ...board, edges: board.edges.map((item) => item.id === edge.id ? { ...item, role } : item) }); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
     {nodeMenu && (() => { const node = nodeMap.get(nodeMenu.nodeId); if (!node) return null; return <div className="canvasNodeMenu" role="menu" style={{ left: Math.min(nodeMenu.x, window.innerWidth - 180), top: Math.min(nodeMenu.y + 8, window.innerHeight - 110) }}><button type="button" role="menuitem" onClick={() => { duplicateSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco duplicado"); }}>Duplicar bloco</button><button className="danger" type="button" role="menuitem" onClick={() => { deleteSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco excluído"); }}>Excluir bloco</button></div>; })()}
-    {selectedNodeIds.size > 1 && !connecting && <div className="canvasConnectionHint">{selectedNodeIds.size} blocos selecionados · ⌘/Ctrl+C copiar · ⌘/Ctrl+D duplicar · Delete excluir · ⌘/Ctrl+Z desfazer</div>}
+    {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasConnectionHint">{selectedNodeIds.size} blocos selecionados · arraste um bloco para mover o grupo · ⌘/Ctrl+C copiar · ⌘/Ctrl+D duplicar · Delete excluir · ⌘/Ctrl+Z desfazer</div>}
+    {marquee && <div className="canvasConnectionHint">Arraste para selecionar blocos · Shift/Cmd/Ctrl soma à seleção · Alt+arraste move o Canvas · Esc cancela.</div>}
     {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível · Esc ou clique no vazio para cancelar.</div>}{toast && <div className="canvasToast">{toast}</div>}
   </div>;
 }
