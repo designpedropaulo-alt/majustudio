@@ -1,6 +1,8 @@
 /* Canvas V4 polish — final compact node-attached composer. */
 .canvasPage.contextualCanvas .canvasComposerInspector.canvasV4Composer {
   position:absolute !important;
+  left:auto !important;
+  right:12px !important;
   width:min(560px, calc(100vw - 72px)) !important;
   max-width:min(560px, calc(100vw - 72px)) !important;
   max-height:min(360px, calc(100vh - 96px)) !important;
@@ -149,8 +151,10 @@
 
 @media (max-width:760px) {
   .canvasPage.contextualCanvas .canvasComposerInspector.canvasV4Composer {
-    width:calc(100vw - 24px) !important;
-    max-width:calc(100vw - 24px) !important;
+    left:12px !important;
+    right:12px !important;
+    width:auto !important;
+    max-width:none !important;
     max-height:min(52vh,360px) !important;
     transform:none !important;
   }
