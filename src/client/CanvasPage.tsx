@@ -31,6 +31,12 @@ import {
   type CanvasSelectionPayload,
 } from "./canvas-editing";
 import {
+  nudgeCanvasSelection,
+  organizeCanvasSelection,
+  snapCanvasDelta,
+  type CanvasOrganizeAction,
+} from "./canvas-organize";
+import {
   executeCanvasImageAnimation,
   executeCanvasImageGeneration,
   executeCanvasVideoReplication,
@@ -487,6 +493,21 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     setSelectedNodeId(duplicated.pastedNodeIds[0] ?? null);
     setSelectedEdgeId(null);
   }, [commitGraph, currentBoard]);
+  const organizeSelection = useCallback((action: CanvasOrganizeAction) => {
+    if (selectedNodeIds.size < 2) return;
+    if (action.startsWith("distribute-") && selectedNodeIds.size < 3) { notify("Selecione pelo menos 3 blocos para distribuir"); return; }
+    const board = currentBoard();
+    const organized = organizeCanvasSelection(board, selectedNodeIds, nodeSizes, action);
+    if (organized === board) return;
+    commitGraph(organized);
+    notify(action.startsWith("distribute-") ? "Blocos distribuídos" : "Blocos alinhados");
+  }, [commitGraph, currentBoard, nodeSizes, notify, selectedNodeIds]);
+  const nudgeSelection = useCallback((dx: number, dy: number) => {
+    const chosen = selectedNodeIds.size ? selectedNodeIds : selectedNodeId ? new Set([selectedNodeId]) : new Set<string>();
+    if (!chosen.size) return;
+    const board = currentBoard();
+    commitGraph(nudgeCanvasSelection(board, chosen, dx, dy));
+  }, [commitGraph, currentBoard, selectedNodeId, selectedNodeIds]);
   const undoGraph = useCallback(() => {
     const next = undoCanvasHistory(historyRef.current);
     if (next === historyRef.current) { notify("Nada para desfazer"); return; }
@@ -520,6 +541,12 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       const key = event.key.toLowerCase();
       const chosenIds = selectedNodeIds.size ? [...selectedNodeIds] : selectedNodeId ? [selectedNodeId] : [];
 
+      if (chosenIds.length && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+        event.preventDefault();
+        const step = event.shiftKey ? 10 : 1;
+        nudgeSelection(event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0, event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0);
+        return;
+      }
       if (modifier && key === "a") {
         event.preventDefault();
         const all = new Set(nodes.map((node) => node.id));
@@ -564,7 +591,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
       event.preventDefault(); deleteSelectedNodes(chosenIds); notify(chosenIds.length === 1 ? "Bloco excluído" : `${chosenIds.length} blocos excluídos`);
     };
     window.addEventListener("keydown", onKeyDown); return () => window.removeEventListener("keydown", onKeyDown);
-  }, [commitGraph, connecting, currentBoard, deleteEdge, deleteSelectedNodes, duplicateSelectedNodes, marquee, nodes, notify, redoGraph, selectedEdgeId, selectedNodeId, selectedNodeIds, undoGraph]);
+  }, [commitGraph, connecting, currentBoard, deleteEdge, deleteSelectedNodes, duplicateSelectedNodes, marquee, nodes, notify, nudgeSelection, redoGraph, selectedEdgeId, selectedNodeId, selectedNodeIds, undoGraph]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
@@ -580,11 +607,12 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
       if (drag) {
-        const dx = (event.clientX - drag.startX) / viewport.zoom;
-        const dy = (event.clientY - drag.startY) / viewport.zoom;
+        const rawDx = (event.clientX - drag.startX) / viewport.zoom;
+        const rawDy = (event.clientY - drag.startY) / viewport.zoom;
+        const snapped = snapCanvasDelta({ nodes, movingIds: drag.ids, origins: drag.origins, dx: rawDx, dy: rawDy, sizes: nodeSizes, disabled: event.altKey });
         setNodes((current) => current.map((node) => {
           const origin = drag.origins[node.id];
-          return origin ? { ...node, x: origin.x + dx, y: origin.y + dy } : node;
+          return origin ? { ...node, x: origin.x + snapped.dx, y: origin.y + snapped.dy } : node;
         }));
       }
       if (pan) setViewport((current) => ({ ...current, x: pan.viewX + event.clientX - pan.startX, y: pan.viewY + event.clientY - pan.startY }));
@@ -731,7 +759,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
 
   return <div className="canvasPage contextualCanvas">
     <header className="canvasTopbar"><div className="canvasBrandWrap"><button className="canvasBrand" type="button" onClick={onExit}>MAJU STUDIO</button><span className="canvasProjectName">{project.name}</span></div><div className="canvasTopActions"><span className="canvasSaveState">{saveLabel}</span><button className="canvasTopButton" type="button" onClick={onTheme}>Tema</button><button className="canvasTopButton" type="button" onClick={onExit}>Voltar</button></div></header>
-    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.canvasMediaContextBar,.providerCreditsCard")) return; if (connecting) { setConnecting(null); return; } const rect = canvasRef.current?.getBoundingClientRect(); if (!rect) return; setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); if (event.altKey || event.button === 1) { setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); return; } const additive = event.metaKey || event.ctrlKey || event.shiftKey; if (!additive) selectOnlyNode(null); setMarquee({ startX: event.clientX - rect.left, startY: event.clientY - rect.top, x: event.clientX - rect.left, y: event.clientY - rect.top, additive }); }}>
+    <div ref={canvasRef} className={`canvasViewport ${pan ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes(DRAG_NODE_MIME)) event.preventDefault(); }} onDrop={(event) => { const kind = event.dataTransfer.getData(DRAG_NODE_MIME) as CanvasNodeKind; if (!PALETTE_KINDS.includes(kind)) return; event.preventDefault(); const point = screenToWorld(event.clientX, event.clientY); addNodeAt(kind, point.x - NODE_W / 2, point.y - 40); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest(".canvasNode,.canvasPalette,.canvasZoom,.canvasEmptyState,.edgeRoleButton,.canvasEdgeHit,.canvasContextInspector,.canvasMediaContextBar,.providerCreditsCard,.canvasSelectionToolbar")) return; if (connecting) { setConnecting(null); return; } const rect = canvasRef.current?.getBoundingClientRect(); if (!rect) return; setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); if (event.altKey || event.button === 1) { setPan({ startX: event.clientX, startY: event.clientY, viewX: viewport.x, viewY: viewport.y }); return; } const additive = event.metaKey || event.ctrlKey || event.shiftKey; if (!additive) selectOnlyNode(null); setMarquee({ startX: event.clientX - rect.left, startY: event.clientY - rect.top, x: event.clientX - rect.left, y: event.clientY - rect.top, additive }); }}>
       <div ref={worldRef} className="canvasWorld" style={{ width: WORLD_W, height: WORLD_H, transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         <svg className="canvasEdges" width={WORLD_W} height={WORLD_H}>
           {edges.map((edge) => {
@@ -778,7 +806,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     </div>
     {edgeMenu && (() => { const edge = edges.find((item) => item.id === edgeMenu.edgeId); const target = edge ? nodeMap.get(edge.target) : null; if (!edge || !target) return null; return <div className="canvasEdgeMenu" style={{ left: Math.min(edgeMenu.x, window.innerWidth - 210), top: Math.min(edgeMenu.y, window.innerHeight - 300) }}>{canvasRolesForTarget(target.kind).map((role) => <button key={role} className={edge.role === role ? "active" : ""} type="button" onClick={() => { const board = currentBoard(); commitGraph({ ...board, edges: board.edges.map((item) => item.id === edge.id ? { ...item, role } : item) }); setEdgeMenu(null); }}>{ROLE_LABEL[role]}</button>)}<button className="danger" type="button" onClick={() => { deleteEdge(edge.id); notify("Ligação excluída"); }}>Remover ligação</button></div>; })()}
     {nodeMenu && (() => { const node = nodeMap.get(nodeMenu.nodeId); if (!node) return null; return <div className="canvasNodeMenu" role="menu" style={{ left: Math.min(nodeMenu.x, window.innerWidth - 180), top: Math.min(nodeMenu.y + 8, window.innerHeight - 110) }}><button type="button" role="menuitem" onClick={() => { duplicateSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco duplicado"); }}>Duplicar bloco</button><button className="danger" type="button" role="menuitem" onClick={() => { deleteSelectedNodes([node.id]); setNodeMenu(null); notify("Bloco excluído"); }}>Excluir bloco</button></div>; })()}
-    {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasConnectionHint">{selectedNodeIds.size} blocos selecionados · arraste um bloco para mover o grupo · ⌘/Ctrl+C copiar · ⌘/Ctrl+D duplicar · Delete excluir · ⌘/Ctrl+Z desfazer</div>}
+    {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasSelectionToolbar" onPointerDown={(event) => event.stopPropagation()} style={{ position: "fixed", left: "50%", bottom: 48, transform: "translateX(-50%)", zIndex: 45, display: "flex", alignItems: "center", gap: 4, padding: 6, border: "1px solid color-mix(in srgb, currentColor 16%, transparent)", borderRadius: 12, background: "color-mix(in srgb, Canvas 94%, transparent)", boxShadow: "0 12px 34px rgba(0,0,0,.14)", backdropFilter: "blur(14px)", maxWidth: "calc(100vw - 28px)", overflowX: "auto" }}><span style={{ fontSize: 11, opacity: .66, padding: "0 6px", whiteSpace: "nowrap" }}>{selectedNodeIds.size} selecionados</span>{([
+      ["align-left", "Esq"], ["align-center-x", "Centro"], ["align-right", "Dir"], ["align-top", "Topo"], ["align-center-y", "Meio"], ["align-bottom", "Base"], ["distribute-horizontal", "Distribuir ↔"], ["distribute-vertical", "Distribuir ↕"],
+    ] as [CanvasOrganizeAction, string][]).map(([action, label]) => <button key={action} type="button" disabled={action.startsWith("distribute-") && selectedNodeIds.size < 3} onClick={() => organizeSelection(action)} style={{ border: 0, borderRadius: 8, padding: "7px 9px", background: "color-mix(in srgb, currentColor 7%, transparent)", color: "inherit", font: "inherit", fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" }}>{label}</button>)}</div>}
+    {selectedNodeIds.size > 1 && !connecting && !marquee && <div className="canvasConnectionHint">{selectedNodeIds.size} blocos selecionados · snap ativo · Alt ao arrastar desliga o snap · setas movem 1px · Shift+setas movem 10px · ⌘/Ctrl+Z desfazer</div>}
     {marquee && <div className="canvasConnectionHint">Arraste para selecionar blocos · Shift/Cmd/Ctrl soma à seleção · Alt+arraste move o Canvas · Esc cancela.</div>}
     {connecting && <div className="canvasConnectionHint">Solte na entrada de um bloco compatível · Esc ou clique no vazio para cancelar.</div>}{toast && <div className="canvasToast">{toast}</div>}
   </div>;
