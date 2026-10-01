@@ -1,6 +1,7 @@
 /* Canonical product-card + launcher layer.
    Owns node/card geometry and the four-action launcher only.
-   Graph ports/edges live in canvas-recovery.css; composer lives in V4 CSS. */
+   Graph ports/edges live in canvas-recovery.css; composer lives in V4 CSS.
+   Creation cards read as simple actions. */
 .canvasPage.contextualCanvas {
   --canvas-card-width:196px;
   --canvas-card-radius:14px;
