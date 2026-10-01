@@ -16,8 +16,17 @@ describe("Canvas node card polish", () => {
     expect(css).toContain(".canvasNode-image");
     expect(css).toContain(".canvasNode-video_animate");
     expect(css).toContain(".canvasNode-video_replicate");
-    expect(css).toContain("width:256px !important");
-    expect(css).toContain("width:232px !important");
+    expect(css).toContain("width:224px !important");
+    expect(css).toContain("width:220px !important");
+  });
+
+  it("keeps the creation palette limited to four product concepts", () => {
+    const css = fs.readFileSync("src/client/canvas-node-card-polish.css", "utf8");
+    expect(css).toContain(".canvasPaletteGrid > button:nth-child(n+5) { display:none !important; }");
+    expect(css).toContain('content:"Upload"');
+    expect(css).toContain('content:"Texto"');
+    expect(css).toContain('content:"Imagem"');
+    expect(css).toContain('content:"Vídeo"');
   });
 
   it("preserves quiet ports and clear selected state", () => {
