@@ -24,9 +24,10 @@ describe("contextual Canvas UI", () => {
     expect(canvas).toContain("onDrop");
   });
 
-  it("selects a node from its drag header before dragging", () => {
-    expect(canvas).toContain("if (!selectedNodeIds.has(node.id)) selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null);");
-    expect(canvas).toContain("setNodeMenu(null); setDrag({ id: node.id");
+  it("selects a node or its selected group from the drag header before dragging", () => {
+    expect(canvas).toContain("const ids = selectedNodeIds.has(node.id) && selectedNodeIds.size > 1 ? [...selectedNodeIds] : [node.id]");
+    expect(canvas).toContain("if (ids.length === 1 && !selectedNodeIds.has(node.id)) selectOnlyNode(node.id)");
+    expect(canvas).toContain("setDrag({ ids, startX: event.clientX, startY: event.clientY, origins, beforeBoard: currentBoard() })");
   });
 
   it("keeps semantic edges visually quiet without hiding selected edges", () => {
