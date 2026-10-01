@@ -25,7 +25,7 @@ describe("contextual Canvas UI", () => {
   });
 
   it("selects a node from its drag header before dragging", () => {
-    expect(canvas).toContain("setSelectedNodeId(node.id); setSelectedEdgeId(null); setEdgeMenu(null);");
+    expect(canvas).toContain("if (!selectedNodeIds.has(node.id)) selectOnlyNode(node.id); setSelectedEdgeId(null); setEdgeMenu(null);");
     expect(canvas).toContain("setNodeMenu(null); setDrag({ id: node.id");
   });
 
