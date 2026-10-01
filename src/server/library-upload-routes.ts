@@ -32,6 +32,7 @@ libraryUploadRoutes.post("/library", async (c) => {
   const rolePath = identityRole ? `/${identityRole}` : "";
   const key = `library/${kind}${rolePath}/${id}${extension ? `.${extension}` : ""}`;
   const buffer = await file.arrayBuffer();
+  const sourceType = kind === "identity" ? "identity" : kind === "prepared" ? "prepared" : "upload";
 
   await c.env.MEDIA.put(key, buffer, {
     httpMetadata: { contentType: file.type || "application/octet-stream" },
@@ -39,10 +40,10 @@ libraryUploadRoutes.post("/library", async (c) => {
 
   try {
     await c.env.DB.prepare(
-      `INSERT INTO library_assets (id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
+      `INSERT INTO library_assets (id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at, favorite, source_type, source_ref)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, NULL)`
     )
-      .bind(id, name, kind, identityVariant, identityRole, file.type || "application/octet-stream", file.size, key, now)
+      .bind(id, name, kind, identityVariant, identityRole, file.type || "application/octet-stream", file.size, key, now, sourceType)
       .run();
   } catch (error) {
     await c.env.MEDIA.delete(key);
@@ -60,6 +61,9 @@ libraryUploadRoutes.post("/library", async (c) => {
       sizeBytes: file.size,
       createdAt: now,
       url: `/api/library/${id}/content`,
+      favorite: false,
+      sourceType,
+      sourceRef: null,
     },
   }, 201);
 });
