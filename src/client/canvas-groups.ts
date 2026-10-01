@@ -47,6 +47,17 @@ export function ungroupCanvasGroup(board: CanvasBoard, groupId: string): CanvasB
   return { ...board, groups: groups.filter((group) => group.id !== groupId) };
 }
 
+export function deleteNodesFromCanvasGroups(board: CanvasBoard, deletedIds: Iterable<string>): CanvasBoard {
+  const deleted = new Set(deletedIds);
+  if (!deleted.size || !(board.groups ?? []).length) return board;
+  return {
+    ...board,
+    groups: (board.groups ?? [])
+      .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((nodeId) => !deleted.has(nodeId)) }))
+      .filter((group) => group.nodeIds.length >= 2),
+  };
+}
+
 export function canvasGroupBounds(
   group: CanvasGroup,
   board: CanvasBoard,
