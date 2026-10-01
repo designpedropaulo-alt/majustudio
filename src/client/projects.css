@@ -243,9 +243,20 @@
   width: 96px;
   aspect-ratio: 4 / 5;
   display: block;
+  overflow: hidden;
   border: 0;
   border-radius: 12px;
+  padding: 0;
   cursor: pointer;
+}
+
+.projectThumb img,
+.projectThumb video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  background: #111;
 }
 
 .projectThumb.tone1 { background: linear-gradient(135deg,#d8d0c8,#efe9e1 48%,#c1b4a8); }
@@ -255,7 +266,7 @@
 .projectThumb.tone5 { background: linear-gradient(135deg,#bfb5ab,#e9e1d9,#d3c7bc); }
 .projectThumb.tone6 { background: linear-gradient(135deg,#e9e5df,#c8c1b9,#9d958d); }
 
-html[data-theme="dark"] .projectThumb {
+html[data-theme="dark"] .projectThumb:not(.hasPreview) {
   filter: brightness(.62) saturate(.72);
 }
 

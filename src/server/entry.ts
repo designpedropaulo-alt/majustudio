@@ -10,6 +10,7 @@ import { imageAnimationRoutes } from "./image-animation-routes";
 import { providerAccountRoutes } from "./provider-account-routes";
 import { libraryUploadRoutes } from "./library-upload-routes";
 import { projectDuplicateRoutes } from "./project-duplicate-routes";
+import { projectPreviewRoutes } from "./project-preview-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -29,6 +30,7 @@ root.use("/api/*", async (c, next) => {
 // uses the same buffered R2 write strategy already proven by Canvas uploads.
 root.route("/api", libraryUploadRoutes);
 root.route("/api", projectDuplicateRoutes);
+root.route("/api", projectPreviewRoutes);
 root.route("/", app);
 root.route("/api", canvasMediaRoutes);
 root.route("/api", canvasRoutes);
