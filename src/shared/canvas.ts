@@ -68,6 +68,8 @@ export type CanvasNode = {
   y: number;
   title: string;
   text: string;
+  groupId?: string;
+  groupName?: string;
   promptMentions?: CanvasPromptMention[];
   composition: Exclude<CanvasImageMode, "replace">;
   clothes: CanvasImageMode;
@@ -236,6 +238,8 @@ function normalizeNode(raw: Record<string, unknown>): CanvasNode | null {
     y: typeof raw.y === "number" && Number.isFinite(raw.y) ? raw.y : 0,
     title: typeof raw.title === "string" ? raw.title : kind,
     text: typeof raw.text === "string" ? raw.text : "",
+    groupId: typeof raw.groupId === "string" && raw.groupId.trim() ? raw.groupId : undefined,
+    groupName: typeof raw.groupName === "string" && raw.groupName.trim() ? raw.groupName.trim() : undefined,
     promptMentions: normalizePromptMentions(raw.promptMentions),
     composition: raw.composition === "preserve" ? "preserve" : "free",
     clothes: raw.clothes === "preserve" || raw.clothes === "replace" ? raw.clothes : "free",
