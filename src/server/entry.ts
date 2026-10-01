@@ -9,6 +9,7 @@ import { motionTransferRoutes } from "./motion-transfer-routes";
 import { imageAnimationRoutes } from "./image-animation-routes";
 import { providerAccountRoutes } from "./provider-account-routes";
 import { libraryUploadRoutes } from "./library-upload-routes";
+import { libraryOrganizationRoutes } from "./library-organization-routes";
 import { projectDuplicateRoutes } from "./project-duplicate-routes";
 import { projectPreviewRoutes } from "./project-preview-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
@@ -26,9 +27,10 @@ root.use("/api/*", async (c, next) => {
   await next();
 });
 
-// Keep the dedicated upload route before the legacy app route so large media
-// uses the same buffered R2 write strategy already proven by Canvas uploads.
+// Dedicated Library routes live before the legacy app route so upload buffering
+// and organization metadata share one canonical public API surface.
 root.route("/api", libraryUploadRoutes);
+root.route("/api", libraryOrganizationRoutes);
 root.route("/api", projectDuplicateRoutes);
 root.route("/api", projectPreviewRoutes);
 root.route("/", app);
