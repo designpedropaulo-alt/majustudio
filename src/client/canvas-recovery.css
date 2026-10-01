@@ -8,8 +8,7 @@
  *
  * CanvasPage imports this file once. Legacy layout modules are pulled in above
  * in a deterministic order instead of being injected by ProviderCreditsCard.
- * This file owns the final graph presentation (the two node ports and edges),
- * plus the final non-expanding product launcher behavior.
+ * This file owns the final graph presentation (the two node ports and edges).
  */
 
 .contextualCanvas .canvasNode { font-size: 10px; }
@@ -27,56 +26,6 @@
   max-height: min(320px, calc(100vh - 96px));
   overflow: auto;
   overscroll-behavior: contain;
-}
-
-/*
- * Product launcher is permanently compact. Older V2 hover rules used to turn
- * the same button into a second two-column layout while the newer layer kept
- * the shell at 54px. That produced the duplicate glyphs visible outside the
- * launcher. The final owner explicitly retires that expansion behavior.
- */
-.canvasPage.contextualCanvas .canvasPalette:hover,
-.canvasPage.contextualCanvas .canvasPalette.open {
-  width: 54px !important;
-  min-width: 54px !important;
-  max-width: 54px !important;
-  padding: 6px !important;
-  overflow: visible !important;
-}
-.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid,
-.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 5px !important;
-}
-.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button,
-.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button {
-  width: 42px !important;
-  min-width: 42px !important;
-  height: 42px !important;
-  min-height: 42px !important;
-  padding: 0 !important;
-  display: grid !important;
-  grid-template-columns: 1fr !important;
-  grid-template-rows: 1fr !important;
-  place-items: center !important;
-  overflow: visible !important;
-}
-.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button strong,
-.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button span,
-.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button strong,
-.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button span {
-  display: none !important;
-  opacity: 0 !important;
-}
-.canvasPage.contextualCanvas .canvasPalette .canvasPaletteGrid > button:nth-child(n+5),
-.canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button:nth-child(n+5),
-.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button:nth-child(n+5) {
-  display: none !important;
-}
-.canvasPage.contextualCanvas .canvasPalette .canvasPaletteGrid > button strong::after {
-  content: none !important;
-  display: none !important;
 }
 
 /* Exactly two structural ports exist per node: one input and one output. */
@@ -144,19 +93,4 @@
   .contextualCanvas .canvasNodeHeading strong { font-size: 8.5px; }
   .contextualCanvas .canvasNodeHeading span { font-size: 6.5px; }
   .contextualCanvas .canvasCompactPrompt { font-size: 7.5px; }
-
-  .canvasPage.contextualCanvas .canvasPalette:hover,
-  .canvasPage.contextualCanvas .canvasPalette.open {
-    width: 50px !important;
-    min-width: 50px !important;
-    max-width: 50px !important;
-    padding: 5px !important;
-  }
-  .canvasPage.contextualCanvas .canvasPalette:hover .canvasPaletteGrid > button,
-  .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteGrid > button {
-    width: 40px !important;
-    min-width: 40px !important;
-    height: 40px !important;
-    min-height: 40px !important;
-  }
 }
