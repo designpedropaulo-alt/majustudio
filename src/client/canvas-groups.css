@@ -66,3 +66,5 @@
 .canvasGroupActions button:hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
+
+.canvasGroupFrame.collapsed{background:color-mix(in srgb,currentColor 5%,transparent);overflow:hidden}.canvasGroupFrame.collapsed .canvasGroupHeader{top:9px}.canvasGroupToolbar{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:46;display:flex;gap:5px;padding:6px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:12px;background:color-mix(in srgb,Canvas 94%,transparent);box-shadow:0 12px 34px rgba(0,0,0,.14);backdrop-filter:blur(14px)}.canvasGroupToolbar button{border:0;border-radius:8px;padding:7px 9px;background:color-mix(in srgb,currentColor 8%,transparent);color:inherit;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
