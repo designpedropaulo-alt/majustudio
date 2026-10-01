@@ -12,10 +12,20 @@ type Theme = "light" | "dark";
 type Page = "home" | "projects" | "library" | "dna" | "canvas";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
 type ProjectFilter = "all" | "recent";
+type ProjectSort = "updated-desc" | "created-desc" | "name-asc" | "name-desc";
 type StoredNavigation = { page: Page; projectId: string | null };
 
 const NAVIGATION_KEY = "majustudio-navigation-v1";
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function sortProjects(projects: Project[], sort: ProjectSort) {
+  return [...projects].sort((a, b) => {
+    if (sort === "name-asc") return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+    if (sort === "name-desc") return b.name.localeCompare(a.name, "pt-BR", { sensitivity: "base" });
+    if (sort === "created-desc") return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+}
 
 async function createProject(name: string): Promise<Project> {
   const response = await fetch("/api/projects", {
@@ -172,9 +182,12 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [query, setQuery] = useState("");
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>("all");
+  const [projectSort, setProjectSort] = useState<ProjectSort>("updated-desc");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [modal, setModal] = useState<ProjectModal>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -184,6 +197,7 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
     if (!response.ok) throw new Error("load_failed");
     const data = await response.json() as { projects: Project[] };
     setProjects(data.projects);
+    setSelectedIds((current) => new Set([...current].filter((id) => data.projects.some((project) => project.id === id))));
     return data.projects;
   }
 
@@ -192,15 +206,34 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const recentCutoff = Date.now() - RECENT_WINDOW_MS;
-    return projects.filter((project) => {
+    const visible = projects.filter((project) => {
       const queryOk = !normalized || project.name.toLowerCase().includes(normalized);
       const recentOk = projectFilter === "all" || new Date(project.updatedAt).getTime() >= recentCutoff;
       return queryOk && recentOk;
     });
-  }, [projectFilter, projects, query]);
+    return sortProjects(visible, projectSort);
+  }, [projectFilter, projectSort, projects, query]);
+
+  const selectedCount = selectedIds.size;
+  const allVisibleSelected = filtered.length > 0 && filtered.every((project) => selectedIds.has(project.id));
 
   function openCreate() { setName(""); setError(""); setModal({ mode: "create" }); }
   function openRename(project: Project) { setName(project.name); setOpenMenu(null); setError(""); setModal({ mode: "rename", project }); }
+  function toggleSelected(projectId: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(projectId)) next.delete(projectId); else next.add(projectId);
+      return next;
+    });
+  }
+  function toggleAllVisible() {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) filtered.forEach((project) => next.delete(project.id));
+      else filtered.forEach((project) => next.add(project.id));
+      return next;
+    });
+  }
 
   async function submit() {
     const normalized = name.trim();
@@ -248,6 +281,28 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
     await loadProjects();
   }
 
+  async function removeSelected() {
+    if (!selectedCount || bulkBusy) return;
+    const noun = selectedCount === 1 ? "projeto selecionado" : "projetos selecionados";
+    if (!window.confirm(`Excluir ${selectedCount} ${noun}? Esta ação não pode ser desfeita.`)) return;
+    setBulkBusy(true);
+    setError("");
+    const ids = [...selectedIds];
+    const failures: string[] = [];
+    for (const id of ids) {
+      try {
+        const response = await fetch(`/api/projects/${id}`, { method: "DELETE" });
+        if (!response.ok && response.status !== 404) failures.push(id);
+      } catch {
+        failures.push(id);
+      }
+    }
+    await loadProjects().catch(() => setError("Os projetos foram excluídos, mas a lista não pôde ser atualizada."));
+    setSelectedIds(new Set(failures));
+    if (failures.length) setError(`${failures.length} projeto(s) não puderam ser excluídos.`);
+    setBulkBusy(false);
+  }
+
   return (
     <main className="projectsPage">
       <section className="projectsHead">
@@ -255,21 +310,40 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
         <button className="primaryButton" type="button" onClick={openCreate}>＋ Novo projeto</button>
       </section>
       <div className="projectsToolbar">
-        <input className="projectsSearch" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar projetos..." aria-label="Buscar projetos" />
+        <div className="projectsToolbarLeft">
+          <input className="projectsSearch" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar projetos..." aria-label="Buscar projetos" />
+          <select className="projectsSort" value={projectSort} onChange={(event) => setProjectSort(event.target.value as ProjectSort)} aria-label="Ordenar projetos">
+            <option value="updated-desc">Atualizados recentemente</option>
+            <option value="created-desc">Criados recentemente</option>
+            <option value="name-asc">Nome A–Z</option>
+            <option value="name-desc">Nome Z–A</option>
+          </select>
+        </div>
         <div className="projectsFilters"><button className={`filterButton ${projectFilter === "all" ? "active" : ""}`} type="button" onClick={() => setProjectFilter("all")}>Todos</button><button className={`filterButton ${projectFilter === "recent" ? "active" : ""}`} type="button" onClick={() => setProjectFilter("recent")}>Recentes</button></div>
       </div>
+      {projects.length > 0 && (
+        <div className={`projectsBulkBar ${selectedCount ? "active" : ""}`}>
+          <label className="selectVisible"><input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} disabled={!filtered.length || bulkBusy} /><span>{allVisibleSelected ? "Desmarcar visíveis" : "Selecionar visíveis"}</span></label>
+          <span className="selectionCount">{selectedCount ? `${selectedCount} selecionado${selectedCount === 1 ? "" : "s"}` : "Selecione projetos para ações em lote"}</span>
+          {selectedCount > 0 && <div className="bulkActions"><button className="secondaryButton" type="button" onClick={() => setSelectedIds(new Set())} disabled={bulkBusy}>Limpar</button><button className="dangerButton" type="button" onClick={() => void removeSelected()} disabled={bulkBusy}>{bulkBusy ? "Excluindo…" : "Excluir selecionados"}</button></div>}
+        </div>
+      )}
       {error && <div className="errorBanner">{error}</div>}
       <section className="projectsGrid">
-        {filtered.map((project, index) => (
-          <article className="projectCardCompact" key={project.id}>
-            <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} onClick={() => onOpen(project)} />
-            <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">{duplicatingId === project.id ? "Duplicando…" : "Projeto"}</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
-            <div className="projectMenuWrap">
-              <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}><span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span></button>
-              {openMenu === project.id && <div className="projectMenu"><button type="button" onClick={() => openRename(project)}>Renomear</button><button type="button" onClick={() => void duplicate(project)} disabled={!!duplicatingId}>Duplicar</button><button className="danger" type="button" onClick={() => remove(project)}>Excluir</button></div>}
-            </div>
-          </article>
-        ))}
+        {filtered.map((project, index) => {
+          const selected = selectedIds.has(project.id);
+          return (
+            <article className={`projectCardCompact ${selected ? "selected" : ""}`} key={project.id}>
+              <label className="projectSelect" title={`Selecionar ${project.name}`}><input type="checkbox" checked={selected} onChange={() => toggleSelected(project.id)} aria-label={`Selecionar ${project.name}`} /><span aria-hidden="true">✓</span></label>
+              <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} onClick={() => onOpen(project)} />
+              <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">{duplicatingId === project.id ? "Duplicando…" : "Projeto"}</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
+              <div className="projectMenuWrap">
+                <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}><span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span></button>
+                {openMenu === project.id && <div className="projectMenu"><button type="button" onClick={() => openRename(project)}>Renomear</button><button type="button" onClick={() => void duplicate(project)} disabled={!!duplicatingId}>Duplicar</button><button className="danger" type="button" onClick={() => remove(project)}>Excluir</button></div>}
+              </div>
+            </article>
+          );
+        })}
         {projectFilter === "all" && <button className="newProjectCard" type="button" onClick={openCreate}><span className="newProjectPlus">＋</span><strong>Novo projeto</strong><span>Comece em branco.</span></button>}
       </section>
       {filtered.length === 0 && <div className="noResults">{query ? `Nenhum projeto encontrado para “${query}”.` : projects.length === 0 ? "Nenhum projeto ainda. Crie a primeira tela para começar." : "Nenhum projeto recente nos últimos 7 dias."}</div>}
