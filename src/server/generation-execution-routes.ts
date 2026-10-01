@@ -43,6 +43,13 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
   const provider = getImageProvider({ POYO_API_KEY: env.POYO_API_KEY, POYO_BASE_URL: env.POYO_BASE_URL, ENABLE_PAID_IMAGE_PROVIDER: env.ENABLE_PAID_IMAGE_PROVIDER });
   const controls = sanitizeImageControls(request.preflight.controls);
   const identity = identityPlanFromPreflight(request.preflight);
+  if (request.preflight.controls.identity === "maju" && (identity.authority !== "canonical" || !request.preflight.dna)) {
+    throw new Error("maju_dna_required");
+  }
+  const canonicalReferenceIds = new Set([identity.identityBoardAssetId, ...identity.authorityAssetIds].filter((id): id is string => !!id));
+  if (request.preflight.controls.identity === "maju" && !request.preflight.references.some((ref) => !!ref.assetId && canonicalReferenceIds.has(ref.assetId))) {
+    throw new Error("maju_identity_reference_required");
+  }
   const imageGenerationConfig = parseImageGenerationConfig(request.imageGenerationConfig ?? request.preflight.imageGenerationConfig) ?? { ...DEFAULT_IMAGE_GENERATION_CONFIG };
   const estimatedCredits = estimatedImageCredits(imageGenerationConfig);
   await env.DB.prepare("UPDATE generation_jobs SET status='running',provider_key=?2,started_at=?3 WHERE id=?1").bind(jobId, provider.key, startedAt).run();
