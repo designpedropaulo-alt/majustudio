@@ -75,7 +75,7 @@ describe("Canvas V2 contract", () => {
   });
 
   it("recognizes V2 boards", () => {
-    const board: CanvasBoard = { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [] };
+    const board: CanvasBoard = { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [], groups: [] };
     expect(parseCanvasBoard(board)).toEqual(board);
   });
 

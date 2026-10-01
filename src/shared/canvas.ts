@@ -100,6 +100,12 @@ export type CanvasEdge = {
   role: CanvasEdgeRole;
 };
 
+export type CanvasGroup = {
+  id: string;
+  name: string;
+  nodeIds: string[];
+};
+
 export type CanvasViewport = { x: number; y: number; zoom: number };
 
 export type CanvasBoard = {
@@ -107,6 +113,7 @@ export type CanvasBoard = {
   viewport: CanvasViewport;
   nodes: CanvasNode[];
   edges: CanvasEdge[];
+  groups?: CanvasGroup[];
 };
 
 export const EMPTY_CANVAS_BOARD: CanvasBoard = {
@@ -114,6 +121,7 @@ export const EMPTY_CANVAS_BOARD: CanvasBoard = {
   viewport: { x: 0, y: 0, zoom: 0.8 },
   nodes: [],
   edges: [],
+  groups: [],
 };
 
 const TARGETS: Record<CanvasNodeKind, readonly CanvasNodeKind[]> = {
@@ -277,6 +285,24 @@ function normalizeEdgeRole(edge: CanvasEdge, nodeMap: Map<string, CanvasNode>): 
   return edge.role;
 }
 
+function normalizeGroups(value: unknown, nodeIds: Set<string>): CanvasGroup[] {
+  if (!Array.isArray(value)) return [];
+  const groups: CanvasGroup[] = [];
+  const assigned = new Set<string>();
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as Record<string, unknown>;
+    const id = typeof raw.id === "string" ? raw.id.trim() : "";
+    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "Grupo";
+    if (!id || !Array.isArray(raw.nodeIds)) continue;
+    const members = [...new Set(raw.nodeIds.filter((nodeId): nodeId is string => typeof nodeId === "string" && nodeIds.has(nodeId) && !assigned.has(nodeId)))];
+    if (members.length < 2) continue;
+    members.forEach((nodeId) => assigned.add(nodeId));
+    groups.push({ id, name, nodeIds: members });
+  }
+  return groups;
+}
+
 export function parseCanvasBoard(value: unknown): CanvasBoard | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
@@ -310,5 +336,6 @@ export function parseCanvasBoard(value: unknown): CanvasBoard | null {
     },
     nodes,
     edges,
+    groups: normalizeGroups(raw.groups, nodeIds),
   };
 }
