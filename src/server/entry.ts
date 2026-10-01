@@ -8,6 +8,7 @@ import { generationHistoryRoutes } from "./generation-history-routes";
 import { motionTransferRoutes } from "./motion-transfer-routes";
 import { imageAnimationRoutes } from "./image-animation-routes";
 import { providerAccountRoutes } from "./provider-account-routes";
+import { generationReadinessRoutes } from "./generation-readiness-routes";
 import { libraryUploadRoutes } from "./library-upload-routes";
 import { libraryOrganizationRoutes } from "./library-organization-routes";
 import { projectDuplicateRoutes } from "./project-duplicate-routes";
@@ -48,5 +49,6 @@ root.route("/api", generationHistoryRoutes);
 root.route("/api", motionTransferRoutes);
 root.route("/api", imageAnimationRoutes);
 root.route("/api", providerAccountRoutes);
+root.route("/api", generationReadinessRoutes);
 
 export default root;
