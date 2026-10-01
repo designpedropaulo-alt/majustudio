@@ -66,6 +66,19 @@
   padding:0 2px !important;
   font-size:7.5px !important;
 }
+.canvasPage.contextualCanvas .canvasV4VideoModeHint {
+  flex:0 0 auto;
+  min-height:24px;
+  padding:0 8px;
+  border:1px solid color-mix(in srgb,var(--line) 82%,transparent);
+  border-radius:999px;
+  background:color-mix(in srgb,var(--surface-2) 86%,transparent);
+  color:var(--muted);
+  display:inline-flex;
+  align-items:center;
+  font-size:7px;
+  white-space:nowrap;
+}
 
 .canvasPage.contextualCanvas .canvasV4QuickSettings {
   position:relative;
@@ -206,6 +219,7 @@
   .canvasPage.contextualCanvas .canvasV4ControlsRow { gap:6px !important; }
   .canvasPage.contextualCanvas .canvasV4Control.model { flex:1 1 100% !important; width:auto !important; }
   .canvasPage.contextualCanvas .canvasV4QuickSettings { flex:1 1 calc(100% - 44px); min-width:0; }
+  .canvasPage.contextualCanvas .canvasV4VideoModeHint { display:none; }
   .canvasPage.contextualCanvas .canvasV4QuickSettingsPanel {
     width:min(360px, calc(100vw - 32px));
     left:0;
