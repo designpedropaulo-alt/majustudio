@@ -19,7 +19,7 @@ const PROTECTED_MUTATIONS: Array<(method:string,path:string)=>boolean> = [
  (m,p)=>m==="POST"&&p==="/api/canvas-assets",
  (m,p)=>m==="DELETE"&&p.startsWith("/api/canvas-assets/"),
  (m,p)=>m==="POST"&&p==="/api/generation-preflights",
- (m,p)=>m==="POST"&&p==="/api/generation-jobs"
+ (m,p)=>m==="POST"&&(p==="/api/generation-jobs"||(/^\/api\/generation-jobs\/[^/]+\/cancel$/.test(p)))
 ];
 function decodeBase64Url(value:string){const normalized=value.replace(/-/g,"+").replace(/_/g,"/");const padded=normalized.padEnd(Math.ceil(normalized.length/4)*4,"=");const binary=atob(padded);return Uint8Array.from(binary,char=>char.charCodeAt(0));}
 function decodeJson<T>(value:string):T{return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T;}
