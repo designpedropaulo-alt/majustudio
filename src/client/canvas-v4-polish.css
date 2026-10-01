@@ -213,9 +213,8 @@
 @media (max-width:760px) {
   .canvasPage.contextualCanvas .canvasComposerInspector.canvasV4Composer {
     left:12px !important;
-    right:12px !important;
-    width:auto !important;
-    max-width:none !important;
+    width:calc(100vw - 24px) !important;
+    max-width:calc(100vw - 24px) !important;
     max-height:min(52vh,340px) !important;
     transform:none !important;
   }
