@@ -2,9 +2,11 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 describe("Canvas Nodes V3", () => {
-  it("loads the V3 layer from the Canvas shell dependency", () => {
+  it("loads the V3 layer from the Canvas shell owner", () => {
+    const recovery = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
     const credits = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
-    expect(credits).toContain('import "./canvas-nodes-v3.css"');
+    expect(recovery).toContain('@import "./canvas-nodes-v3.css";');
+    expect(credits).not.toContain('import "./canvas-nodes-v3.css"');
   });
 
   it("promotes media nodes and keeps action nodes compact", () => {
