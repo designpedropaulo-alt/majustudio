@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const dnaPage = readFileSync("src/client/DNAPage.tsx", "utf8");
+const dnaPage = readFileSync("src/client/DnaIdentityPage.tsx", "utf8");
+const hub = readFileSync("src/client/DNAPage.tsx", "utf8");
 const picker = readFileSync("src/client/AssetPicker.tsx", "utf8");
 const server = readFileSync("src/server/index.ts", "utf8");
 const migration = readFileSync("migrations/0011_dna_authority_groups.sql", "utf8");
 
 describe("DNA authority groups UI and persistence", () => {
   it("uses grouped multi-image authorities instead of one fixed image per slot", () => {
+    expect(hub).toContain("DnaIdentityPage");
     expect(dnaPage).toContain('key: "face_close"');
     expect(dnaPage).toContain('key: "expression_angle"');
     expect(dnaPage).toContain('key: "full_body"');

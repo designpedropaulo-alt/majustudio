@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import { isProtectedStudioMutation } from "../src/server/access-auth";
+
+describe("creation intelligence workspace", () => {
+  it("adds reference profiles, reference assets, and result favorites", () => {
+    const sql=fs.readFileSync("migrations/0026_creation_intelligence.sql","utf8");
+    expect(sql).toContain("CREATE TABLE IF NOT EXISTS reference_profiles");
+    expect(sql).toContain("CREATE TABLE IF NOT EXISTS reference_profile_assets");
+    expect(sql).toContain("ADD COLUMN favorite");
+  });
+  it("mounts global results, references, and DNA restore routes", () => {
+    const entry=fs.readFileSync("src/server/entry.ts","utf8");
+    for(const route of ["resultsRoutes","referenceRoutes","dnaHistoryRoutes"]) expect(entry).toContain(route);
+    expect(fs.readFileSync("src/server/results-routes.ts","utf8")).toContain('get("/results"');
+    expect(fs.readFileSync("src/server/reference-routes.ts","utf8")).toContain('post("/references"');
+    expect(fs.readFileSync("src/server/dna-history-routes.ts","utf8")).toContain('post("/dna/maju/history/:id/restore"');
+  });
+  it("exposes DNA, References, Results and Versions in one hub", () => {
+    const page=fs.readFileSync("src/client/DNAPage.tsx","utf8");
+    for(const label of ["DNA Maju","Referências","Resultados","Versões"]) expect(page).toContain(label);
+  });
+  it("protects new mutations with Studio Access", () => {
+    expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
+    expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);
+    expect(isProtectedStudioMutation(new Request("https://studio.test/api/dna/maju/history/v1/restore",{method:"POST"}))).toBe(true);
+  });
+});
