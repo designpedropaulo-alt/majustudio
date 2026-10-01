@@ -1,23 +1,20 @@
-/* Canvas V4 polish — visual fixes from production screenshot review. */
+/* Canvas V4 polish — final compact node-attached composer. */
 .canvasPage.contextualCanvas .canvasComposerInspector.canvasV4Composer {
-  position:fixed !important;
-  left:50% !important;
-  top:50% !important;
-  transform:translate(-50%, -42%) !important;
-  width:min(620px, calc(100vw - 40px)) !important;
-  max-width:min(620px, calc(100vw - 40px)) !important;
+  position:absolute !important;
+  width:min(560px, calc(100vw - 72px)) !important;
+  max-width:min(560px, calc(100vw - 72px)) !important;
+  max-height:min(360px, calc(100vh - 96px)) !important;
+  transform:none !important;
   z-index:140 !important;
 }
 
-.canvasPage.contextualCanvas .canvasV4PromptRow {
-  gap:10px !important;
-}
+.canvasPage.contextualCanvas .canvasV4PromptRow { gap:8px !important; }
 .canvasPage.contextualCanvas .canvasV4AddReference {
   appearance:none;
-  flex:0 0 34px !important;
-  width:34px !important;
-  height:34px !important;
-  border-radius:10px !important;
+  flex:0 0 30px !important;
+  width:30px !important;
+  height:30px !important;
+  border-radius:9px !important;
   cursor:pointer;
   transition:background .15s ease,border-color .15s ease,transform .15s ease;
 }
@@ -28,203 +25,134 @@
 .canvasPage.contextualCanvas .canvasV4AddReference:active { transform:scale(.97); }
 .canvasPage.contextualCanvas .canvasV4AddReference:disabled { cursor:wait; opacity:.6; }
 
-.canvasPage.contextualCanvas .canvasV4ControlsRow {
-  gap:8px !important;
-  padding-top:10px !important;
-}
-.canvasPage.contextualCanvas .canvasV4Control.model {
-  flex:0 1 180px !important;
-  width:180px !important;
-}
-.canvasPage.contextualCanvas .canvasV4Control.compact {
-  flex:0 0 112px !important;
-  width:112px !important;
-}
+.canvasPage.contextualCanvas .canvasV4ControlsRow { gap:5px !important; padding-top:7px !important; }
+.canvasPage.contextualCanvas .canvasV4Control.model { flex:1 1 178px !important; width:auto !important; }
+.canvasPage.contextualCanvas .canvasV4Control.compact { flex:0 0 102px !important; width:102px !important; }
 .canvasPage.contextualCanvas .canvasV4Control .studioSelectTrigger,
 .canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger {
-  min-height:36px !important;
-  height:36px !important;
-  padding:0 12px !important;
+  min-height:30px !important;
+  height:30px !important;
+  padding:0 9px !important;
   border:1px solid transparent !important;
-  border-radius:10px !important;
+  border-radius:9px !important;
   background:var(--surface-2) !important;
   color:var(--text) !important;
-  font-size:9px !important;
+  font-size:8px !important;
   font-weight:500 !important;
 }
 .canvasPage.contextualCanvas .canvasV4Control .studioSelectTrigger:hover,
-.canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger:hover {
-  border-color:color-mix(in srgb,var(--text) 12%,var(--line)) !important;
-}
-.canvasPage.contextualCanvas .canvasV4Run {
-  flex:0 0 36px !important;
-  width:36px !important;
-  height:36px !important;
-}
-.canvasPage.contextualCanvas .canvasV4Cost {
-  margin-left:auto !important;
-  padding:0 2px !important;
-  font-size:7.5px !important;
-}
+.canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger:hover { border-color:color-mix(in srgb,var(--text) 12%,var(--line)) !important; }
+.canvasPage.contextualCanvas .canvasV4Run { flex:0 0 32px !important; width:32px !important; height:32px !important; }
+.canvasPage.contextualCanvas .canvasV4Cost { margin-left:auto !important; padding:0 2px !important; font-size:7px !important; }
 .canvasPage.contextualCanvas .canvasV4VideoModeHint {
   flex:0 0 auto;
-  min-height:24px;
-  padding:0 8px;
+  min-height:22px;
+  padding:0 7px;
   border:1px solid color-mix(in srgb,var(--line) 82%,transparent);
   border-radius:999px;
   background:color-mix(in srgb,var(--surface-2) 86%,transparent);
   color:var(--muted);
   display:inline-flex;
   align-items:center;
-  font-size:7px;
+  font-size:6.5px;
   white-space:nowrap;
 }
 
-.canvasPage.contextualCanvas .canvasV4QuickSettings {
-  position:relative;
-  flex:1 1 280px;
-  min-width:250px;
-}
+.canvasPage.contextualCanvas .canvasV4QuickSettings { position:relative; flex:0 1 210px; min-width:170px; }
 .canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger {
   width:100%;
   display:flex;
   align-items:center;
   justify-content:flex-start;
-  gap:8px;
+  gap:7px;
   cursor:pointer;
 }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger i {
-  width:1px;
-  height:14px;
-  background:var(--line);
-  opacity:.8;
-}
-.canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger b {
-  margin-left:auto;
-  color:var(--muted);
-  font-size:12px;
-  font-weight:500;
-}
+.canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger i { width:1px; height:12px; background:var(--line); opacity:.8; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsTrigger b { margin-left:auto; color:var(--muted); font-size:10px; font-weight:500; }
 
 .canvasPage.contextualCanvas .canvasV4QuickSettingsPanel {
   position:absolute;
-  left:50%;
-  bottom:44px;
-  width:360px;
-  transform:translateX(-50%);
-  padding:16px;
+  left:0;
+  bottom:38px;
+  width:310px;
+  max-width:min(310px, calc(100vw - 48px));
+  max-height:300px;
+  overflow-y:auto;
+  transform:none;
+  padding:12px;
   border:1px solid var(--line);
-  border-radius:18px;
+  border-radius:13px;
   background:var(--surface);
-  box-shadow:0 22px 65px rgba(0,0,0,.16);
+  box-shadow:0 18px 48px rgba(0,0,0,.14);
   z-index:220;
 }
-[data-theme="dark"] .canvasPage.contextualCanvas .canvasV4QuickSettingsPanel {
-  box-shadow:0 24px 70px rgba(0,0,0,.48);
-}
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel section + section { margin-top:16px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel label {
-  display:block;
-  margin:0 0 8px 2px;
-  color:var(--muted);
-  font-size:9px;
-  font-weight:500;
-}
-.canvasPage.contextualCanvas .canvasV4SegmentGrid {
-  display:grid;
-  gap:4px;
-  padding:3px;
-  border-radius:12px;
-  background:var(--surface-2);
-}
+[data-theme="dark"] .canvasPage.contextualCanvas .canvasV4QuickSettingsPanel { box-shadow:0 20px 52px rgba(0,0,0,.42); }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel section + section { margin-top:12px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel label { display:block; margin:0 0 6px 2px; color:var(--muted); font-size:8px; font-weight:500; }
+.canvasPage.contextualCanvas .canvasV4SegmentGrid { display:grid; gap:4px; padding:3px; border-radius:10px; background:var(--surface-2); }
 .canvasPage.contextualCanvas .canvasV4SegmentGrid.ratios { grid-template-columns:repeat(6,minmax(0,1fr)); }
 .canvasPage.contextualCanvas .canvasV4SegmentGrid.compact { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .canvasPage.contextualCanvas .canvasV4SegmentGrid.quality { grid-template-columns:repeat(5,minmax(0,1fr)); }
 .canvasPage.contextualCanvas .canvasV4SegmentGrid button {
   min-width:0;
-  min-height:42px;
-  padding:6px 4px;
+  min-height:34px;
+  padding:5px 3px;
   border:0;
-  border-radius:9px;
+  border-radius:8px;
   background:transparent;
   color:var(--text);
   display:flex;
   flex-direction:column;
   align-items:center;
   justify-content:center;
-  gap:4px;
+  gap:3px;
   cursor:pointer;
-  font-size:8px;
+  font-size:7px;
   font-weight:500;
 }
 .canvasPage.contextualCanvas .canvasV4SegmentGrid.compact button,
-.canvasPage.contextualCanvas .canvasV4SegmentGrid.quality button {
-  min-height:38px;
-  flex-direction:row;
-}
-.canvasPage.contextualCanvas .canvasV4SegmentGrid button:hover {
-  background:color-mix(in srgb,var(--text) 5%,transparent);
-}
-.canvasPage.contextualCanvas .canvasV4SegmentGrid button.active {
-  background:var(--surface);
-  box-shadow:0 1px 4px rgba(0,0,0,.08), inset 0 0 0 1px color-mix(in srgb,var(--text) 8%,transparent);
-}
-.canvasPage.contextualCanvas .canvasV4SegmentGrid button em {
-  font-style:normal;
-  font-size:7.5px;
-}
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .canvasV4RatioIcon {
-  width:18px;
-  height:16px;
-}
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .canvasV4RatioIcon::before {
-  border-color:currentColor;
-  opacity:.85;
-}
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-auto::before { width:11px; height:8px; border-style:dashed; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-21-9::before { width:14px; height:6px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-16-9::before { width:13px; height:7px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-4-3::before { width:12px; height:9px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-3-2::before { width:12px; height:8px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-5-4::before { width:11px; height:9px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-1-1::before { width:10px; height:10px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-4-5::before { width:9px; height:11px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-3-4::before { width:8px; height:11px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-2-3::before { width:8px; height:12px; }
-.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-9-16::before { width:7px; height:13px; }
+.canvasPage.contextualCanvas .canvasV4SegmentGrid.quality button { min-height:32px; flex-direction:row; }
+.canvasPage.contextualCanvas .canvasV4SegmentGrid button:hover { background:color-mix(in srgb,var(--text) 5%,transparent); }
+.canvasPage.contextualCanvas .canvasV4SegmentGrid button.active { background:var(--surface); box-shadow:0 1px 4px rgba(0,0,0,.08), inset 0 0 0 1px color-mix(in srgb,var(--text) 8%,transparent); }
+.canvasPage.contextualCanvas .canvasV4SegmentGrid button em { font-style:normal; font-size:7px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .canvasV4RatioIcon { width:16px; height:14px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .canvasV4RatioIcon::before { border-color:currentColor; opacity:.85; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-auto::before { width:10px; height:7px; border-style:solid; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-21-9::before { width:13px; height:5px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-16-9::before { width:12px; height:6px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-4-3::before { width:11px; height:8px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-3-2::before { width:11px; height:7px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-5-4::before { width:10px; height:8px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-1-1::before { width:9px; height:9px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-4-5::before { width:8px; height:10px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-3-4::before { width:7px; height:10px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-2-3::before { width:7px; height:11px; }
+.canvasPage.contextualCanvas .canvasV4QuickSettingsPanel .ratio-9-16::before { width:6px; height:12px; }
 
-/* StudioSelect stays compact and never stacks several giant menus over the composer. */
+/* StudioSelect stays compact. JS guarantees that opening one closes the others. */
 .canvasPage.contextualCanvas .canvasV4Composer .studioSelectMenu {
-  min-width:180px !important;
+  min-width:160px !important;
   width:max-content !important;
-  max-width:260px !important;
-  max-height:240px !important;
+  max-width:230px !important;
+  max-height:220px !important;
   padding:5px !important;
-  border-radius:12px !important;
-  box-shadow:0 18px 50px rgba(0,0,0,.16) !important;
+  border-radius:11px !important;
+  box-shadow:0 15px 42px rgba(0,0,0,.14) !important;
 }
-.canvasPage.contextualCanvas .canvasV4Composer .studioSelectOption {
-  min-height:34px !important;
-  padding:0 10px !important;
-  border-radius:8px !important;
-  font-size:8.5px !important;
-}
+.canvasPage.contextualCanvas .canvasV4Composer .studioSelectOption { min-height:31px !important; padding:0 9px !important; border-radius:8px !important; font-size:8px !important; }
 
 @media (max-width:760px) {
   .canvasPage.contextualCanvas .canvasComposerInspector.canvasV4Composer {
     width:calc(100vw - 24px) !important;
     max-width:calc(100vw - 24px) !important;
-    transform:translate(-50%, -46%) !important;
+    max-height:min(52vh,360px) !important;
+    transform:none !important;
   }
-  .canvasPage.contextualCanvas .canvasV4ControlsRow { gap:6px !important; }
+  .canvasPage.contextualCanvas .canvasV4ControlsRow { gap:5px !important; flex-wrap:wrap !important; }
   .canvasPage.contextualCanvas .canvasV4Control.model { flex:1 1 100% !important; width:auto !important; }
-  .canvasPage.contextualCanvas .canvasV4QuickSettings { flex:1 1 calc(100% - 44px); min-width:0; }
+  .canvasPage.contextualCanvas .canvasV4QuickSettings { flex:1 1 calc(100% - 38px); min-width:0; }
   .canvasPage.contextualCanvas .canvasV4VideoModeHint { display:none; }
-  .canvasPage.contextualCanvas .canvasV4QuickSettingsPanel {
-    width:min(360px, calc(100vw - 32px));
-    left:0;
-    transform:none;
-  }
+  .canvasPage.contextualCanvas .canvasV4QuickSettingsPanel { width:min(300px, calc(100vw - 32px)); max-width:min(300px, calc(100vw - 32px)); left:0; transform:none; }
   .canvasPage.contextualCanvas .canvasV4SegmentGrid.ratios { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .canvasPage.contextualCanvas .canvasV4SegmentGrid.quality { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
