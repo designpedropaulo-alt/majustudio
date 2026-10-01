@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import type { CanvasBoard, CanvasNode, CanvasPromptMention } from "../shared/canvas";
 import "./canvas-prompt-mentions.css";
 import "./canvas-v4-studio-fixes.css";
@@ -66,6 +66,17 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
     return options.filter(({ node: source }) => source.title.toLocaleLowerCase("pt-BR").includes(query));
   }, [options, trigger]);
 
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      const caret = textarea.value.length;
+      textarea.setSelectionRange(caret, caret);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [node.id]);
+
   const updateText = (event: ChangeEvent<HTMLTextAreaElement>) => {
     const value = event.target.value;
     const caret = event.target.selectionStart ?? value.length;
@@ -124,8 +135,9 @@ export function CanvasPromptMentions({ node, board, onChange }: Props) {
     <textarea
       ref={textareaRef}
       className="canvasTextarea compact"
+      aria-label="Prompt da geração"
       value={node.text}
-      placeholder="Descreva o que quer criar. Digite @ para citar um node conectado."
+      placeholder="Descreva o que quer criar. Digite @ para citar uma referência conectada."
       onChange={updateText}
       onKeyDown={onKeyDown}
       onClick={(event) => setTrigger(mentionTrigger(event.currentTarget.value, event.currentTarget.selectionStart ?? 0))}
