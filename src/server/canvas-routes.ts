@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { parseCanvasBoard, type CanvasBoard } from "../shared/canvas";
+import { appendLibraryAssetToProjectCanvas } from "./library-canvas";
 
 type Bindings = { DB: D1Database };
 type CanvasRow = { board_json: string };
@@ -24,6 +25,14 @@ canvasRoutes.get("/projects/:id/canvas", async (c) => {
   const projectId = c.req.param("id");
   if (!(await projectExists(c.env.DB, projectId))) return c.json({ error: "project_not_found" }, 404);
   return c.json({ board: await readCanvas(c.env.DB, projectId) });
+});
+
+canvasRoutes.post("/projects/:id/canvas/library-assets", async (c) => {
+  const body: { assetId?: unknown } = await c.req.json().catch(() => ({}));
+  if (typeof body.assetId !== "string" || !body.assetId) return c.json({ error: "library_asset_id_required" }, 400);
+  const result = await appendLibraryAssetToProjectCanvas(c.env.DB, c.req.param("id"), body.assetId);
+  if ("error" in result) return c.json({ error: result.error }, result.error === "project_not_found" ? 404 : 400);
+  return c.json({ ok: true, board: result.board, node: result.node, updatedAt: result.updatedAt }, 201);
 });
 
 canvasRoutes.put("/projects/:id/canvas", async (c) => {

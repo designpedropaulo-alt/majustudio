@@ -7,6 +7,7 @@ import "./library.css";
 type Filter = "all" | LibraryKind;
 type IdentityFilter = "all" | IdentityRole;
 type Sort = "newest" | "oldest" | "name";
+type ProjectOption = { id: string; name: string };
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: "all", label: "Todos" },
@@ -54,6 +55,7 @@ export function LibraryPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -61,6 +63,10 @@ export function LibraryPage() {
   const [uploadIdentityRole, setUploadIdentityRole] = useState<IdentityRole>("face_close");
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
+  const [canvasAsset, setCanvasAsset] = useState<LibraryAsset | null>(null);
+  const [projectOptions, setProjectOptions] = useState<ProjectOption[]>([]);
+  const [targetProjectId, setTargetProjectId] = useState("");
+  const [canvasBusy, setCanvasBusy] = useState(false);
 
   async function loadAssets() {
     setLoading(true);
@@ -181,6 +187,48 @@ export function LibraryPage() {
     if (previewAsset?.id === asset.id) setPreviewAsset(null);
   }
 
+  async function openCanvasPicker(asset: LibraryAsset) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/projects");
+      if (!response.ok) throw new Error("projects_load_failed");
+      const payload = await response.json() as { projects?: ProjectOption[] };
+      const projects = payload.projects ?? [];
+      if (!projects.length) {
+        setError("Crie um projeto antes de enviar arquivos da Biblioteca para o Canvas.");
+        return;
+      }
+      setProjectOptions(projects);
+      setTargetProjectId(projects[0].id);
+      setCanvasAsset(asset);
+    } catch {
+      setError("Não foi possível carregar os projetos.");
+    }
+  }
+
+  async function addToCanvas() {
+    if (!canvasAsset || !targetProjectId || canvasBusy) return;
+    setCanvasBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${targetProjectId}/canvas/library-assets`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ assetId: canvasAsset.id }),
+      });
+      if (!response.ok) throw new Error("canvas_add_failed");
+      const projectName = projectOptions.find((project) => project.id === targetProjectId)?.name ?? "projeto";
+      setNotice(`“${canvasAsset.name}” foi adicionado ao Canvas de ${projectName}.`);
+      setCanvasAsset(null);
+      setPreviewAsset(null);
+    } catch {
+      setError("Não foi possível adicionar o arquivo ao Canvas.");
+    } finally {
+      setCanvasBusy(false);
+    }
+  }
+
   if (preparing) {
     return <PreparedMediaPage onBack={() => {
       setPreparing(false);
@@ -249,8 +297,9 @@ export function LibraryPage() {
       )}
 
       {error && <div className="errorBanner">{error}</div>}
+      {notice && <div className="libraryResultSummary">{notice}</div>}
 
-      {!loading && filtered.length > 0 && (
+      {!loading && filtered.length > 0 && !notice && (
         <div className="libraryResultSummary">{filtered.length} {filtered.length === 1 ? "arquivo" : "arquivos"}</div>
       )}
 
@@ -281,6 +330,7 @@ export function LibraryPage() {
                     <span>{formatDate(asset.createdAt)} · {formatBytes(asset.sizeBytes)}</span>
                   </div>
                   <div className="libraryActions">
+                    <button className="libraryActionButton" type="button" onClick={() => void openCanvasPicker(asset)} aria-label={`Usar ${asset.name} no Canvas`}>＋</button>
                     <button className="libraryActionButton" type="button" onClick={() => setPreviewAsset(asset)} aria-label={`Visualizar ${asset.name}`}>⌕</button>
                     <a className="libraryActionButton" href={asset.url} download={asset.name} aria-label={`Baixar ${asset.name}`}>↓</a>
                     <button className="libraryActionButton danger" type="button" onClick={() => remove(asset)} aria-label={`Excluir ${asset.name}`}>×</button>
@@ -303,6 +353,7 @@ export function LibraryPage() {
                 <span>{assetLabel(previewAsset)} · {formatDate(previewAsset.createdAt)} · {formatBytes(previewAsset.sizeBytes)}</span>
               </div>
               <div className="libraryPreviewActions">
+                <button className="primaryButton" type="button" onClick={() => void openCanvasPicker(previewAsset)}>Usar no Canvas</button>
                 <a className="secondaryButton" href={previewAsset.url} download={previewAsset.name}>Baixar</a>
                 <button className="libraryPreviewClose" type="button" onClick={() => setPreviewAsset(null)} aria-label="Fechar visualização">×</button>
               </div>
@@ -313,6 +364,30 @@ export function LibraryPage() {
               ) : (
                 <img src={previewAsset.url} alt={previewAsset.name} />
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {canvasAsset && (
+        <div className="modalBackdrop" role="presentation" onMouseDown={(event) => {
+          if (event.currentTarget === event.target && !canvasBusy) setCanvasAsset(null);
+        }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="library-canvas-title">
+            <h2 id="library-canvas-title">Usar no Canvas</h2>
+            <p>Escolha em qual projeto adicionar “{canvasAsset.name}”. O arquivo continuará na Biblioteca e não será duplicado.</p>
+            <div className="libraryField">
+              <span>Projeto</span>
+              <StudioSelect
+                value={targetProjectId}
+                options={projectOptions.map((project) => ({ value: project.id, label: project.name }))}
+                ariaLabel="Projeto de destino"
+                onChange={setTargetProjectId}
+              />
+            </div>
+            <div className="modalActions">
+              <button className="secondaryButton" type="button" onClick={() => setCanvasAsset(null)} disabled={canvasBusy}>Cancelar</button>
+              <button className="primaryButton" type="button" onClick={() => void addToCanvas()} disabled={!targetProjectId || canvasBusy}>{canvasBusy ? "Adicionando…" : "Adicionar ao Canvas"}</button>
             </div>
           </div>
         </div>
