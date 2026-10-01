@@ -1,8 +1,9 @@
-import type { CanvasBoard, CanvasEdge, CanvasNode } from "../shared/canvas";
+import type { CanvasBoard, CanvasEdge, CanvasGroup, CanvasNode } from "../shared/canvas";
 
 export type CanvasSelectionPayload = {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
+  groups?: CanvasGroup[];
 };
 
 const RUNTIME_FIELDS: Array<keyof CanvasNode> = [
@@ -34,6 +35,9 @@ export function copyCanvasSelection(board: CanvasBoard, selectedNodeIds: Iterabl
     edges: board.edges
       .filter((edge) => ids.has(edge.source) && ids.has(edge.target))
       .map((edge) => structuredClone(edge)),
+    groups: (board.groups ?? [])
+      .filter((group) => group.nodeIds.length >= 2 && group.nodeIds.every((nodeId) => ids.has(nodeId)))
+      .map((group) => structuredClone(group)),
   };
 }
 
@@ -63,11 +67,18 @@ export function pasteCanvasSelection(
     return [{ ...structuredClone(edge), id: createId(), source, target }];
   });
 
+  const pastedGroups = (payload.groups ?? []).flatMap((group) => {
+    const nodeIds = group.nodeIds.map((nodeId) => idMap.get(nodeId)).filter((nodeId): nodeId is string => !!nodeId);
+    if (nodeIds.length < 2) return [];
+    return [{ ...structuredClone(group), id: createId(), nodeIds }];
+  });
+
   return {
     board: {
       ...board,
       nodes: [...board.nodes, ...pastedNodes],
       edges: [...board.edges, ...pastedEdges],
+      groups: [...(board.groups ?? []), ...pastedGroups],
     },
     pastedNodeIds: pastedNodes.map((node) => node.id),
   };
@@ -80,6 +91,9 @@ export function deleteCanvasSelection(board: CanvasBoard, selectedNodeIds: Itera
     ...board,
     nodes: board.nodes.filter((node) => !ids.has(node.id)),
     edges: board.edges.filter((edge) => !ids.has(edge.source) && !ids.has(edge.target)),
+    groups: (board.groups ?? [])
+      .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((nodeId) => !ids.has(nodeId)) }))
+      .filter((group) => group.nodeIds.length >= 2),
   };
 }
 
@@ -93,6 +107,7 @@ function graphSnapshot(board: CanvasBoard): CanvasSelectionPayload {
   return {
     nodes: structuredClone(board.nodes),
     edges: structuredClone(board.edges),
+    groups: structuredClone(board.groups ?? []),
   };
 }
 
@@ -133,5 +148,6 @@ export function applyCanvasHistory(board: CanvasBoard, history: CanvasHistory): 
     ...board,
     nodes: structuredClone(history.present.nodes),
     edges: structuredClone(history.present.edges),
+    groups: structuredClone(history.present.groups ?? []),
   };
 }
