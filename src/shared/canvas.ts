@@ -299,7 +299,7 @@ function normalizeGroups(value: unknown, nodeIds: Set<string>): CanvasGroup[] {
     const members = [...new Set(raw.nodeIds.filter((nodeId): nodeId is string => typeof nodeId === "string" && nodeIds.has(nodeId) && !assigned.has(nodeId)))];
     if (members.length < 2) continue;
     members.forEach((nodeId) => assigned.add(nodeId));
-    groups.push({ id, name, nodeIds: members, collapsed: raw.collapsed === true });
+    groups.push(raw.collapsed === true ? { id, name, nodeIds: members, collapsed: true } : { id, name, nodeIds: members });
   }
   return groups;
 }
