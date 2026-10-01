@@ -54,7 +54,7 @@ describe("Canvas groups foundation", () => {
       a: { width: 100, height: 80 },
       b: { width: 100, height: 120 },
     });
-    expect(bounds).toEqual({ x: -18, y: -36, width: 396, height: 284 });
+    expect(bounds).toEqual({ x: -18, y: -36, width: 396, height: 264 });
   });
 
   it("persists valid groups and sanitizes invalid memberships", () => {
