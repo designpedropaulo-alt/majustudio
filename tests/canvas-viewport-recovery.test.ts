@@ -27,7 +27,7 @@ describe("Canvas viewport recovery", () => {
 
   it("shows an actionable empty state instead of a dead white canvas", () => {
     expect(canvas).toContain("canvasEmptyState");
-    expect(canvas).toContain("Adicionar imagem IA");
+    expect(canvas).toContain("Adicionar imagem");
     expect(canvas).toContain("Adicionar mídia");
   });
 
@@ -40,16 +40,19 @@ describe("Canvas viewport recovery", () => {
     expect(canvasV2Css).toContain("width:max-content !important");
   });
 
-  it("keeps the recovery layer from owning desktop palette geometry", () => {
+  it("keeps the recovery layer focused on graph and overlays", () => {
+    expect(recoveryCss).toContain("Final graph + overlay ownership");
     expect(recoveryCss).not.toContain("width: 208px !important");
     expect(recoveryCss).not.toContain("button:nth-child(-n+3)");
-    expect(recoveryCss).toContain("Canvas foundation overrides");
+    expect(recoveryCss).not.toContain(".canvasNodeHeading strong");
+    expect(recoveryCss).not.toContain(".canvasCompactPrompt");
+    expect(recoveryCss).toContain(".canvasPort");
+    expect(recoveryCss).toContain(".canvasEdgePath");
   });
 
-  it("retains only lightweight mobile readability safeguards", () => {
-    expect(recoveryCss).toContain("@media (max-width: 760px)");
-    expect(recoveryCss).toContain("font-size: 8.5px");
+  it("does not reintroduce card-specific mobile geometry into recovery", () => {
     expect(recoveryCss).not.toContain("width: 42px !important");
     expect(recoveryCss).not.toContain("width: 206px !important");
+    expect(recoveryCss).not.toContain("font-size: 8.5px");
   });
 });
