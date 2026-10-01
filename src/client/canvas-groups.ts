@@ -26,7 +26,7 @@ export function createCanvasGroup(
 
   return {
     ...board,
-    groups: [...groups, { id, name: name.trim() || "Grupo", nodeIds: uniqueIds }],
+    groups: [...groups, { id, name: name.trim() || "Grupo", nodeIds: uniqueIds, collapsed: false }],
   };
 }
 
@@ -39,6 +39,36 @@ export function renameCanvasGroup(board: CanvasBoard, groupId: string, name: str
     ...board,
     groups: groups.map((group) => group.id === groupId ? { ...group, name: nextName } : group),
   };
+}
+
+export function setCanvasGroupCollapsed(board: CanvasBoard, groupId: string, collapsed: boolean): CanvasBoard {
+  const groups = board.groups ?? [];
+  if (!groups.some((group) => group.id === groupId)) return board;
+  return { ...board, groups: groups.map((group) => group.id === groupId ? { ...group, collapsed } : group) };
+}
+
+export function addNodesToCanvasGroup(board: CanvasBoard, groupId: string, nodeIds: Iterable<string>): CanvasBoard {
+  const target = (board.groups ?? []).find((group) => group.id === groupId);
+  if (!target) return board;
+  const valid = new Set(board.nodes.map((node) => node.id));
+  const incoming = [...new Set(nodeIds)].filter((nodeId) => valid.has(nodeId));
+  if (!incoming.length) return board;
+  const claimed = new Set(incoming);
+  const groups = (board.groups ?? [])
+    .map((group) => group.id === groupId
+      ? { ...group, nodeIds: [...new Set([...group.nodeIds, ...incoming])] }
+      : { ...group, nodeIds: group.nodeIds.filter((nodeId) => !claimed.has(nodeId)) })
+    .filter((group) => group.nodeIds.length >= 2);
+  return { ...board, groups };
+}
+
+export function removeNodesFromCanvasGroup(board: CanvasBoard, groupId: string, nodeIds: Iterable<string>): CanvasBoard {
+  const removed = new Set(nodeIds);
+  if (!removed.size) return board;
+  const groups = (board.groups ?? [])
+    .map((group) => group.id === groupId ? { ...group, nodeIds: group.nodeIds.filter((nodeId) => !removed.has(nodeId)) } : group)
+    .filter((group) => group.nodeIds.length >= 2);
+  return { ...board, groups };
 }
 
 export function ungroupCanvasGroup(board: CanvasBoard, groupId: string): CanvasBoard {
