@@ -1,0 +1,23 @@
+name: Patch real generation safety
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/real-generation-safety-v1
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/patch-real-generation-safety.mjs
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add src/server/motion-transfer-routes.ts src/server/image-animation-routes.ts src/server/entry.ts wrangler.toml
+          git commit -m "Gate paid video providers and expose readiness" || exit 0
+          git push origin HEAD:feat/real-generation-safety-v1
