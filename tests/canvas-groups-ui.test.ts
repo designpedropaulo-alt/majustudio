@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 
-const page = readFileSync("src/client/CanvasPage.tsx", "utf8");
-const css = readFileSync("src/client/canvas-groups.css", "utf8");
+const page = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+const css = fs.readFileSync("src/client/canvas-groups.css", "utf8");
 
 describe("Canvas group frame UI", () => {
   it("keeps groups in live Canvas state, autosave and generation boards", () => {
