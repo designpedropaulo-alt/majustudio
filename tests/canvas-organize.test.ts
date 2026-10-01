@@ -46,6 +46,7 @@ describe("Canvas organization", () => {
     const snapped = snapCanvasDelta({ nodes, movingIds: ["a"], origins, dx: 101, dy: 97, sizes, threshold: 7 });
     expect(snapped.dx).toBe(105);
     expect(snapped.dy).toBe(100);
-    expect(snapCanvasDelta({ nodes, movingIds: ["a"], origins, dx: 101, dy: 97, sizes, disabled: true })).toEqual({ dx: 101, dy: 97 });
+    expect(snapped.guides.length).toBeGreaterThan(0);
+    expect(snapCanvasDelta({ nodes, movingIds: ["a"], origins, dx: 101, dy: 97, sizes, disabled: true })).toEqual({ dx: 101, dy: 97, guides: [] });
   });
 });
