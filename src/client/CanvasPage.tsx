@@ -40,6 +40,7 @@ import {
   ungroupCanvasGroup,
   canvasGroupBounds,
 } from "./canvas-groups";
+import { canvasEdgeAnchors, collapsedGroupExternalEdgeCount } from "./canvas-edge-routing";
 import {
   autoArrangeCanvasFlow,
   nudgeCanvasSelection,
@@ -753,13 +754,12 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   }, [commitGraph, connecting, currentBoard, edges, nodeMap, notify, selectOnlyNode]);
 
   const edgeGeometry = useCallback((edge: CanvasEdge) => {
-    const source = nodeMap.get(edge.source); const target = nodeMap.get(edge.target); if (!source || !target) return null;
-    const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 120 };
-    const targetSize = nodeSizes[target.id] ?? { width: NODE_W, height: 120 };
-    const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; const x2 = target.x; const y2 = target.y + targetSize.height / 2;
+    const anchors = canvasEdgeAnchors({ edge, nodes, groups, sizes: nodeSizes, defaultWidth: NODE_W, defaultHeight: 120 });
+    if (!anchors || anchors.internalCollapsed) return null;
+    const x1 = anchors.source.x; const y1 = anchors.source.y; const x2 = anchors.target.x; const y2 = anchors.target.y;
     const routed = smoothEdgePath(x1, y1, x2, y2);
-    return { x1, y1, x2, y2, ...routed };
-  }, [nodeMap, nodeSizes]);
+    return { x1, y1, x2, y2, collapsedSource: anchors.source.collapsedGroupId, collapsedTarget: anchors.target.collapsedGroupId, ...routed };
+  }, [groups, nodeSizes, nodes]);
 
   const inspectorPosition = useMemo(() => {
     if (!selectedNode || selectedNodeIds.size > 1 || !["image", "video_replicate", "video_animate"].includes(selectedNode.kind)) return null;
@@ -840,9 +840,10 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           if (!bounds) return null;
           const allSelected = group.nodeIds.every((id) => selectedNodeIds.has(id));
           const collapsed = group.collapsed === true;
+          const externalEdges = collapsed ? collapsedGroupExternalEdgeCount(group, edges) : null;
           return <section key={group.id} className={`canvasGroupFrame ${allSelected ? "selected" : ""} ${collapsed ? "collapsed" : ""}`} style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: collapsed ? 42 : bounds.height }} onPointerDown={(event) => { event.stopPropagation(); const ids = group.nodeIds.filter((id) => nodeMap.has(id)); setSelectedGroupId(group.id); setSelectedNodeIds((current) => { if (event.metaKey || event.ctrlKey || event.shiftKey) return new Set([...current, ...ids]); return new Set(ids); }); setSelectedNodeId(ids[0] ?? null); setSelectedEdgeId(null); setEdgeMenu(null); setNodeMenu(null); }}>
             <div className="canvasGroupHeader" onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; event.stopPropagation(); const ids = group.nodeIds.filter((id) => nodeMap.has(id)); const origins = Object.fromEntries(nodes.filter((node) => ids.includes(node.id)).map((node) => [node.id, { x: node.x, y: node.y }])); setSelectedNodeIds(new Set(ids)); setSelectedNodeId(ids[0] ?? null); setSelectedEdgeId(null); setDrag({ ids, startX: event.clientX, startY: event.clientY, origins, beforeBoard: currentBoard() }); }}>
-              <strong>{group.name}</strong><span>{group.nodeIds.length} blocos</span><div className="canvasGroupActions"><button type="button" onClick={(event) => { event.stopPropagation(); setSelectedGroupId(group.id); commitGraph(setCanvasGroupCollapsed(currentBoard(), group.id, !group.collapsed)); }}>{group.collapsed ? "Expandir" : "Recolher"}</button><button type="button" onClick={(event) => { event.stopPropagation(); renameGroup(group); }}>Renomear</button><button type="button" onClick={(event) => { event.stopPropagation(); ungroup(group.id); setSelectedGroupId(null); }}>Desagrupar</button></div>
+              <strong>{group.name}</strong><span>{group.nodeIds.length} blocos{externalEdges ? ` · ${externalEdges.incoming} entrada${externalEdges.incoming === 1 ? "" : "s"} · ${externalEdges.outgoing} saída${externalEdges.outgoing === 1 ? "" : "s"}` : ""}</span><div className="canvasGroupActions"><button type="button" onClick={(event) => { event.stopPropagation(); setSelectedGroupId(group.id); commitGraph(setCanvasGroupCollapsed(currentBoard(), group.id, !group.collapsed)); }}>{group.collapsed ? "Expandir" : "Recolher"}</button><button type="button" onClick={(event) => { event.stopPropagation(); renameGroup(group); }}>Renomear</button><button type="button" onClick={(event) => { event.stopPropagation(); ungroup(group.id); setSelectedGroupId(null); }}>Desagrupar</button></div>
             </div>
           </section>;
         })}
@@ -850,7 +851,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
           {edges.map((edge) => {
             const g = edgeGeometry(edge); if (!g) return null;
             const selected = selectedEdgeId === edge.id;
-            return <g key={edge.id}><path d={g.path} className={`canvasEdgePath ${selected ? "selected" : ""}`} /><path d={g.path} className="canvasEdgeHit" onPointerDown={(event) => { event.stopPropagation(); selectOnlyNode(null); setSelectedEdgeId(edge.id); setEdgeMenu(null); setNodeMenu(null); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }} /><foreignObject x={g.labelX - 45} y={g.labelY - 12} width="90" height="24"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); selectOnlyNode(null); setSelectedEdgeId(edge.id); setNodeMenu(null); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject></g>;
+            return <g key={edge.id} className={`${g.collapsedSource || g.collapsedTarget ? "canvasEdgeCollapsedGroup" : ""}`}><path d={g.path} className={`canvasEdgePath ${selected ? "selected" : ""}`} /><path d={g.path} className="canvasEdgeHit" onPointerDown={(event) => { event.stopPropagation(); selectOnlyNode(null); setSelectedEdgeId(edge.id); setEdgeMenu(null); setNodeMenu(null); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }} /><foreignObject x={g.labelX - 45} y={g.labelY - 12} width="90" height="24"><button className={`edgeRoleButton ${selected ? "selected" : ""}`} type="button" onClick={(event) => { event.stopPropagation(); selectOnlyNode(null); setSelectedEdgeId(edge.id); setNodeMenu(null); setEdgeMenu({ edgeId: edge.id, x: event.clientX, y: event.clientY }); }} onDoubleClick={(event) => { event.stopPropagation(); deleteEdge(edge.id); notify("Ligação excluída"); }}>{ROLE_LABEL[edge.role]}</button></foreignObject></g>;
           })}
           {connecting && (() => { const source = nodeMap.get(connecting.sourceId); const point = screenToWorld(connecting.x, connecting.y); if (!source) return null; const sourceSize = nodeSizes[source.id] ?? { width: NODE_W, height: 120 }; const x1 = source.x + sourceSize.width; const y1 = source.y + sourceSize.height / 2; return <path d={smoothEdgePath(x1, y1, point.x, point.y).path} className="canvasEdgePath canvasEdgeDraft" />; })()}
         </svg>
