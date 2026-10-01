@@ -3,94 +3,96 @@
 @import "./canvas-node-card-polish.css";
 @import "./canvas-zoom.css";
 
-/*
- * Canvas foundation overrides — final ownership layer.
- *
- * CanvasPage imports this file once. Legacy layout modules are pulled in above
- * in a deterministic order instead of being injected by ProviderCreditsCard.
- * This file owns the final graph presentation (the two node ports and edges).
- */
+/* Final graph + overlay ownership.
+   Product cards/launcher are owned by canvas-node-card-polish.css.
+   Composer geometry is owned by V4 CSS. */
+.contextualCanvas .canvasNode { font-size:10px; }
+.contextualCanvas .canvasNodeHeading strong { font-size:9px; line-height:1.25; }
+.contextualCanvas .canvasNodeHeading span { font-size:6.5px; line-height:1.25; }
+.contextualCanvas .canvasCompactChip { font-size:7px; }
+.contextualCanvas .canvasCompactPrompt { font-size:7.5px; line-height:1.45; }
+.contextualCanvas .canvasCompactActions button { min-height:28px; font-size:7px; }
+.contextualCanvas .canvasStatus { font-size:7px; }
 
-.contextualCanvas .canvasNode { font-size: 10px; }
-.contextualCanvas .canvasNodeHeading strong { font-size: 9px; line-height: 1.25; }
-.contextualCanvas .canvasNodeHeading span { font-size: 6.5px; line-height: 1.25; }
-.contextualCanvas .canvasCompactChip { font-size: 7px; }
-.contextualCanvas .canvasCompactPrompt { font-size: 7.5px; line-height: 1.45; }
-.contextualCanvas .canvasCompactActions button { min-height: 28px; font-size: 7px; }
-.contextualCanvas .canvasStatus { font-size: 7px; }
-
-/* Overlays stay bounded and scroll instead of covering the Canvas. */
 .contextualCanvas .studioSelectMenu,
 .contextualCanvas .canvasEdgeMenu,
 .contextualCanvas .canvasNodeMenu {
-  max-height: min(320px, calc(100vh - 96px));
-  overflow: auto;
-  overscroll-behavior: contain;
+  max-height:min(320px,calc(100vh - 96px));
+  overflow:auto;
+  overscroll-behavior:contain;
 }
 
-/* Exactly two structural ports exist per node: one input and one output. */
+/* Exactly two visible connection handles: one input + one output. */
 .canvasPage.contextualCanvas .canvasPort {
-  width: 9px !important;
-  height: 9px !important;
-  border: 1.25px solid color-mix(in srgb, var(--text) 34%, var(--line)) !important;
-  background: var(--surface) !important;
-  box-shadow: none !important;
-  opacity: .08 !important;
+  width:9px !important;
+  height:9px !important;
+  border:1.25px solid color-mix(in srgb,var(--text) 36%,var(--line)) !important;
+  background:var(--surface) !important;
+  box-shadow:none !important;
+  opacity:.28 !important;
+  transition:opacity .14s ease,border-color .14s ease,transform .14s ease !important;
 }
-.canvasPage.contextualCanvas .canvasPortIn { left: -5px !important; }
-.canvasPage.contextualCanvas .canvasPortOut { right: -5px !important; }
+.canvasPage.contextualCanvas .canvasPortIn { left:-5px !important; }
+.canvasPage.contextualCanvas .canvasPortOut { right:-5px !important; }
 .canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
 .canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
 .canvasPage.contextualCanvas .canvasNode.connectable .canvasPort {
-  opacity: .9 !important;
+  opacity:.96 !important;
+  border-color:color-mix(in srgb,var(--text) 58%,var(--line)) !important;
+}
+.canvasPage.contextualCanvas .canvasNode.connectable .canvasPortIn {
+  transform:scale(1.08);
 }
 
-/* Smooth continuous graph connections. */
-.canvasPage.contextualCanvas .canvasEdges { overflow: visible; }
+/* Continuous SVG curves. No dash pattern, filter or non-scaling stroke. */
+.canvasPage.contextualCanvas .canvasEdges {
+  overflow:visible;
+  pointer-events:none;
+}
 .canvasPage.contextualCanvas .canvasEdgePath,
 .canvasPage.contextualCanvas .canvasEdgeDraft {
-  fill: none !important;
-  stroke: color-mix(in srgb, var(--text) 20%, transparent) !important;
-  stroke-width: 1.15 !important;
-  stroke-linecap: round !important;
-  stroke-linejoin: round !important;
-  stroke-dasharray: none !important;
-  stroke-dashoffset: 0 !important;
-  vector-effect: non-scaling-stroke !important;
-  shape-rendering: geometricPrecision !important;
-  filter: none !important;
-  opacity: 1 !important;
-  transition: stroke .14s ease, stroke-width .14s ease, opacity .14s ease;
+  fill:none !important;
+  stroke:color-mix(in srgb,var(--text) 24%,transparent) !important;
+  stroke-width:1.4 !important;
+  stroke-linecap:round !important;
+  stroke-linejoin:round !important;
+  stroke-dasharray:none !important;
+  stroke-dashoffset:0 !important;
+  shape-rendering:geometricPrecision !important;
+  filter:none !important;
+  opacity:1 !important;
+  transition:stroke .14s ease,stroke-width .14s ease,opacity .14s ease;
+  pointer-events:none;
 }
 .canvasPage.contextualCanvas .canvasEdgePath.selected {
-  stroke: color-mix(in srgb, var(--text) 56%, transparent) !important;
-  stroke-width: 1.55 !important;
+  stroke:color-mix(in srgb,var(--text) 58%,transparent) !important;
+  stroke-width:1.8 !important;
 }
 .canvasPage.contextualCanvas .canvasEdgeHit {
-  fill: none !important;
-  stroke: transparent !important;
-  stroke-width: 12 !important;
-  stroke-linecap: round !important;
-  stroke-dasharray: none !important;
+  fill:none !important;
+  stroke:transparent !important;
+  stroke-width:12 !important;
+  stroke-linecap:round !important;
+  stroke-dasharray:none !important;
+  pointer-events:stroke;
 }
 
-/* Connection metadata is quiet until interaction. */
 .contextualCanvas .edgeRoleButton {
-  opacity: 0;
-  pointer-events: none;
-  border-color: transparent;
-  background: var(--surface);
-  box-shadow: 0 4px 12px rgba(20,20,20,.06);
-  transition: opacity .14s ease;
+  opacity:0;
+  pointer-events:none;
+  border-color:transparent;
+  background:var(--surface);
+  box-shadow:0 4px 12px rgba(20,20,20,.06);
+  transition:opacity .14s ease;
 }
 .contextualCanvas .edgeRoleButton.selected,
 .contextualCanvas .canvasEdges:hover .edgeRoleButton {
-  opacity: 1;
-  pointer-events: auto;
+  opacity:1;
+  pointer-events:auto;
 }
 
-@media (max-width: 760px) {
-  .contextualCanvas .canvasNodeHeading strong { font-size: 8.5px; }
-  .contextualCanvas .canvasNodeHeading span { font-size: 6.5px; }
-  .contextualCanvas .canvasCompactPrompt { font-size: 7.5px; }
+@media (max-width:760px) {
+  .contextualCanvas .canvasNodeHeading strong { font-size:8.5px; }
+  .contextualCanvas .canvasNodeHeading span { font-size:6.5px; }
+  .contextualCanvas .canvasCompactPrompt { font-size:7.5px; }
 }
