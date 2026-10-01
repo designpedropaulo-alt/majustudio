@@ -1,0 +1,24 @@
+name: Apply DNA single-reference patch
+on:
+  push:
+    branches: [fix/dna-single-canonical-reference]
+permissions:
+  contents: write
+jobs:
+  patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/dna-single-canonical-reference
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/patch-dna-single-reference.mjs
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/server/generation-preflight-routes.ts src/server/generation-execution-routes.ts src/client/CanvasPage.tsx
+          git commit -m "Use only the canonical MAJU identity image for generation"
+          git push
