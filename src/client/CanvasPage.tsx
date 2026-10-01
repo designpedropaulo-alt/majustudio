@@ -19,6 +19,12 @@ import { CanvasMediaContextBar } from "./CanvasMediaContextBar";
 import { CanvasUploadControl } from "./CanvasUploadControl";
 import { ProviderCreditsCard } from "./ProviderCreditsCard";
 import {
+  copyCanvasSelection,
+  duplicateCanvasNode,
+  pasteCanvasSelection,
+  type CanvasSelectionPayload,
+} from "./canvas-editing";
+import {
   executeCanvasImageAnimation,
   executeCanvasImageGeneration,
   executeCanvasVideoReplication,
@@ -174,6 +180,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
   const worldRef = useRef<HTMLDivElement>(null);
   const saveTimer = useRef<number | null>(null);
   const autoRecoveredProjectId = useRef<string | null>(null);
+  const clipboardRef = useRef<CanvasSelectionPayload | null>(null);
   void theme;
 
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2400); }, []);
@@ -419,10 +426,7 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
     setNodeMenu((current) => current?.nodeId === id ? null : current);
   }, []);
   const duplicateNode = useCallback((source: CanvasNode) => {
-    const duplicate = structuredClone(source);
-    duplicate.id = crypto.randomUUID();
-    duplicate.x += 28;
-    duplicate.y += 28;
+    const duplicate = duplicateCanvasNode(source, crypto.randomUUID());
     setNodes((current) => [...current, duplicate]);
     setSelectedNodeId(duplicate.id);
     setSelectedEdgeId(null);
@@ -435,15 +439,42 @@ export function CanvasPage({ project, theme, onTheme, onExit }: Props) {
         setConnecting(null);
         return;
       }
-      if (event.key !== "Delete" && event.key !== "Backspace") return;
+
       const activeElement = document.activeElement as HTMLElement | null;
       if (activeElement && (activeElement.tagName === "TEXTAREA" || activeElement.tagName === "INPUT" || activeElement.isContentEditable)) return;
+
+      const modifier = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+      if (modifier && key === "c" && selectedNodeId) {
+        event.preventDefault();
+        clipboardRef.current = copyCanvasSelection({ version: 2, viewport, nodes, edges }, [selectedNodeId]);
+        notify("Bloco copiado");
+        return;
+      }
+      if (modifier && key === "v" && clipboardRef.current?.nodes.length) {
+        event.preventDefault();
+        const pasted = pasteCanvasSelection({ version: 2, viewport, nodes, edges }, clipboardRef.current, () => crypto.randomUUID());
+        setNodes(pasted.board.nodes);
+        setEdges(pasted.board.edges);
+        setSelectedNodeId(pasted.pastedNodeIds[0] ?? null);
+        setSelectedEdgeId(null);
+        notify(pasted.pastedNodeIds.length === 1 ? "Bloco colado" : `${pasted.pastedNodeIds.length} blocos colados`);
+        return;
+      }
+      if (modifier && key === "d" && selectedNode) {
+        event.preventDefault();
+        duplicateNode(selectedNode);
+        notify("Bloco duplicado");
+        return;
+      }
+
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
       if (selectedEdgeId) { event.preventDefault(); deleteEdge(selectedEdgeId); notify("Ligação excluída"); return; }
       if (!selectedNodeId) return;
       event.preventDefault(); deleteNode(selectedNodeId); notify("Bloco excluído");
     };
     window.addEventListener("keydown", onKeyDown); return () => window.removeEventListener("keydown", onKeyDown);
-  }, [connecting, deleteEdge, deleteNode, notify, selectedEdgeId, selectedNodeId]);
+  }, [connecting, deleteEdge, deleteNode, duplicateNode, edges, nodes, notify, selectedEdgeId, selectedNode, selectedNodeId, viewport]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
