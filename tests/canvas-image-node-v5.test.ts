@@ -8,20 +8,22 @@ describe("Canvas image node V5 composer", () => {
     expect(css).toContain(".canvasComposerInspector.canvasV4Composer");
     expect(css).toContain("position:absolute !important");
     expect(css).not.toContain("left:50% !important");
-    expect(css).not.toContain("translateX(-50%)");
     expect(css).toContain("right:auto !important");
     expect(css).toContain("transform:none !important");
+    expect(css).toContain(".canvasV4QuickSettingsPanel");
+    expect(css).toContain("transform:translateX(-50%)");
   });
 
   it("keeps prompt, references and controls readable and compact", () => {
     expect(css).toContain("min-height:56px !important");
     expect(css).toContain("font-size:10px !important");
-    expect(css).toContain("max-height:190px !important");
-    expect(css).toContain("overflow-y:auto");
+    expect(css).toContain("max-height:220px !important");
+    expect(css).toContain("overflow-y:auto !important");
   });
 
-  it("keeps quick settings from covering the Canvas", () => {
+  it("keeps quick settings visible without horizontal clipping", () => {
     expect(css).toContain("max-width:min(280px, calc(100vw - 36px))");
-    expect(css).toContain("max-height:250px");
+    expect(css).toContain("max-height:280px");
+    expect(css).toContain("overflow-x:hidden");
   });
 });
