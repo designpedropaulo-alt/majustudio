@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DnaIdentityPage } from "./DnaIdentityPage";
+import { DNAPage as DnaIdentityPage } from "./DnaIdentityPage";
 import { ReferencesPage } from "./ReferencesPage";
 import { ResultsPage } from "./ResultsPage";
 import { DnaVersionsPage } from "./DnaVersionsPage";
