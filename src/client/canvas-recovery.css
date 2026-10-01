@@ -1,5 +1,3 @@
-@import "./canvas-product-shell.css";
-
 /*
  * Canvas foundation overrides.
  *
@@ -41,33 +39,12 @@
   font-size: 7px;
 }
 
-.contextualCanvas .canvasPort {
-  opacity: .5;
-}
-
-.contextualCanvas .canvasNode:hover .canvasPort,
-.contextualCanvas .canvasNode.selected .canvasPort,
-.contextualCanvas .canvasNode.connectable .canvasPort {
-  opacity: 1;
-}
-
 /* Upload/result nodes stay media-first and do not inherit form-card chrome. */
 .contextualCanvas .canvasNode-upload,
 .contextualCanvas .canvasNode-result_image,
 .contextualCanvas .canvasNode-result_video,
 .contextualCanvas .canvasNode-dna {
   box-shadow: none;
-}
-
-/* Keep the edge UI quiet until the user actually interacts with it. */
-.contextualCanvas .edgeRoleButton {
-  opacity: 0;
-  transition: opacity .14s ease;
-}
-
-.contextualCanvas .edgeRoleButton.selected,
-.contextualCanvas .canvasEdges:hover .edgeRoleButton {
-  opacity: 1;
 }
 
 /* Prevent any overlay menu from becoming an unscrollable full-height slab. */
@@ -78,42 +55,94 @@
   overflow: auto;
 }
 
-/*
- * Canonical product palette.
- *
- * Internally the Canvas still understands legacy action kinds so saved boards
- * keep working, but new creation exposes only the four product concepts the
- * user works with: Upload, Texto, Imagem and Vídeo. The fourth entry maps to
- * the generic video composer; model selection inside that composer decides
- * whether execution uses animation, Motion Control or Seedance.
- */
-.contextualCanvas .canvasPaletteGrid button {
-  display: none !important;
+/* Canonical product palette: only Upload, Texto, Imagem and Vídeo. */
+.canvasPage.contextualCanvas .canvasPalette {
+  width:46px;
+  min-height:46px;
+  padding:4px;
+  border:1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background:color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow:0 10px 28px rgba(22,22,22,.06);
+  backdrop-filter:blur(16px);
 }
 
-.contextualCanvas .canvasPaletteGrid button:nth-child(-n+4) {
-  display: flex !important;
+.canvasPage.contextualCanvas .canvasPaletteTrigger {
+  width:36px;
+  height:36px;
+  margin:0;
+  border:0;
+  border-radius:10px;
+  background:var(--surface-2);
+  color:var(--text);
 }
 
-/* A previous V3 layer hid Texto; the canonical palette explicitly restores it. */
-.contextualCanvas .canvasPaletteGrid button:nth-child(2) {
-  display: flex !important;
+.canvasPage.contextualCanvas .canvasPaletteContent {
+  width:214px;
+  left:54px;
+  padding:8px;
 }
 
-/* Hide the legacy "Animar imagem" vocabulary from the product palette. */
-.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong,
-.contextualCanvas .canvasPaletteGrid button:nth-child(4) span {
-  font-size: 0 !important;
+.canvasPage.contextualCanvas .canvasPaletteGrid {
+  grid-template-columns:1fr 1fr;
+  gap:6px;
 }
 
-.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after {
-  content: "Vídeo";
-  font-size: 9px;
+.canvasPage.contextualCanvas .canvasPaletteGrid button {
+  position:relative;
+  min-height:74px;
+  padding:12px 10px 10px;
+  border:1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-radius:12px;
+  background:var(--surface);
+  display:none !important;
 }
 
-.contextualCanvas .canvasPaletteGrid button:nth-child(4) span::after {
-  content: "Geração e movimento";
-  font-size: 8px;
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(-n+4) {
+  display:flex !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2) {
+  display:flex !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteGrid button::before {
+  display:grid;
+  place-items:center;
+  width:28px;
+  height:28px;
+  margin-bottom:7px;
+  border-radius:9px;
+  background:var(--surface-2);
+  color:var(--text);
+  font-size:14px;
+  line-height:1;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(1)::before { content:"＋"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2)::before { content:"T"; font-weight:700; font-size:12px; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(3)::before { content:"▧"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4)::before { content:"▶"; font-size:11px; }
+
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong,
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) span {
+  font-size:0 !important;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after {
+  content:"Vídeo";
+  font-size:9px;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) span::after {
+  content:"Geração de vídeo";
+  font-size:6.5px;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteGrid strong {
+  font-size:9px;
+  font-weight:600;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid span {
+  font-size:6.5px;
+  line-height:1.3;
 }
 
 /* Legacy video action nodes remain executable, but read simply as Vídeo. */
@@ -133,9 +162,54 @@
   display: none;
 }
 
-@media (max-width: 760px) {
-  .contextualCanvas .canvasNodeHeading strong { font-size: 8.5px; }
-  .contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after,
+/* Connections are understandable without looking like a technical node editor. */
+.canvasPage.contextualCanvas .canvasEdgePath {
+  stroke:color-mix(in srgb, var(--text) 14%, transparent);
+  stroke-width:1.05;
+  transition:stroke .14s ease, stroke-width .14s ease, opacity .14s ease;
+}
+.canvasPage.contextualCanvas .canvasEdgePath.selected {
+  stroke:color-mix(in srgb, var(--text) 58%, transparent);
+  stroke-width:1.6;
+}
+.canvasPage.contextualCanvas .canvasEdgeDraft {
+  stroke-dasharray:5 5;
+  opacity:.7;
+}
+.canvasPage.contextualCanvas .edgeRoleButton {
+  opacity:0;
+  pointer-events:none;
+  border-color:transparent;
+  background:var(--surface);
+  box-shadow:0 4px 12px rgba(20,20,20,.06);
+  transition:opacity .14s ease;
+}
+.canvasPage.contextualCanvas .edgeRoleButton.selected,
+.canvasPage.contextualCanvas .canvasEdges:hover .edgeRoleButton {
+  opacity:1;
+  pointer-events:auto;
+}
+
+/* Ports only become prominent when they are useful. */
+.canvasPage.contextualCanvas .canvasPort {
+  width:9px;
+  height:9px;
+  opacity:.08;
+  background:var(--surface);
+  border-color:color-mix(in srgb, var(--text) 30%, var(--line));
+}
+.canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
+.canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
+.canvasPage.contextualCanvas .canvasNode.connectable .canvasPort {
+  opacity:.9;
+}
+
+@media (max-width:760px) {
+  .contextualCanvas .canvasNodeHeading strong { font-size:8.5px; }
+  .canvasPage.contextualCanvas .canvasPaletteContent { width:190px; }
+  .canvasPage.contextualCanvas .canvasPaletteGrid { grid-template-columns:1fr 1fr; }
+  .canvasPage.contextualCanvas .canvasPaletteGrid button { min-height:68px; }
+  .canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after,
   .contextualCanvas .canvasNode-video_animate .canvasNodeHeading strong::after,
-  .contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong::after { font-size: 8.5px; }
+  .contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong::after { font-size:8.5px; }
 }
