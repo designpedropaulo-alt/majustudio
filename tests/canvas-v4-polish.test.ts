@@ -17,7 +17,9 @@ describe("Canvas V4 production polish", () => {
     expect(inspector).toContain('fetch("/api/canvas-assets"');
     expect(inspector).toContain('kind: "upload"');
     expect(inspector).toContain('target: node.id');
-    expect(inspector).toContain('body.asset.mediaKind === "video" ? "source" : "anchor"');
+    expect(inspector).toContain('videoRoleForSource(uploadNode, isMotion)');
+    expect(inspector).toContain('if (mediaKind === "image") return "anchor"');
+    expect(inspector).toContain('if (mediaKind === "video") return motionMode ? "source" : "reference"');
   });
 
   it("uses one Dreamina-style grouped panel for image format settings", () => {
