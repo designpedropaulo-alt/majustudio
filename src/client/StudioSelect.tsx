@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import "./studio-select.css";
 
 type Option<T extends string> = {
   value: T;
   label: string;
 };
+
+const STUDIO_SELECT_OPEN_EVENT = "majustudio:studio-select-open";
 
 export function StudioSelect<T extends string>({
   value,
@@ -19,6 +21,7 @@ export function StudioSelect<T extends string>({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const selectId = useId();
   const selected = options.find((option) => option.value === value) ?? options[0];
 
   useEffect(() => {
@@ -30,13 +33,28 @@ export function StudioSelect<T extends string>({
       if (event.key === "Escape") setOpen(false);
     }
 
+    function onOtherSelectOpen(event: Event) {
+      const custom = event as CustomEvent<string>;
+      if (custom.detail !== selectId) setOpen(false);
+    }
+
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener(STUDIO_SELECT_OPEN_EVENT, onOtherSelectOpen as EventListener);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(STUDIO_SELECT_OPEN_EVENT, onOtherSelectOpen as EventListener);
     };
-  }, []);
+  }, [selectId]);
+
+  const toggleOpen = () => {
+    setOpen((current) => {
+      const next = !current;
+      if (next) window.dispatchEvent(new CustomEvent(STUDIO_SELECT_OPEN_EVENT, { detail: selectId }));
+      return next;
+    });
+  };
 
   return (
     <div className={`studioSelect ${open ? "open" : ""}`} ref={rootRef} data-label={ariaLabel}>
@@ -46,7 +64,7 @@ export function StudioSelect<T extends string>({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggleOpen}
       >
         <span>{selected.label}</span>
         <span className="studioSelectChevron" aria-hidden="true" />
