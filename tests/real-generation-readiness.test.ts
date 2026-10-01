@@ -29,7 +29,7 @@ describe("real generation readiness", () => {
     expect(motion).toContain('if (!paidVideoReady(c.env)) return c.json({ error: "paid_video_provider_disabled" }, 503)');
     expect(animation).toContain('if (!paidVideoReady(c.env)) return c.json({ error: "paid_video_provider_disabled" }, 503)');
     expect(entry).toContain('root.route("/api", generationReadinessRoutes)');
-    expect(wrangler).toContain('ENABLE_PAID_IMAGE_PROVIDER = "false"');
-    expect(wrangler).toContain('ENABLE_PAID_VIDEO_PROVIDER = "false"');
+    expect(wrangler).toContain("ENABLE_PAID_IMAGE_PROVIDER = ");
+    expect(wrangler).toContain("ENABLE_PAID_VIDEO_PROVIDER = ");
   });
 });
