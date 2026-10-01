@@ -1,288 +1,59 @@
 /*
  * Canvas foundation overrides.
  *
- * This file intentionally stays small. The base visual system lives in
- * canvas.css + canvas-contextual.css, while the V4 composer owns its own
- * styles. Keeping a third full styling layer here caused production nodes,
- * labels and controls to shrink unpredictably after each polish pass.
+ * Recovery stays intentionally small: readability, bounded overlays and
+ * smooth graph rendering. Product palette/card geometry lives in the final
+ * card polish layer; composer geometry lives in canvas-v4-polish.css.
  */
 
-.contextualCanvas .canvasNode {
-  font-size: 10px;
-}
+.contextualCanvas .canvasNode { font-size: 10px; }
+.contextualCanvas .canvasNodeHeading strong { font-size: 9px; line-height: 1.25; }
+.contextualCanvas .canvasNodeHeading span { font-size: 6.5px; line-height: 1.25; }
+.contextualCanvas .canvasCompactChip { font-size: 7px; }
+.contextualCanvas .canvasCompactPrompt { font-size: 7.5px; line-height: 1.45; }
+.contextualCanvas .canvasCompactActions button { min-height: 28px; font-size: 7px; }
+.contextualCanvas .canvasStatus { font-size: 7px; }
 
-.contextualCanvas .canvasNodeHeading strong {
-  font-size: 9px;
-  line-height: 1.25;
-}
-
-.contextualCanvas .canvasNodeHeading span {
-  font-size: 6.5px;
-  line-height: 1.25;
-}
-
-.contextualCanvas .canvasCompactChip {
-  font-size: 7px;
-}
-
-.contextualCanvas .canvasCompactPrompt {
-  font-size: 7.5px;
-  line-height: 1.45;
-}
-
-.contextualCanvas .canvasCompactActions button {
-  min-height: 28px;
-  font-size: 7px;
-}
-
-.contextualCanvas .canvasStatus {
-  font-size: 7px;
-}
-
-/* Upload/result nodes stay media-first and do not inherit form-card chrome. */
-.contextualCanvas .canvasNode-upload,
-.contextualCanvas .canvasNode-result_image,
-.contextualCanvas .canvasNode-result_video,
-.contextualCanvas .canvasNode-dna {
-  box-shadow: none;
-}
-
-/* Prevent any overlay menu from becoming an unscrollable full-height slab. */
+/* Overlays stay bounded and scroll instead of covering the Canvas. */
 .contextualCanvas .studioSelectMenu,
 .contextualCanvas .canvasEdgeMenu,
 .contextualCanvas .canvasNodeMenu {
   max-height: min(320px, calc(100vh - 96px));
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
-/* Canonical product palette: only Upload, Texto, Imagem and Vídeo. */
-.canvasPage.contextualCanvas .canvasPalette {
-  width: 46px;
-  min-height: 46px;
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
-  box-shadow: 0 10px 28px rgba(22,22,22,.06);
-  backdrop-filter: blur(16px);
-}
-
-.canvasPage.contextualCanvas .canvasPaletteTrigger {
-  width: 36px;
-  height: 36px;
-  margin: 0;
-  border: 0;
-  border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.canvasPage.contextualCanvas .canvasPaletteContent {
-  width: 214px;
-  left: 54px;
-  padding: 8px;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteGrid {
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteGrid button {
-  position: relative;
-  min-height: 74px;
-  padding: 12px 10px 10px;
-  border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
-  border-radius: 12px;
-  background: var(--surface);
-  display: none !important;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(-n+4) {
-  display: flex !important;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2) {
-  display: flex !important;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteGrid button::before {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 7px;
-  border-radius: 9px;
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(1)::before { content: "＋"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(2)::before { content: "T"; font-weight: 700; font-size: 12px; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(3)::before { content: "▧"; }
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4)::before { content: "▶"; font-size: 11px; }
-
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong,
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) span {
-  font-size: 0 !important;
-}
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after {
-  content: "Vídeo";
-  font-size: 9px;
-}
-.canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) span::after {
-  content: "Geração e movimento";
-  font-size: 6.5px;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteGrid strong {
-  font-size: 9px;
-  font-weight: 600;
-}
-.canvasPage.contextualCanvas .canvasPaletteGrid span {
-  font-size: 6.5px;
-  line-height: 1.3;
-}
-
-/* Legacy video action nodes remain executable, but read simply as Vídeo. */
-.contextualCanvas .canvasNode-video_animate .canvasNodeHeading strong,
-.contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong {
-  font-size: 0 !important;
-}
-
-.contextualCanvas .canvasNode-video_animate .canvasNodeHeading strong::after,
-.contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong::after {
-  content: "Vídeo";
-  font-size: 9px;
-}
-
-.contextualCanvas .canvasNode-video_animate .canvasNodeHeading span,
-.contextualCanvas .canvasNode-video_replicate .canvasNodeHeading span {
-  display: none;
-}
-
-/*
- * Canonical generation composer.
- *
- * Generation controls no longer chase the selected node around the viewport.
- * The composer opens in one predictable, centered place, matching the approved
- * MAJUSTUDIO croqui while the selected node remains the visual anchor in the
- * Canvas. Inline left/top values are deliberately ignored here.
- */
-.canvasPage.contextualCanvas .canvasContextInspector.canvasComposerInspector.canvasV4Composer {
-  position: absolute !important;
-  left: 50% !important;
-  right: auto !important;
-  top: auto !important;
-  bottom: 18px !important;
-  transform: translateX(-50%) !important;
-  width: min(720px, calc(100vw - 190px)) !important;
-  max-width: 720px !important;
-  max-height: min(410px, calc(100vh - 120px)) !important;
-  padding: 12px 14px 11px !important;
-  border-radius: 16px !important;
-  overflow: visible !important;
-  z-index: 44 !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4PromptRow {
-  gap: 9px !important;
-  align-items: flex-start !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4AddReference {
-  flex: 0 0 32px !important;
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 9px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4PromptRow .canvasTextarea.compact {
-  min-height: 62px !important;
-  height: 62px !important;
-  padding: 5px 2px !important;
-  font-size: 10px !important;
-  line-height: 1.45 !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4ReferenceStrip {
-  margin: 4px 0 8px 41px !important;
-  gap: 6px !important;
-  max-width: calc(100% - 41px);
-}
-
-.canvasPage.contextualCanvas .canvasV4ReferenceChip {
-  min-height: 32px !important;
-  padding: 4px 7px !important;
-  border-radius: 9px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4ReferenceChip .canvasMentionThumb {
-  width: 24px !important;
-  height: 24px !important;
-  flex-basis: 24px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4ReferenceChip b {
-  font-size: 8px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4ReferenceChip small {
-  font-size: 7px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4ControlsRow {
-  gap: 6px !important;
-  padding-top: 9px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4Control .studioSelectButton {
-  min-height: 32px !important;
-  height: 32px !important;
-  padding: 0 9px !important;
-  border-radius: 9px !important;
-  font-size: 8.5px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4Control.model {
-  flex: 1 1 210px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4Control.compact {
-  flex: 0 1 116px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4Run {
-  flex-basis: 34px !important;
-  width: 34px !important;
-  height: 34px !important;
-}
-
-.canvasPage.contextualCanvas .canvasV4Cost {
-  font-size: 7.5px !important;
-}
-
-.canvasPage.contextualCanvas .canvasMentionMenu,
-.canvasPage.contextualCanvas .studioSelectMenu {
-  max-height: min(260px, calc(100vh - 180px)) !important;
-  overflow-y: auto !important;
-}
-
-/* Connections are understandable without looking like a technical node editor. */
-.canvasPage.contextualCanvas .canvasEdgePath {
-  stroke: color-mix(in srgb, var(--text) 14%, transparent);
-  stroke-width: 1.05;
+/* Smooth continuous graph connections. */
+.canvasPage.contextualCanvas .canvasEdges,
+.canvasPage.contextualCanvas .canvasEdges svg { overflow: visible; }
+.canvasPage.contextualCanvas .canvasEdgePath,
+.canvasPage.contextualCanvas .canvasEdgeDraft {
+  fill: none !important;
+  stroke: color-mix(in srgb, var(--text) 20%, transparent) !important;
+  stroke-width: 1.15 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  stroke-dasharray: none !important;
+  stroke-dashoffset: 0 !important;
+  vector-effect: non-scaling-stroke !important;
+  shape-rendering: geometricPrecision !important;
+  filter: none !important;
+  opacity: 1 !important;
   transition: stroke .14s ease, stroke-width .14s ease, opacity .14s ease;
 }
 .canvasPage.contextualCanvas .canvasEdgePath.selected {
-  stroke: color-mix(in srgb, var(--text) 58%, transparent);
-  stroke-width: 1.6;
+  stroke: color-mix(in srgb, var(--text) 56%, transparent) !important;
+  stroke-width: 1.55 !important;
 }
-.canvasPage.contextualCanvas .canvasEdgeDraft {
-  stroke-dasharray: 5 5;
-  opacity: .7;
+.canvasPage.contextualCanvas .canvasEdgeHit {
+  fill: none !important;
+  stroke: transparent !important;
+  stroke-width: 12 !important;
+  stroke-linecap: round !important;
+  stroke-dasharray: none !important;
 }
+
+/* Connection metadata is quiet until interaction. */
 .contextualCanvas .edgeRoleButton {
   opacity: 0;
   pointer-events: none;
@@ -297,44 +68,8 @@
   pointer-events: auto;
 }
 
-/* Ports only become prominent when they are useful. */
-.canvasPage.contextualCanvas .canvasPort {
-  width: 9px;
-  height: 9px;
-  opacity: .08;
-  background: var(--surface);
-  border-color: color-mix(in srgb, var(--text) 30%, var(--line));
-}
-.canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
-.canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
-.canvasPage.contextualCanvas .canvasNode.connectable .canvasPort {
-  opacity: .9;
-}
-
 @media (max-width: 760px) {
   .contextualCanvas .canvasNodeHeading strong { font-size: 8.5px; }
-  .canvasPage.contextualCanvas .canvasPaletteContent { width: 190px; }
-  .canvasPage.contextualCanvas .canvasPaletteGrid { grid-template-columns: 1fr 1fr; }
-  .canvasPage.contextualCanvas .canvasPaletteGrid button { min-height: 68px; }
-  .canvasPage.contextualCanvas .canvasPaletteGrid button:nth-child(4) strong::after,
-  .contextualCanvas .canvasNode-video_animate .canvasNodeHeading strong::after,
-  .contextualCanvas .canvasNode-video_replicate .canvasNodeHeading strong::after { font-size: 8.5px; }
-
-  .canvasPage.contextualCanvas .canvasContextInspector.canvasComposerInspector.canvasV4Composer {
-    left: 12px !important;
-    right: 12px !important;
-    bottom: 12px !important;
-    width: auto !important;
-    max-width: none !important;
-    max-height: min(54vh, 420px) !important;
-    transform: none !important;
-  }
-
-  .canvasPage.contextualCanvas .canvasV4ControlsRow {
-    flex-wrap: wrap !important;
-  }
-
-  .canvasPage.contextualCanvas .canvasV4Control.model {
-    flex-basis: calc(100% - 40px) !important;
-  }
+  .contextualCanvas .canvasNodeHeading span { font-size: 6.5px; }
+  .contextualCanvas .canvasCompactPrompt { font-size: 7.5px; }
 }
