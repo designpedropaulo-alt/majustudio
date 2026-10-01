@@ -2,12 +2,14 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const provider = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
+const recovery = fs.readFileSync("src/client/canvas-recovery.css", "utf8");
 const css = fs.readFileSync("src/client/canvas-v2.css", "utf8");
 const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 
 describe("Canvas V2 visual system", () => {
   it("loads one consolidated Canvas visual override layer", () => {
-    expect(provider).toContain('import "./canvas-v2.css";');
+    expect(recovery).toContain('@import "./canvas-v2.css";');
+    expect(provider).not.toContain('import "./canvas-v2.css";');
     expect(provider).not.toContain("canvas-final.css");
     expect(provider).not.toContain("canvas-sidebar-cards.css");
     expect(provider).not.toContain("canvas-node-readability.css");
