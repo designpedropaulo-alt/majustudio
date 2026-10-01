@@ -34,9 +34,7 @@
   padding:9px 11px 7px !important;
   border-bottom:0 !important;
 }
-.canvasPage.contextualCanvas .canvasNodeHeading {
-  min-width:0;
-}
+.canvasPage.contextualCanvas .canvasNodeHeading { min-width:0; }
 .canvasPage.contextualCanvas .canvasNodeHeading strong {
   display:block;
   overflow:hidden;
@@ -63,7 +61,7 @@
 .canvasPage.contextualCanvas .canvasNode-upload,
 .canvasPage.contextualCanvas .canvasNode-result_image,
 .canvasPage.contextualCanvas .canvasNode-result_video {
-  width:256px !important;
+  width:224px !important;
   overflow:visible !important;
 }
 .canvasPage.contextualCanvas .canvasNode-upload .canvasNodeBody,
@@ -78,8 +76,8 @@
 .canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaEmpty {
   display:block;
   width:100% !important;
-  min-height:176px !important;
-  max-height:360px !important;
+  min-height:152px !important;
+  max-height:330px !important;
   border:1px solid color-mix(in srgb,var(--line) 72%,transparent) !important;
   border-radius:12px !important;
   background:var(--surface-2) !important;
@@ -87,17 +85,17 @@
   box-shadow:none !important;
 }
 .canvasPage.contextualCanvas .canvasNode-result_image .canvasMediaPreview.result {
-  min-height:220px !important;
+  min-height:210px !important;
 }
 .canvasPage.contextualCanvas .canvasNode-result_video .canvasMediaPreview {
   aspect-ratio:9 / 16;
-  max-height:360px !important;
+  max-height:330px !important;
   background:#000 !important;
 }
 .canvasPage.contextualCanvas .canvasNode-upload .canvasMediaEmpty {
   display:grid !important;
   place-items:center;
-  padding:20px !important;
+  padding:18px !important;
   color:var(--muted) !important;
   font-size:9px !important;
   line-height:1.4;
@@ -108,7 +106,7 @@
 .canvasPage.contextualCanvas .canvasNode-image,
 .canvasPage.contextualCanvas .canvasNode-video_animate,
 .canvasPage.contextualCanvas .canvasNode-video_replicate {
-  width:232px !important;
+  width:220px !important;
 }
 .canvasPage.contextualCanvas .canvasNode-image .canvasCompactSummary,
 .canvasPage.contextualCanvas .canvasNode-video_animate .canvasCompactSummary,
@@ -160,14 +158,92 @@
 }
 
 /* Ports remain quiet until interaction. */
-.canvasPage.contextualCanvas .canvasNode .canvasPort {
-  opacity:.06 !important;
-}
+.canvasPage.contextualCanvas .canvasNode .canvasPort { opacity:.06 !important; }
 .canvasPage.contextualCanvas .canvasNode:hover .canvasPort,
 .canvasPage.contextualCanvas .canvasNode.selected .canvasPort,
-.canvasPage.contextualCanvas .canvasNode.connectable .canvasPort {
-  opacity:.9 !important;
+.canvasPage.contextualCanvas .canvasNode.connectable .canvasPort { opacity:.9 !important; }
+
+/* Product palette: only the four creation concepts are visible. Legacy kinds stay internal. */
+.canvasPage.contextualCanvas .canvasPalette {
+  width:62px !important;
+  padding:7px !important;
+  border-radius:16px !important;
+  background:color-mix(in srgb,var(--surface) 96%,transparent) !important;
+  box-shadow:0 10px 28px rgba(0,0,0,.08) !important;
+  overflow:visible !important;
 }
+.canvasPage.contextualCanvas .canvasPaletteTrigger,
+.canvasPage.contextualCanvas .canvasPaletteTitle { display:none !important; }
+.canvasPage.contextualCanvas .canvasPaletteContent {
+  display:block !important;
+  position:static !important;
+  width:auto !important;
+  min-width:0 !important;
+  padding:0 !important;
+  border:0 !important;
+  background:transparent !important;
+  box-shadow:none !important;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid {
+  display:flex !important;
+  flex-direction:column !important;
+  gap:6px !important;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid > button {
+  position:relative;
+  width:48px !important;
+  height:48px !important;
+  min-height:48px !important;
+  padding:0 !important;
+  border:1px solid transparent !important;
+  border-radius:12px !important;
+  background:var(--surface-2) !important;
+  display:grid !important;
+  place-items:center !important;
+  overflow:visible !important;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:hover {
+  border-color:color-mix(in srgb,var(--text) 14%,var(--line)) !important;
+  background:color-mix(in srgb,var(--surface-2) 84%,var(--text) 3%) !important;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(n+5) { display:none !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button strong,
+.canvasPage.contextualCanvas .canvasPaletteGrid > button span { font-size:0 !important; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button strong::after {
+  display:block;
+  color:var(--text);
+  font-size:11px;
+  font-weight:650;
+  line-height:1;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(1) strong::after { content:"＋"; font-size:19px; font-weight:400; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(2) strong::after { content:"T"; font-size:14px; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(3) strong::after { content:"▧"; font-size:15px; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(4) strong::after { content:"▶"; font-size:13px; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button::after {
+  position:absolute;
+  left:calc(100% + 10px);
+  top:50%;
+  transform:translateY(-50%);
+  padding:6px 8px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--text);
+  box-shadow:0 8px 22px rgba(0,0,0,.08);
+  font-size:9px;
+  font-weight:600;
+  white-space:nowrap;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .12s ease;
+  z-index:20;
+}
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(1)::after { content:"Upload"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(2)::after { content:"Texto"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(3)::after { content:"Imagem"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:nth-child(4)::after { content:"Vídeo"; }
+.canvasPage.contextualCanvas .canvasPaletteGrid > button:hover::after { opacity:1; }
 
 [data-theme="dark"] .canvasPage.contextualCanvas .canvasNode {
   box-shadow:0 5px 18px rgba(0,0,0,.18) !important;
@@ -182,8 +258,8 @@
 @media (max-width:760px) {
   .canvasPage.contextualCanvas .canvasNode-upload,
   .canvasPage.contextualCanvas .canvasNode-result_image,
-  .canvasPage.contextualCanvas .canvasNode-result_video { width:236px !important; }
+  .canvasPage.contextualCanvas .canvasNode-result_video { width:218px !important; }
   .canvasPage.contextualCanvas .canvasNode-image,
   .canvasPage.contextualCanvas .canvasNode-video_animate,
-  .canvasPage.contextualCanvas .canvasNode-video_replicate { width:220px !important; }
+  .canvasPage.contextualCanvas .canvasNode-video_replicate { width:210px !important; }
 }
