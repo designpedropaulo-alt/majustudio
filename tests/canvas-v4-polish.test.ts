@@ -32,14 +32,15 @@ describe("Canvas V4 production polish", () => {
     expect(css).toContain(".canvasV4SegmentGrid.ratios");
     expect(css).toContain(".canvasV4SegmentGrid.compact");
     expect(css).toContain(".canvasV4SegmentGrid.quality");
-    expect(css).toContain("width:270px");
-    expect(css).toContain("max-height:260px");
+    expect(css).toContain("width:280px");
+    expect(css).toContain("max-height:250px");
   });
 
-  it("standardizes compact composer control heights and spacing", () => {
-    expect(css).toContain("gap:4px !important");
-    expect(css).toContain("height:28px !important");
-    expect(css).toContain("width:88px !important");
-    expect(css).toContain("width:min(380px, calc(100vw - 96px)) !important");
+  it("keeps controls readable without making the composer oversized", () => {
+    expect(css).toContain("gap:6px !important");
+    expect(css).toContain("height:32px !important");
+    expect(css).toContain("width:94px !important");
+    expect(css).toContain("width:min(392px, calc(100vw - 96px)) !important");
+    expect(css).toContain("font-size:9.5px !important");
   });
 });
