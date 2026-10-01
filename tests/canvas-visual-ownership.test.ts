@@ -19,8 +19,8 @@ describe("Canvas visual ownership", () => {
     expect(cards).toContain("Canonical product-card + launcher layer");
     expect(cards).toContain(".canvasPaletteGrid");
     expect(cards).not.toContain(".canvasEdgePath");
-    expect(graph).toContain("Final graph + overlay ownership");
-    expect(graph).toContain("stroke-dasharray:none !important");
-    expect(graph).not.toContain("vector-effect:non-scaling-stroke");
+    expect(graph).toContain("This file owns the final graph presentation");
+    expect(graph).toMatch(/stroke-dasharray\s*:\s*none\s*!important/);
+    expect(graph).not.toMatch(/vector-effect\s*:\s*non-scaling-stroke/);
   });
 });
