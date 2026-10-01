@@ -1,0 +1,21 @@
+name: Check generation readiness
+on:
+  push:
+    branches: [ops/check-generation-readiness]
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+    steps:
+      - name: Read protected generation readiness
+        run: |
+          response="$(curl --silent --show-error --fail \
+            -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
+            -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
+            https://majustudio.designpedropaulo.workers.dev/api/generation-readiness)"
+          echo "$response"
