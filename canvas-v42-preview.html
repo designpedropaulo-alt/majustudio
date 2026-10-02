@@ -122,6 +122,12 @@ window.__V42_CROQUI_API__ = {
     const value=manualConfigs.get(nodeId);
     return value?{...value}:null;
   },
+  getActiveManualNodeId(){
+    return activeManualNode?.id||null;
+  },
+  closeManualComposer(){
+    closeManualComposer();
+  },
   showToast,
   setBusy(busy){
     isGenerating=busy;
