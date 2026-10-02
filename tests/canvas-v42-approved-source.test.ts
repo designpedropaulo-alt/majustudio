@@ -54,4 +54,16 @@ describe("Canvas v42 approved canonical source", () => {
     expect(preview).not.toContain("CanvasV42Page");
     expect(preview).not.toContain("preview.tsx");
   });
+
+  it("finds runtime injection anchors without depending on whitespace", async () => {
+    const html = new TextDecoder("utf8").decode(await readApprovedSource());
+    const lowerHtml = html.toLowerCase();
+    const bodyCloseIndex = lowerHtml.lastIndexOf("</body>");
+    const scriptCloseIndex = bodyCloseIndex >= 0
+      ? lowerHtml.lastIndexOf("</script>", bodyCloseIndex)
+      : -1;
+    expect(bodyCloseIndex).toBeGreaterThan(-1);
+    expect(scriptCloseIndex).toBeGreaterThan(-1);
+    expect(scriptCloseIndex).toBeLessThan(bodyCloseIndex);
+  });
 });
