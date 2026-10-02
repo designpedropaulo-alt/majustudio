@@ -37,8 +37,12 @@
       const actual = [...new Uint8Array(digest)].map(v => v.toString(16).padStart(2,"0")).join("");
       if (actual !== expected) throw new Error(`v42_source_hash_mismatch:${actual}`);
       const html = new TextDecoder("utf-8").decode(bytes);
+      const promptDragSource = "      || node.classList.contains('standardMedia')\n      || node.classList.contains('promptNode')\n      || node.classList.contains('multiRefNode'))\n      ? preview\n      : head;";
+      const promptDragPatched = "      || node.classList.contains('standardMedia')\n      || node.classList.contains('multiRefNode'))\n      ? preview\n      : head;";
+      if (!html.includes(promptDragSource)) throw new Error("v42_prompt_drag_patch_target_missing");
+      const patchedHtml = html.replace(promptDragSource, promptDragPatched);
       document.open();
-      document.write(html);
+      document.write(patchedHtml);
       document.close();
     })().catch((error) => {
       const boot = document.getElementById("boot");
