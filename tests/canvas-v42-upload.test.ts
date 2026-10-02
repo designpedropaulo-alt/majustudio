@@ -120,6 +120,7 @@ describe("Canvas v42 real uploads", () => {
     expect(page).toContain('pickFiles(node.id, "references")');
     expect(page).toContain('pickFiles(node.id, "upload")');
     expect(preview).toContain("uploadV42Files(files)");
-    expect(preview).toContain("onUploadFiles={projectId && baseBoard ? onUploadFiles : undefined}");
+    expect(preview).toContain('if (!projectId) return <CanvasV42ApprovedPreview />');
+    expect(preview).toContain("onUploadFiles={baseBoard ? onUploadFiles : undefined}");
   });
 });
