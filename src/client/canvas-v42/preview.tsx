@@ -5,6 +5,7 @@ import { CanvasV42Page } from "./CanvasV42Page";
 import type { V42BoardSnapshot } from "./canvas-v42-adapter";
 import { executeV42ImageGeneration } from "./canvas-v42-generation";
 import { loadV42Project, saveV42Project } from "./canvas-v42-store";
+import { uploadV42Files } from "./canvas-v42-upload";
 
 function PreviewApp() {
   const params = new URLSearchParams(window.location.search);
@@ -99,6 +100,19 @@ function PreviewApp() {
     }
   }
 
+  async function onUploadFiles(files: File[]) {
+    if (!projectId) throw new Error("v42_real_upload_requires_project");
+    setStatus(files.length > 1 ? `Enviando ${files.length} referências para R2…` : "Enviando arquivo para R2…");
+    try {
+      const uploaded = await uploadV42Files(files);
+      setStatus(uploaded.length > 1 ? `${uploaded.length} referências enviadas` : "Upload concluído · aguardando autosave");
+      return uploaded;
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Falha no upload");
+      throw error;
+    }
+  }
+
   if (!ready) {
     return <div style={{ padding: 24, color: "white", background: "black", minHeight: "100vh", fontFamily: "system-ui" }}>{status}</div>;
   }
@@ -109,6 +123,7 @@ function PreviewApp() {
       initialSnapshot={snapshot}
       onSnapshotChange={onSnapshotChange}
       onGenerateImage={projectId && baseBoard ? onGenerateImage : undefined}
+      onUploadFiles={projectId && baseBoard ? onUploadFiles : undefined}
       persistenceLabel={status}
     />
   );
