@@ -8,7 +8,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         app: "index.html",
-        "canvas-v42-preview": "canvas-v42-preview.html",
         "croqui-runtime": "src/client/canvas-v42/croqui/connected-runtime.ts",
       },
       output: {
