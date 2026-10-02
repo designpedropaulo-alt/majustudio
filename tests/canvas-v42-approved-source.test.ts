@@ -41,14 +41,17 @@ describe("Canvas v42 approved canonical source", () => {
     expect(html).toContain('id="prompt"');
   });
 
-  it("keeps the visual preview as a literal-source loader with only the approved prompt drag runtime patch", () => {
+  it("keeps the canonical source byte-locked while applying runtime-only hooks", () => {
     const preview = fs.readFileSync("canvas-v42-preview.html", "utf8");
     expect(preview).toContain(EXPECTED_SHA256);
     expect(preview).toContain('fetch("/v42-approved/source-00.b64")');
     expect(preview).toContain('new DecompressionStream("gzip")');
     expect(preview).toContain("v42_prompt_drag_patch_target_missing");
-    expect(preview).toContain("const patchedHtml = html.replace(promptDragSource, promptDragPatched)");
+    expect(preview).toContain("let patchedHtml = html.replace(promptDragSource, promptDragPatched)");
+    expect(preview).toContain("window.__V42_CROQUI_API__");
+    expect(preview).toContain('/assets/croqui-runtime.js');
     expect(preview).toContain("document.write(patchedHtml)");
+    expect(preview).not.toContain("CanvasV42Page");
     expect(preview).not.toContain("preview.tsx");
   });
 });
