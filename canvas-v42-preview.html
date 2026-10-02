@@ -19,8 +19,16 @@
         fetch("/v42-approved/source-01.b64").then(r => { if (!r.ok) throw new Error("source-01"); return r.text(); }),
         fetch("/v42-approved/source-02.b64").then(r => { if (!r.ok) throw new Error("source-02"); return r.text(); }),
       ]);
-      const raw = atob(parts.join("").replace(/\s+/g, ""));
-      const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+      const decoded = parts.map((encoded) => {
+        const raw = atob(encoded.replace(/\s+/g, ""));
+        return Uint8Array.from(raw, c => c.charCodeAt(0));
+      });
+      const bytes = new Uint8Array(decoded.reduce((sum, part) => sum + part.length, 0));
+      let offset = 0;
+      for (const part of decoded) {
+        bytes.set(part, offset);
+        offset += part.length;
+      }
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const actual = [...new Uint8Array(digest)].map(v => v.toString(16).padStart(2,"0")).join("");
       if (actual !== expected) throw new Error(`v42_source_hash_mismatch:${actual}`);
