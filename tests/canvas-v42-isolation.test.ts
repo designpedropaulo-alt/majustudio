@@ -14,8 +14,11 @@ describe("Canvas v42 isolated preview", () => {
     expect(preview).toContain('from "./CanvasV42Page"');
   });
 
-  it("has its own standalone preview entrypoint", () => {
-    expect(html).toContain('/src/client/canvas-v42/preview.tsx');
+  it("has its own standalone literal croqui preview entrypoint", () => {
+    expect(html).toContain("b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e");
+    expect(html).toContain('fetch("/v42-approved/source-00.b64")');
+    expect(html).toContain("document.write(html)");
+    expect(html).not.toContain('/src/client/canvas-v42/preview.tsx');
     expect(preview).toContain("<CanvasV42Page");
     expect(preview).toContain("initialSnapshot={snapshot}");
     expect(preview).toContain("onSnapshotChange={onSnapshotChange}");
