@@ -24,10 +24,18 @@ type DragState = { id: string; start: Point; origins: Record<string, Point> };
 type PaletteDrag = { kind: NodeKind; pointer: Point } | null;
 type View = { x: number; y: number; zoom: number };
 type NodeComposer = { nodeId: string; prompt: string; quantity: 1 | 2 | 3 | 4 } | null;
+type GenerationStatus = { status: string; progress?: number; stage: string; completed?: number; total?: number };
+type ImageGenerationRequest = {
+  sourceNodeId: string;
+  quantity: 1 | 2 | 3 | 4;
+  snapshot: V42BoardSnapshot;
+  onStatus: (status: GenerationStatus) => void;
+};
 
 type Props = {
   initialSnapshot?: V42BoardSnapshot | null;
   onSnapshotChange?: (snapshot: V42BoardSnapshot) => void;
+  onGenerateImage?: (request: ImageGenerationRequest) => Promise<V42BoardSnapshot>;
   persistenceLabel?: string;
 };
 
@@ -49,7 +57,7 @@ function kindLabel(kind: NodeKind) {
   return "Múltiplas refs";
 }
 
-function mapSnapshotNode(node: V42BoardSnapshot["nodes"][number], index: number): CanvasNode {
+function mapSnapshotNode(node: V42BoardSnapshot["nodes"][number]): CanvasNode {
   return {
     id: node.id,
     kind: node.kind,
@@ -81,7 +89,7 @@ function intersects(a: DOMRect, b: DOMRect) {
   return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
 }
 
-export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persistenceLabel = "Preview seguro" }: Props) {
+export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGenerateImage, persistenceLabel = "Preview seguro" }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const initial = useRef(initialSnapshot);
   const [nodes, setNodes] = useState<CanvasNode[]>(() => initial.current?.nodes.map(mapSnapshotNode) ?? []);
@@ -101,27 +109,35 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persis
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const viewerNode = viewerNodeId ? nodeMap.get(viewerNodeId) ?? null : null;
 
+  function snapshotFrom(nextNodes = nodes, nextEdges = edges, nextView = view): V42BoardSnapshot {
+    return {
+      viewport: nextView,
+      nodes: nextNodes.map((node) => ({
+        id: node.id,
+        kind: node.kind,
+        x: node.x,
+        y: node.y,
+        title: node.title,
+        prompt: node.prompt,
+        refs: node.refs,
+        results: node.variants.map(({ tone: _tone, ...result }) => result),
+        activeResultIndex: node.activeVariant,
+        progress: node.progress,
+        stage: node.stage,
+      })),
+      edges: nextEdges,
+    };
+  }
+
+  function applySnapshot(snapshot: V42BoardSnapshot) {
+    setNodes(snapshot.nodes.map(mapSnapshotNode));
+    setEdges(snapshot.edges);
+    setView(snapshot.viewport);
+  }
+
   useEffect(() => {
     if (!onSnapshotChange) return;
-    const timer = window.setTimeout(() => {
-      onSnapshotChange({
-        viewport: view,
-        nodes: nodes.map((node) => ({
-          id: node.id,
-          kind: node.kind,
-          x: node.x,
-          y: node.y,
-          title: node.title,
-          prompt: node.prompt,
-          refs: node.refs,
-          results: node.variants.map(({ tone: _tone, ...result }) => result),
-          activeResultIndex: node.activeVariant,
-          progress: node.progress,
-          stage: node.stage,
-        })),
-        edges,
-      });
-    }, 180);
+    const timer = window.setTimeout(() => onSnapshotChange(snapshotFrom()), 180);
     return () => window.clearTimeout(timer);
   }, [edges, nodes, onSnapshotChange, view]);
 
@@ -135,7 +151,7 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persis
     return { x: (p.x - view.x) / view.zoom, y: (p.y - view.y) / view.zoom };
   }
 
-  function createNode(kind: NodeKind, point?: Point) {
+  function createNode(kind: NodeKind, point?: Point, initialPrompt = "") {
     const viewport = viewportRef.current?.getBoundingClientRect();
     const fallback = {
       x: Math.max(24, (((viewport?.width ?? 900) / view.zoom) - NODE_W) / 2 - view.x / view.zoom - 160 + nodes.length * 18),
@@ -144,14 +160,14 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persis
     const base = point ?? fallback;
     const node: CanvasNode = {
       id: uid(kind), kind, x: base.x, y: base.y,
-      title: kindLabel(kind), prompt: "", refs: [], variants: [], activeVariant: 0,
+      title: kindLabel(kind), prompt: initialPrompt, refs: [], variants: [], activeVariant: 0,
       status: kind === "dna" ? "ready" : "empty",
     };
     if (kind === "dna") node.variants = [{ id: uid("dna"), tone: 1 }];
     setNodes((current) => [...current, node]);
     setSelected(new Set([node.id]));
     setPaletteOpen(false);
-    return node.id;
+    return node;
   }
 
   function beginDrag(event: React.PointerEvent, node: CanvasNode) {
@@ -197,9 +213,7 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persis
   }
 
   function addRef(nodeId: string) {
-    setNodes((current) => current.map((node) => node.id === nodeId
-      ? { ...node, refs: [...node.refs, { id: uid("ref") }] }
-      : node));
+    setNodes((current) => current.map((node) => node.id === nodeId ? { ...node, refs: [...node.refs, { id: uid("ref") }] } : node));
   }
 
   function startConnection(event: React.PointerEvent, nodeId: string) {
@@ -247,9 +261,38 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persis
     return { x: side === "right" ? node.x + size.width : node.x, y: node.y + size.height / 2 };
   }
 
-  function runNode(nodeId: string, quantity: 1 | 2 | 3 | 4) {
-    setNodes((current) => current.map((node) => node.id === nodeId ? { ...node, status: "loading", progress: 1, stage: "Preparando" } : node));
+  async function runNode(nodeId: string, quantity: 1 | 2 | 3 | 4, promptOverride?: string, seedNode?: CanvasNode) {
+    const baseNodes = nodes.some((node) => node.id === nodeId) ? nodes : seedNode ? [...nodes, seedNode] : nodes;
+    const generationNodes = baseNodes.map((node) => node.id === nodeId
+      ? { ...node, prompt: promptOverride ?? node.prompt, status: "loading" as const, progress: 1, stage: "Preparando" }
+      : node);
+    const target = generationNodes.find((node) => node.id === nodeId);
+    setNodes(generationNodes);
     setNodeComposer(null);
+
+    if (target?.kind === "image" && onGenerateImage) {
+      try {
+        const result = await onGenerateImage({
+          sourceNodeId: nodeId,
+          quantity,
+          snapshot: snapshotFrom(generationNodes),
+          onStatus: (status) => {
+            setNodes((current) => current.map((node) => node.id === nodeId ? {
+              ...node,
+              status: status.status === "succeeded" && status.completed === status.total ? "ready" : "loading",
+              progress: status.progress ?? node.progress ?? 1,
+              stage: status.stage,
+            } : node));
+          },
+        });
+        applySnapshot(result);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Falha na geração";
+        setNodes((current) => current.map((node) => node.id === nodeId ? { ...node, status: "empty", progress: undefined, stage: message } : node));
+      }
+      return;
+    }
+
     let progress = 1;
     const timer = window.setInterval(() => {
       progress = Math.min(100, progress + Math.max(5, Math.round(Math.random() * 17)));
@@ -264,10 +307,10 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persis
 
   function submitComposer() {
     if (!prompt.trim()) return;
-    const id = createNode(mode);
-    setNodes((current) => current.map((node) => node.id === id ? { ...node, prompt } : node));
+    const created = createNode(mode, undefined, prompt);
+    const submittedPrompt = prompt;
     setPrompt("");
-    window.setTimeout(() => runNode(id, 1), 40);
+    window.setTimeout(() => { void runNode(created.id, 1, submittedPrompt, created); }, 40);
   }
 
   function openNodeComposer(node: CanvasNode) {
@@ -409,7 +452,7 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, persis
             {nodeComposer ? <div className="v42Quantity">{([1,2,3,4] as const).map((quantity) => <button key={quantity} className={nodeComposer.quantity === quantity ? "active" : ""} type="button" onClick={() => setNodeComposer({ ...nodeComposer, quantity })}>x{quantity}</button>)}</div>
               : <button className="v42Summary" type="button">{mode === "image" ? "Imagem · 4:5 · 2K · x1" : "Vídeo · 9:16 · 720p · 8s · x1"}</button>}
             <button className="v42Send" type="button" disabled={!(nodeComposer ? nodeComposer.prompt.trim() : prompt.trim())}
-              onClick={() => nodeComposer ? (setNodes((current) => current.map((node) => node.id === nodeComposer.nodeId ? { ...node, prompt: nodeComposer.prompt } : node)), runNode(nodeComposer.nodeId, nodeComposer.quantity)) : submitComposer()}>→</button>
+              onClick={() => nodeComposer ? void runNode(nodeComposer.nodeId, nodeComposer.quantity, nodeComposer.prompt) : submitComposer()}>→</button>
           </div></div>
         </section>
       </main>
