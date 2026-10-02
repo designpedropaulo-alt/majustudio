@@ -82,7 +82,9 @@ describe("Canvas v42 real image generation", () => {
     const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
     const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
     const bridge = fs.readFileSync("src/client/canvas-v42/canvas-v42-generation.ts", "utf8");
-    expect(preview).toContain("onGenerateImage={projectId && baseBoard ? onGenerateImage : undefined}");
+    expect(preview).toContain('if (!projectId) return <CanvasV42ApprovedPreview />');
+    expect(preview).toContain('return <ConnectedPreview projectId={projectId} />');
+    expect(preview).toContain("onGenerateImage={baseBoard ? onGenerateImage : undefined}");
     expect(preview).toContain("generationBusyRef.current");
     expect(page).toContain('target?.kind === "image" && onGenerateImage');
     expect(bridge).toContain("executeCanvasImageGeneration");
