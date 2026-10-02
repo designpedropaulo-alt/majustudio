@@ -17,6 +17,17 @@ export async function loadV42Project(projectId: string): Promise<V42LoadedProjec
   return { projectId, baseBoard: board, snapshot: canvasBoardToV42(board) };
 }
 
+export async function saveV42Board(projectId: string, board: CanvasBoard): Promise<CanvasBoard> {
+  if (!projectId.trim()) throw new Error("v42_project_id_required");
+  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/canvas`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ board }),
+  });
+  if (!response.ok) throw new Error(`v42_canvas_save_failed:${response.status}`);
+  return board;
+}
+
 export async function saveV42Project(input: {
   projectId: string;
   snapshot: V42BoardSnapshot;
@@ -24,11 +35,5 @@ export async function saveV42Project(input: {
 }): Promise<CanvasBoard> {
   if (!input.projectId.trim()) throw new Error("v42_project_id_required");
   const board = mergeV42IntoCanvasBoard(input.snapshot, input.baseBoard);
-  const response = await fetch(`/api/projects/${encodeURIComponent(input.projectId)}/canvas`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ board }),
-  });
-  if (!response.ok) throw new Error(`v42_canvas_save_failed:${response.status}`);
-  return board;
+  return saveV42Board(input.projectId, board);
 }
