@@ -1,0 +1,194 @@
+/* MAJUSTUDIO approved Canvas shell — 2026-10-02.
+   Presentation-only override. Keep CanvasBoard, persistence, generation and graph contracts unchanged. */
+
+.canvasPage.contextualCanvas {
+  grid-template-rows: 54px 1fr !important;
+  background: #070707 !important;
+  color: #f5f5f2 !important;
+}
+
+.canvasPage.contextualCanvas .canvasTopbar {
+  background: rgba(10,10,10,.96) !important;
+  border-bottom: 1px solid rgba(255,255,255,.075) !important;
+  box-shadow: none !important;
+  color: #f5f5f2 !important;
+  backdrop-filter: blur(18px) !important;
+}
+
+.canvasPage.contextualCanvas .canvasBrand {
+  filter: invert(1) brightness(1.14) !important;
+}
+
+.canvasPage.contextualCanvas .canvasProjectName,
+.canvasPage.contextualCanvas .canvasSaveState {
+  color: rgba(245,245,242,.76) !important;
+}
+
+.canvasPage.contextualCanvas .canvasProjectName::after {
+  background: rgba(255,255,255,.12) !important;
+}
+
+.canvasPage.contextualCanvas .canvasTopButton {
+  border-color: rgba(255,255,255,.10) !important;
+  background: rgba(255,255,255,.055) !important;
+  color: rgba(255,255,255,.88) !important;
+  box-shadow: none !important;
+}
+
+.canvasPage.contextualCanvas .canvasViewport {
+  background: #070707 !important;
+  background-image: none !important;
+  overscroll-behavior: none;
+}
+
+.canvasPage.contextualCanvas .canvasWorld {
+  background: transparent !important;
+}
+
+/* The approved empty state is the bottom composer, not a centered onboarding card. */
+.canvasPage.contextualCanvas .canvasEmptyState {
+  display: none !important;
+}
+
+/* Remove the fixed left launcher. Until the real composer lands, the same + control
+   is kept as a centered bottom entry point so existing node creation remains usable. */
+.canvasPage.contextualCanvas .canvasPalette {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: 28px !important;
+  width: auto !important;
+  height: auto !important;
+  transform: translateX(-50%) !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  z-index: 60 !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteTrigger {
+  display: grid !important;
+  place-items: center !important;
+  width: 46px !important;
+  height: 46px !important;
+  padding: 0 !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+  border-radius: 999px !important;
+  background: rgba(28,28,28,.96) !important;
+  color: #fff !important;
+  box-shadow: 0 14px 34px rgba(0,0,0,.34) !important;
+  backdrop-filter: blur(18px) !important;
+  font-size: 21px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  transition: transform .14s ease, background .14s ease, border-color .14s ease !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteTrigger:hover {
+  transform: translateY(-1px) !important;
+  background: rgba(38,38,38,.98) !important;
+  border-color: rgba(255,255,255,.22) !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteContent {
+  position: absolute !important;
+  left: 50% !important;
+  bottom: 58px !important;
+  top: auto !important;
+  width: min(680px, calc(100vw - 32px)) !important;
+  max-height: min(470px, calc(100vh - 130px)) !important;
+  transform: translateX(-50%) translateY(8px) scale(.985) !important;
+  padding: 14px !important;
+  border: 1px solid rgba(255,255,255,.10) !important;
+  border-radius: 20px !important;
+  background: rgba(20,20,20,.965) !important;
+  color: #f6f6f4 !important;
+  box-shadow: 0 26px 72px rgba(0,0,0,.48) !important;
+  backdrop-filter: blur(22px) !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  overflow: auto !important;
+  transition: opacity .14s ease, transform .14s ease, visibility .14s ease !important;
+}
+
+.canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteContent {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transform: translateX(-50%) translateY(0) scale(1) !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteTitle {
+  color: rgba(255,255,255,.48) !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteGrid button {
+  border-color: rgba(255,255,255,.085) !important;
+  background: rgba(255,255,255,.045) !important;
+  color: #f5f5f2 !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteGrid button:hover {
+  border-color: rgba(255,255,255,.16) !important;
+  background: rgba(255,255,255,.075) !important;
+}
+
+.canvasPage.contextualCanvas .canvasPaletteGrid button span {
+  color: rgba(255,255,255,.52) !important;
+}
+
+/* Keep existing zoom/organize controls functional, but visually subordinate them. */
+.canvasPage.contextualCanvas .canvasZoom {
+  position: fixed !important;
+  left: 18px !important;
+  right: auto !important;
+  bottom: 18px !important;
+  border-color: rgba(255,255,255,.09) !important;
+  background: rgba(20,20,20,.78) !important;
+  color: rgba(255,255,255,.72) !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,.24) !important;
+  backdrop-filter: blur(16px) !important;
+}
+
+.canvasPage.contextualCanvas .canvasZoom button {
+  color: inherit !important;
+}
+
+/* Graph remains readable on the black shell. */
+.canvasPage.contextualCanvas .canvasEdgePath,
+.canvasPage.contextualCanvas .canvasEdgeDraft {
+  stroke: rgba(255,255,255,.32) !important;
+}
+
+.canvasPage.contextualCanvas .canvasEdgePath.selected {
+  stroke: rgba(255,255,255,.72) !important;
+}
+
+.canvasPage.contextualCanvas .canvasPort {
+  border-color: rgba(255,255,255,.52) !important;
+  background: #111 !important;
+  box-shadow: 0 0 0 2px rgba(7,7,7,.9) !important;
+}
+
+.canvasPage.contextualCanvas .canvasMarquee {
+  border-color: rgba(255,255,255,.52) !important;
+  background: rgba(255,255,255,.06) !important;
+}
+
+@media (max-width: 720px) {
+  .canvasPage.contextualCanvas .canvasPalette {
+    bottom: 18px !important;
+  }
+
+  .canvasPage.contextualCanvas .canvasPaletteContent {
+    width: calc(100vw - 20px) !important;
+  }
+
+  .canvasPage.contextualCanvas .canvasZoom {
+    left: 10px !important;
+    bottom: 10px !important;
+  }
+}
