@@ -10,7 +10,7 @@ export default defineConfig({
       name: "v42-preview-root-entry",
       closeBundle() {
         copyFileSync(
-          resolve(process.cwd(), "dist-v42-preview/canvas-v42-preview.html"),
+          resolve(process.cwd(), "dist-v42-preview/preview.html"),
           resolve(process.cwd(), "dist-v42-preview/index.html"),
         );
       },
