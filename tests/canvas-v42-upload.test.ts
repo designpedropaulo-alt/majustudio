@@ -112,15 +112,16 @@ describe("Canvas v42 real uploads", () => {
     expect(roundtrip.nodes.find((node) => node.id === "upload")?.results[0]).toMatchObject({ assetId: "asset-video", mediaKind: "video" });
   });
 
-  it("wires the real picker only for a project-backed preview", () => {
+  it("wires the real picker only for a project-backed croqui runtime", () => {
     const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
     const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
+    const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
     expect(page).toContain('type="file" hidden');
     expect(page).toContain('multiple={uploadTarget?.mode === "references"}');
     expect(page).toContain('pickFiles(node.id, "references")');
     expect(page).toContain('pickFiles(node.id, "upload")');
-    expect(preview).toContain("uploadV42Files(files)");
-    expect(preview).toContain('if (!projectId) return <CanvasV42ApprovedPreview />');
-    expect(preview).toContain("onUploadFiles={baseBoard ? onUploadFiles : undefined}");
+    expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
+    expect(preview).toContain("bridge.upload(files)");
+    expect(bridge).toContain("uploadV42Files(files)");
   });
 });
