@@ -4,6 +4,7 @@ import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } f
 
 const params = new URLSearchParams(window.location.search);
 const projectId = (params.get("projectId") ?? "").trim();
+const embedded = params.get("embedded") === "1";
 const api = window.__V42_CROQUI_API__ as CroquiApi | undefined;
 const NAVIGATION_KEY = "majustudio-navigation-v1";
 
@@ -64,6 +65,10 @@ async function bindProjectChrome() {
   const back = [...document.querySelectorAll<HTMLButtonElement>(".topBtn")]
     .find((button) => button.textContent?.trim() === "Voltar");
   back?.addEventListener("click", () => {
+    if (embedded && window.parent !== window) {
+      window.parent.postMessage({ type: "majustudio:v42-back" }, window.location.origin);
+      return;
+    }
     localStorage.setItem(NAVIGATION_KEY, JSON.stringify({ page: "projects", projectId: null }));
     window.location.assign("/");
   });
