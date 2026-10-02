@@ -94,7 +94,7 @@ export async function executeMainComposerImageBatch(args: {
   prompt: string;
   config: ImageGenerationConfig;
   quantity: 1 | 2 | 3 | 4;
-  onReserved?: (sourceNodeId: string) => void;
+  onReserved?: (sourceNodeId: string) => void | Promise<void>;
   onStatus?: (status: ComposerBatchStatus) => void;
 }): Promise<{ board: CanvasBoard; sourceNodeId: string }> {
   const prompt = args.prompt.trim();
@@ -104,7 +104,7 @@ export async function executeMainComposerImageBatch(args: {
   const source = makeComposerImageNode(initialBoard, prompt, args.config);
   const reservedBoard: CanvasBoard = { ...initialBoard, nodes: [...initialBoard.nodes, source] };
   await persistComposerCanvas(args.projectId, reservedBoard);
-  args.onReserved?.(source.id);
+  await args.onReserved?.(source.id);
 
   let latestBoard = reservedBoard;
   let completed = 0;
