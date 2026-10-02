@@ -20,6 +20,15 @@ describe("Canvas inline result view", () => {
     expect(css).toMatch(/\.canvasNode\.hasInlineResult\s*>\s*\.canvasNodeBody\s*\{[^}]*display:\s*block\s*!important/s);
   });
 
+  it("lets inline video use the full card width and intrinsic aspect ratio", () => {
+    const css = fs.readFileSync("src/client/canvas-inline-result.css", "utf8");
+    expect(css).toContain(".canvasNode-video_animate.hasInlineResult .canvasInlineResult video.canvasMediaPreview");
+    expect(css).toContain(".canvasNode-video_replicate.hasInlineResult .canvasInlineResult video.canvasMediaPreview");
+    expect(css).toMatch(/video\.canvasMediaPreview[^}]*width:\s*100%\s*!important/s);
+    expect(css).toMatch(/video\.canvasMediaPreview[^}]*height:\s*auto\s*!important/s);
+    expect(css).toMatch(/video\.canvasMediaPreview[^}]*max-height:\s*none\s*!important/s);
+  });
+
   it("does not replace the stable server-side generator-to-result persistence contract", () => {
     const append = fs.readFileSync("src/server/generation-canvas-append.ts", "utf8");
     const image = fs.readFileSync("src/server/generation-execution-routes.ts", "utf8");

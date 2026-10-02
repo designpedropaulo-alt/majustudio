@@ -19,6 +19,22 @@
   border-radius: 12px;
 }
 
+.canvasPage.contextualCanvas .canvasNode-video_animate.hasInlineResult > .canvasNodeBody,
+.canvasPage.contextualCanvas .canvasNode-video_replicate.hasInlineResult > .canvasNodeBody {
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+}
+
+.canvasPage.contextualCanvas .canvasNode-video_animate.hasInlineResult .canvasInlineResult video.canvasMediaPreview,
+.canvasPage.contextualCanvas .canvasNode-video_replicate.hasInlineResult .canvasInlineResult video.canvasMediaPreview {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  background: #000;
+}
+
 .canvasInlineResult .canvasVideoCost {
   margin: 0;
 }
