@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
-import { CanvasPage } from "./CanvasPage";
+import { CanvasPage } from "./canvas/CanvasPage";
 import { HomeWorkspace } from "./HomeWorkspace";
 import "./styles.css";
 import "./projects.css";
