@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 const EXPECTED_SHA256 = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e";
@@ -10,7 +11,7 @@ function readApprovedSource() {
     const encoded = fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8").replace(/\s+/g, "");
     return Buffer.from(encoded, "base64");
   });
-  return Buffer.concat(parts);
+  return zlib.gunzipSync(Buffer.concat(parts));
 }
 
 describe("Canvas v42 approved canonical source", () => {
@@ -29,6 +30,7 @@ describe("Canvas v42 approved canonical source", () => {
     const preview = fs.readFileSync("canvas-v42-preview.html", "utf8");
     expect(preview).toContain(EXPECTED_SHA256);
     expect(preview).toContain('fetch("/v42-approved/source-00.b64")');
+    expect(preview).toContain('new DecompressionStream("gzip")');
     expect(preview).toContain("document.write(html)");
     expect(preview).not.toContain("preview.tsx");
   });
