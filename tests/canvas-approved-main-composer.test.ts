@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 const main = fs.readFileSync("src/client/main.tsx", "utf8");
 const wrapper = fs.readFileSync("src/client/canvas/CanvasPage.tsx", "utf8");
 const composer = fs.readFileSync("src/client/canvas/CanvasMainComposer.tsx", "utf8");
+const generation = fs.readFileSync("src/client/canvas/canvas-main-composer-generation.ts", "utf8");
 const css = fs.readFileSync("src/client/canvas/canvas-main-composer.css", "utf8");
 
 describe("approved Canvas main composer", () => {
   it("routes the app through the organized Canvas wrapper", () => {
     expect(main).toContain('import { CanvasPage } from "./canvas/CanvasPage";');
     expect(wrapper).toContain('CanvasPage as LegacyCanvasPage');
-    expect(wrapper).toContain("<CanvasMainComposer />");
+    expect(wrapper).toContain("<CanvasMainComposer");
   });
 
   it("keeps the composer centered at the bottom", () => {
@@ -25,18 +26,35 @@ describe("approved Canvas main composer", () => {
     expect(composer).toContain("onClick={openCanvasLibrary}");
   });
 
-  it("supports image and video composer modes", () => {
-    expect(composer).toContain('type ComposerMode = "image" | "video"');
-    expect(composer).toContain('setMode("image")');
-    expect(composer).toContain('setMode("video")');
-    expect(composer).toContain("GPT 2.5 Sunburst");
-    expect(composer).toContain("Kling 3.0 Turbo");
+  it("uses the real image-generation contract", () => {
+    expect(composer).toContain('model: "gpt-image-2.5-sunburst"');
+    expect(composer).toContain('quality: "medium"');
+    expect(composer).toContain('resolution: "1K"');
+    expect(composer).toContain("estimatedImageCredits(imageConfig)");
+    expect(composer).toContain("executeMainComposerImageBatch");
   });
 
-  it("does not pretend the main composer is wired to generation yet", () => {
-    expect(composer).toContain('className="canvasMainComposerSubmit"');
-    expect(composer).toContain("disabled");
-    expect(composer).not.toContain("executeCanvasImageGeneration");
+  it("reserves one generator and runs xN variations on that same source node", () => {
+    expect(generation).toContain("const source = makeComposerImageNode");
+    expect(generation).toContain("nodes: [...initialBoard.nodes, source]");
+    expect(generation).toContain("for (let index = 0; index < args.quantity; index += 1)");
+    expect(generation).toContain("sourceNodeId: source.id");
+    expect(generation).toContain("latestBoard = await loadComposerCanvas(args.projectId)");
+  });
+
+  it("remounts and locks the legacy Canvas around composer generation", () => {
+    expect(wrapper).toContain("composerBusy");
+    expect(wrapper).toContain("setRevision((current) => current + 1)");
+    expect(wrapper).toContain("window.setTimeout(resolve, 320)");
+    expect(css).toContain(".canvasPageWithComposer.composerBusy > .canvasPage");
+    expect(css).toContain("pointer-events: none");
+  });
+
+  it("does not route text-to-video through image animation or Motion Transfer", () => {
+    expect(composer).toContain("Texto → vídeo ainda não possui rota de geração no backend atual");
     expect(composer).not.toContain("executeCanvasImageAnimation");
+    expect(composer).not.toContain("executeCanvasVideoReplication");
+    expect(generation).not.toContain("executeCanvasImageAnimation");
+    expect(generation).not.toContain("executeCanvasVideoReplication");
   });
 });
