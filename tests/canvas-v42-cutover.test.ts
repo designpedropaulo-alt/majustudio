@@ -8,12 +8,21 @@ const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
 const publicLoader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
 
 describe("Canvas v42 official cutover", () => {
-  it("opens the approved v42 Canvas by default and preserves the legacy emergency fallback", () => {
+  it("opens the approved v42 Canvas inside the Studio and preserves the legacy emergency fallback", () => {
+    expect(main).toContain("function CanvasV42Frame");
     expect(main).toContain('new URL("/canvas-v42-preview.html", window.location.origin)');
     expect(main).toContain('target.searchParams.set("projectId", projectId)');
+    expect(main).toContain('target.searchParams.set("embedded", "1")');
+    expect(main).toContain("<CanvasV42Frame projectId={activeProject.id} onExit={leaveCanvas} />");
     expect(main).toContain('get("legacyCanvas") === "1"');
-    expect(main).toContain("<CanvasV42Redirect projectId={activeProject.id} />");
     expect(main).toContain("<CanvasPage key={activeProject.id}");
+    expect(main).not.toContain("window.location.replace(target.toString())");
+  });
+
+  it("does not trap a normal root load in the previously opened v42 Canvas", () => {
+    expect(main).toContain('if (!legacy) {');
+    expect(main).toContain('setPage("home")');
+    expect(main).toContain('setActiveProject(null)');
   });
 
   it("ships the canonical loader verbatim and compiles only the connected runtime", () => {
@@ -24,9 +33,10 @@ describe("Canvas v42 official cutover", () => {
     expect(vite).toContain('"assets/croqui-runtime.js"');
   });
 
-  it("wires project chrome and a safe return to Projects", () => {
-    expect(runtime).toContain('document.querySelector<HTMLElement>(".project strong")');
-    expect(runtime).toContain('button.textContent?.trim() === "Voltar"');
+  it("wires the approved v42 Back button to the Studio when embedded and keeps standalone fallback", () => {
+    expect(runtime).toContain('const embedded = params.get("embedded") === "1"');
+    expect(runtime).toContain('window.parent.postMessage({ type: "majustudio:v42-back" }, window.location.origin)');
+    expect(main).toContain('event.data?.type !== V42_BACK_MESSAGE');
     expect(runtime).toContain('JSON.stringify({ page: "projects", projectId: null })');
     expect(runtime).toContain('window.location.assign("/")');
   });

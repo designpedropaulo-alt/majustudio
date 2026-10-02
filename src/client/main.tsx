@@ -18,6 +18,7 @@ type ProjectPreview = { url: string; mediaKind: "image" | "video" };
 
 const NAVIGATION_KEY = "majustudio-navigation-v1";
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const V42_BACK_MESSAGE = "majustudio:v42-back";
 
 export function sortProjects(projects: Project[], sort: ProjectSort) {
   return [...projects].sort((a, b) => {
@@ -51,13 +52,31 @@ function readStoredNavigation(): StoredNavigation {
   }
 }
 
-function CanvasV42Redirect({ projectId }: { projectId: string }) {
-  useEffect(() => {
+function CanvasV42Frame({ projectId, onExit }: { projectId: string; onExit: () => void }) {
+  const src = useMemo(() => {
     const target = new URL("/canvas-v42-preview.html", window.location.origin);
     target.searchParams.set("projectId", projectId);
-    window.location.replace(target.toString());
+    target.searchParams.set("embedded", "1");
+    return `${target.pathname}${target.search}`;
   }, [projectId]);
-  return null;
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type !== V42_BACK_MESSAGE) return;
+      onExit();
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [onExit]);
+
+  return (
+    <iframe
+      title="Canvas v42"
+      src={src}
+      style={{ display: "block", width: "100vw", height: "100vh", border: 0, background: "#000" }}
+    />
+  );
 }
 
 function App() {
@@ -76,8 +95,17 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     const stored = readStoredNavigation();
+    const legacy = new URLSearchParams(window.location.search).get("legacyCanvas") === "1";
+
     if (stored.page !== "canvas" || !stored.projectId) {
-      setPage(stored.page === "canvas" ? "projects" : stored.page);
+      setPage(stored.page === "canvas" ? "home" : stored.page);
+      setNavigationReady(true);
+      return () => { cancelled = true; };
+    }
+
+    if (!legacy) {
+      setPage("home");
+      setActiveProject(null);
       setNavigationReady(true);
       return () => { cancelled = true; };
     }
@@ -130,7 +158,7 @@ function App() {
   if (page === "canvas" && activeProject) {
     const legacy = new URLSearchParams(window.location.search).get("legacyCanvas") === "1";
     if (legacy) return <CanvasPage key={activeProject.id} project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />;
-    return <CanvasV42Redirect projectId={activeProject.id} />;
+    return <CanvasV42Frame projectId={activeProject.id} onExit={leaveCanvas} />;
   }
 
   return (
