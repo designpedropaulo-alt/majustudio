@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import type { CanvasBoard } from "../../shared/canvas";
 import { CanvasV42Page } from "./CanvasV42Page";
 import type { V42BoardSnapshot } from "./canvas-v42-adapter";
+import { executeV42ImageGeneration } from "./canvas-v42-generation";
 import { loadV42Project, saveV42Project } from "./canvas-v42-store";
 
 function PreviewApp() {
@@ -10,11 +11,12 @@ function PreviewApp() {
   const projectId = params.get("projectId")?.trim() || "";
   const [snapshot, setSnapshot] = useState<V42BoardSnapshot | null>(null);
   const [baseBoard, setBaseBoard] = useState<CanvasBoard | null>(null);
-  const [status, setStatus] = useState(projectId ? "Carregando board real…" : "Modo local · sem persistência");
+  const [status, setStatus] = useState(projectId ? "Carregando board real…" : "Modo local · geração simulada");
   const [ready, setReady] = useState(!projectId);
   const saveTimer = useRef<number | null>(null);
   const latestSnapshot = useRef<V42BoardSnapshot | null>(null);
   const baseRef = useRef<CanvasBoard | null>(null);
+  const generationBusyRef = useRef(false);
 
   useEffect(() => {
     if (!projectId) return;
@@ -26,7 +28,7 @@ function PreviewApp() {
         setBaseBoard(loaded.baseBoard);
         baseRef.current = loaded.baseBoard;
         latestSnapshot.current = loaded.snapshot;
-        setStatus("Board real carregada · autosave protegido");
+        setStatus("Board real carregada · geração real habilitada");
         setReady(true);
       })
       .catch((error) => {
@@ -40,14 +42,14 @@ function PreviewApp() {
   function onSnapshotChange(next: V42BoardSnapshot) {
     latestSnapshot.current = next;
     setSnapshot(next);
-    if (!projectId || !baseRef.current) return;
+    if (!projectId || !baseRef.current || generationBusyRef.current) return;
 
     setStatus("Alterações locais · aguardando autosave…");
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       const current = latestSnapshot.current;
       const base = baseRef.current;
-      if (!current || !base) return;
+      if (!current || !base || generationBusyRef.current) return;
       setStatus("Salvando board real…");
       void saveV42Project({ projectId, snapshot: current, baseBoard: base })
         .then((saved) => {
@@ -59,6 +61,44 @@ function PreviewApp() {
     }, 700);
   }
 
+  async function onGenerateImage(request: {
+    sourceNodeId: string;
+    quantity: 1 | 2 | 3 | 4;
+    snapshot: V42BoardSnapshot;
+    onStatus: (status: { status: string; progress?: number; stage: string; completed?: number; total?: number }) => void;
+  }) {
+    const base = baseRef.current;
+    if (!projectId || !base) throw new Error("v42_real_generation_requires_project");
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    generationBusyRef.current = true;
+    setStatus("Gerando imagem real…");
+
+    try {
+      const generated = await executeV42ImageGeneration({
+        projectId,
+        sourceNodeId: request.sourceNodeId,
+        quantity: request.quantity,
+        snapshot: request.snapshot,
+        baseBoard: base,
+        onStatus: (generationStatus) => {
+          request.onStatus(generationStatus);
+          const variation = generationStatus.total && generationStatus.total > 1
+            ? ` · ${generationStatus.completed ?? 0}/${generationStatus.total}`
+            : "";
+          setStatus(`${generationStatus.stage}${variation}`);
+        },
+      });
+      baseRef.current = generated.board;
+      latestSnapshot.current = generated.snapshot;
+      setBaseBoard(generated.board);
+      setSnapshot(generated.snapshot);
+      setStatus(request.quantity > 1 ? `${request.quantity} variações concluídas` : "Geração concluída");
+      return generated.snapshot;
+    } finally {
+      generationBusyRef.current = false;
+    }
+  }
+
   if (!ready) {
     return <div style={{ padding: 24, color: "white", background: "black", minHeight: "100vh", fontFamily: "system-ui" }}>{status}</div>;
   }
@@ -68,6 +108,7 @@ function PreviewApp() {
       key={projectId || "local"}
       initialSnapshot={snapshot}
       onSnapshotChange={onSnapshotChange}
+      onGenerateImage={projectId && baseBoard ? onGenerateImage : undefined}
       persistenceLabel={status}
     />
   );
