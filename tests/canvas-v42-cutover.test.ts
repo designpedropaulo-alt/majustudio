@@ -15,8 +15,8 @@ describe("Canvas v42 official cutover", () => {
   });
 
   it("ships the canonical loader and connected runtime in the official Vite bundle", () => {
-    expect(vite).toContain('"canvas-v42-preview": resolve(process.cwd(), "canvas-v42-preview.html")');
-    expect(vite).toContain('"croqui-runtime": resolve(process.cwd(), "src/client/canvas-v42/croqui/connected-runtime.ts")');
+    expect(vite).toContain('"canvas-v42-preview": "canvas-v42-preview.html"');
+    expect(vite).toContain('"croqui-runtime": "src/client/canvas-v42/croqui/connected-runtime.ts"');
     expect(vite).toContain('"assets/croqui-runtime.js"');
   });
 
