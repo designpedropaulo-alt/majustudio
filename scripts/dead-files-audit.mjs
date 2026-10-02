@@ -99,8 +99,10 @@ for (const file of sourceReachable) {
 }
 
 const indexHtml = readFileSync(join(root, "index.html"), "utf8");
+const previewHtmlPath = join(root, "canvas-v42-preview.html");
+const previewHtml = existsSync(previewHtmlPath) ? readFileSync(previewHtmlPath, "utf8") : "";
 for (const css of cssCandidates) {
-  if (indexHtml.includes(`/${css}`)) visitCss(css);
+  if (indexHtml.includes(`/${css}`) || previewHtml.includes(`/${css}`)) visitCss(css);
 }
 
 const deadCss = [...cssCandidates].filter((file) => !cssReachable.has(file)).sort();
@@ -112,7 +114,7 @@ if (deadCss.length) {
 const publicCandidates = new Set();
 walk(join(root, "public"), (full) => publicCandidates.add(relPath(full)));
 const publicReachable = new Set();
-const referenceTexts = [indexHtml];
+const referenceTexts = [indexHtml, previewHtml];
 for (const file of sourceReachable) referenceTexts.push(readFileSync(join(root, file), "utf8"));
 for (const file of cssReachable) referenceTexts.push(readFileSync(join(root, file), "utf8"));
 
