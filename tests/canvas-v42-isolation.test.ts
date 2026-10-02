@@ -1,0 +1,47 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
+const css = fs.readFileSync("src/client/canvas-v42/canvas-v42.css", "utf8");
+const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
+const html = fs.readFileSync("canvas-v42-preview.html", "utf8");
+
+describe("Canvas v42 isolated preview", () => {
+  it("does not import or render the legacy Canvas", () => {
+    expect(page).not.toContain("LegacyCanvasPage");
+    expect(page).not.toContain('from "../CanvasPage"');
+    expect(page).not.toContain('from "./CanvasPage"');
+    expect(preview).toContain('from "./CanvasV42Page"');
+  });
+
+  it("has its own standalone preview entrypoint", () => {
+    expect(html).toContain('/src/client/canvas-v42/preview.tsx');
+    expect(preview).toContain("<CanvasV42Page />");
+  });
+
+  it("preserves the approved v42 shell and composer", () => {
+    expect(css).toContain("height:58px");
+    expect(css).toContain("background:#000");
+    expect(css).toContain("bottom:30px");
+    expect(css).toContain("width:min(600px,calc(100vw - 140px))");
+    expect(page).toContain(">Imagem</button>");
+    expect(page).toContain(">Vídeo</button>");
+    expect(page).toContain(">Organizar</button>");
+  });
+
+  it("contains the approved free-canvas interactions", () => {
+    expect(page).toContain("function onWheel");
+    expect(page).toContain("function beginMarquee");
+    expect(page).toContain("function magneticTarget");
+    expect(page).toContain("function startPaletteDrag");
+    expect(page).toContain("function organize");
+    expect(page).toContain("function runNode");
+  });
+
+  it("keeps prompt editing and multiple refs inside their nodes", () => {
+    expect(page).toContain('className="v42PromptNodeInput"');
+    expect(page).toContain('className="v42RefGroup"');
+    expect(page).toContain("addRef(node.id)");
+    expect(page).toContain("setViewerNodeId(node.id)");
+  });
+});
