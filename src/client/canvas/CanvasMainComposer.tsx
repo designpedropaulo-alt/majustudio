@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import {
   estimatedImageCredits,
   type ImageAspectRatio,
@@ -55,12 +56,22 @@ function openCanvasLibrary() {
   trigger?.click();
 }
 
-function imageModelLabel(model: ImageModel) {
-  return model === "gpt-image-2.5-sunburst" ? "GPT 2.5 Sunburst" : "GPT 2.5 Flare";
-}
-
 function formatCredits(value: number) {
   return value.toFixed(2).replace(".", ",");
+}
+
+function Choice<T extends string | number>({
+  value,
+  current,
+  onChoose,
+  children,
+}: {
+  value: T;
+  current: T;
+  onChoose: (value: T) => void;
+  children: ReactNode;
+}) {
+  return <button className={`canvasMainComposerChoice ${current === value ? "active" : ""}`} type="button" onClick={() => onChoose(value)}>{children}</button>;
 }
 
 export function CanvasMainComposer({ projectId, onCanvasReserved, onCanvasChanged, onBusyChange }: Props) {
@@ -86,9 +97,11 @@ export function CanvasMainComposer({ projectId, onCanvasReserved, onCanvasChange
   );
 
   const summary = useMemo(() => {
-    if (mode === "image") return `Imagem · ${image.resolution} · ${image.ratio} · x${image.quantity} · ≈ ${formatCredits(imageCredits)} cr`;
-    return `Vídeo · ${video.resolution} · ${video.duration}s · ${video.ratio} · x${video.quantity}`;
-  }, [image.quantity, image.ratio, image.resolution, imageCredits, mode, video]);
+    if (mode === "image") return `Imagem · ${image.ratio} · ${image.resolution}`;
+    return `Vídeo · ${video.ratio} · ${video.resolution} · ${video.duration}s`;
+  }, [image.ratio, image.resolution, mode, video.duration, video.ratio, video.resolution]);
+
+  const quantity = mode === "image" ? image.quantity : video.quantity;
 
   const runImage = async () => {
     if (running || !prompt.trim() || mode !== "image") return;
@@ -106,8 +119,8 @@ export function CanvasMainComposer({ projectId, onCanvasReserved, onCanvasChange
         onReserved: async () => {
           await onCanvasReserved();
         },
-        onStatus: ({ variation, quantity, status }) => {
-          const prefix = quantity > 1 ? `${variation}/${quantity} · ` : "";
+        onStatus: ({ variation, quantity: total, status }) => {
+          const prefix = total > 1 ? `${variation}/${total} · ` : "";
           setRunLabel(`${prefix}${status.stage}`);
         },
       });
@@ -136,28 +149,96 @@ export function CanvasMainComposer({ projectId, onCanvasReserved, onCanvasChange
     <section className={`canvasMainComposer ${running ? "running" : ""}`} aria-label="Composer principal do Canvas" onPointerDown={(event) => event.stopPropagation()}>
       {settingsOpen && (
         <div className="canvasMainComposerSettings" role="dialog" aria-label="Configurações da geração">
-          <div className="canvasMainComposerModeSwitch" role="group" aria-label="Tipo de geração">
-            <button className={mode === "image" ? "active" : ""} type="button" onClick={() => setMode("image")}>Imagem</button>
-            <button className={mode === "video" ? "active" : ""} type="button" onClick={() => setMode("video")}>Vídeo</button>
+          <div className="canvasMainComposerSettingsMode">
+            <button className={mode === "image" ? "active" : ""} type="button" onClick={() => setMode("image")}>▧&nbsp; Imagem</button>
+            <button className={mode === "video" ? "active" : ""} type="button" onClick={() => setMode("video")}>▶&nbsp; Vídeo</button>
           </div>
 
           {mode === "image" ? (
-            <div className="canvasMainComposerSettingsGrid">
-              <label><span>Modelo</span><select value={image.model} onChange={(event) => setImage((current) => ({ ...current, model: event.target.value as ImageModel }))}><option value="gpt-image-2.5-sunburst">GPT 2.5 Sunburst</option><option value="gpt-image-2.5-flare">GPT 2.5 Flare</option></select></label>
-              <label><span>Resolução</span><select value={image.resolution} onChange={(event) => setImage((current) => ({ ...current, resolution: event.target.value as ImageResolution }))}><option value="1K">1K</option><option value="2K">2K</option><option value="4K">4K</option></select></label>
-              <label><span>Proporção</span><select value={image.ratio} onChange={(event) => setImage((current) => ({ ...current, ratio: event.target.value as ComposerImageRatio }))}><option>1:1</option><option>4:5</option><option>9:16</option><option>16:9</option></select></label>
-              <label><span>Variações</span><select value={image.quantity} onChange={(event) => setImage((current) => ({ ...current, quantity: Number(event.target.value) as Quantity }))}><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option><option value="4">x4</option></select></label>
-              <div className="canvasMainComposerCreditEstimate"><span>Estimativa</span><strong>{imageModelLabel(image.model)} · medium · ≈ {formatCredits(imageCredits)} créditos</strong></div>
-            </div>
+            <>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Modelo</div>
+                <div className="canvasMainComposerSegment cols2">
+                  <Choice value="gpt-image-2.5-sunburst" current={image.model} onChoose={(model) => setImage((current) => ({ ...current, model }))}>GPT 2.5 Sunburst</Choice>
+                  <Choice value="gpt-image-2.5-flare" current={image.model} onChoose={(model) => setImage((current) => ({ ...current, model }))}>GPT 2.5 Flare</Choice>
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Proporção</div>
+                <div className="canvasMainComposerSegment cols4">
+                  {(["1:1", "4:5", "9:16", "16:9"] as ComposerImageRatio[]).map((ratio) => (
+                    <Choice key={ratio} value={ratio} current={image.ratio} onChoose={(next) => setImage((current) => ({ ...current, ratio: next }))}>{ratio}</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Resolução</div>
+                <div className="canvasMainComposerSegment cols3">
+                  {(["1K", "2K", "4K"] as ImageResolution[]).map((resolution) => (
+                    <Choice key={resolution} value={resolution} current={image.resolution} onChoose={(next) => setImage((current) => ({ ...current, resolution: next }))}>{resolution}</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Variações</div>
+                <div className="canvasMainComposerSegment cols4">
+                  {([1, 2, 3, 4] as Quantity[]).map((count) => (
+                    <Choice key={count} value={count} current={image.quantity} onChoose={(next) => setImage((current) => ({ ...current, quantity: next }))}>x{count}</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsFooter">
+                <div className="canvasMainComposerCreditText">A geração vai usar <strong>≈ {formatCredits(imageCredits)} créditos</strong></div>
+                <button className="canvasMainComposerSettingsDone" type="button" onClick={() => setSettingsOpen(false)}>Pronto</button>
+              </div>
+            </>
           ) : (
-            <div className="canvasMainComposerSettingsGrid">
-              <label><span>Modelo</span><select value={video.model} onChange={(event) => setVideo((current) => ({ ...current, model: event.target.value as VideoSettings["model"] }))}><option>Kling 3.0 Turbo</option><option>Kling 3.0</option></select></label>
-              <label><span>Resolução</span><select value={video.resolution} onChange={(event) => setVideo((current) => ({ ...current, resolution: event.target.value as VideoSettings["resolution"] }))}><option>720p</option><option>1080p</option></select></label>
-              <label><span>Proporção</span><select value={video.ratio} onChange={(event) => setVideo((current) => ({ ...current, ratio: event.target.value as VideoSettings["ratio"] }))}><option>9:16</option><option>16:9</option><option>1:1</option></select></label>
-              <label><span>Duração</span><select value={video.duration} onChange={(event) => setVideo((current) => ({ ...current, duration: Number(event.target.value) as VideoSettings["duration"] }))}><option value="5">5s</option><option value="8">8s</option><option value="10">10s</option></select></label>
-              <label><span>Variações</span><select value={video.quantity} onChange={(event) => setVideo((current) => ({ ...current, quantity: Number(event.target.value) as Quantity }))}><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option><option value="4">x4</option></select></label>
-              <div className="canvasMainComposerVideoNotice"><span>Vídeo</span><strong>Configuração visual pronta. A rota texto → vídeo ainda não existe no backend atual.</strong></div>
-            </div>
+            <>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Modelo</div>
+                <div className="canvasMainComposerSegment cols2">
+                  {(["Kling 3.0 Turbo", "Kling 3.0"] as VideoSettings["model"][]).map((model) => (
+                    <Choice key={model} value={model} current={video.model} onChoose={(next) => setVideo((current) => ({ ...current, model: next }))}>{model}</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Formato</div>
+                <div className="canvasMainComposerSegment cols3">
+                  {(["16:9", "9:16", "1:1"] as VideoSettings["ratio"][]).map((ratio) => (
+                    <Choice key={ratio} value={ratio} current={video.ratio} onChoose={(next) => setVideo((current) => ({ ...current, ratio: next }))}>{ratio}</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Resolução</div>
+                <div className="canvasMainComposerSegment cols2">
+                  {(["720p", "1080p"] as VideoSettings["resolution"][]).map((resolution) => (
+                    <Choice key={resolution} value={resolution} current={video.resolution} onChoose={(next) => setVideo((current) => ({ ...current, resolution: next }))}>{resolution}</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Duração</div>
+                <div className="canvasMainComposerSegment cols3">
+                  {([5, 8, 10] as VideoSettings["duration"][]).map((duration) => (
+                    <Choice key={duration} value={duration} current={video.duration} onChoose={(next) => setVideo((current) => ({ ...current, duration: next }))}>{duration}s</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsBlock">
+                <div className="canvasMainComposerSettingsLabel">Variações</div>
+                <div className="canvasMainComposerSegment cols4">
+                  {([1, 2, 3, 4] as Quantity[]).map((count) => (
+                    <Choice key={count} value={count} current={video.quantity} onChoose={(next) => setVideo((current) => ({ ...current, quantity: next }))}>x{count}</Choice>
+                  ))}
+                </div>
+              </div>
+              <div className="canvasMainComposerSettingsFooter">
+                <div className="canvasMainComposerCreditText">Texto → vídeo <strong>ainda não conectado</strong></div>
+                <button className="canvasMainComposerSettingsDone" type="button" onClick={() => setSettingsOpen(false)}>Pronto</button>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -183,11 +264,19 @@ export function CanvasMainComposer({ projectId, onCanvasReserved, onCanvasChange
       <div className="canvasMainComposerFooter">
         <div className="canvasMainComposerTools">
           <button className="canvasMainComposerIcon" type="button" aria-label="Adicionar mídia ou bloco" disabled={running} onClick={openCanvasLibrary}>＋</button>
-          <span className="canvasMainComposerAgent">Agente</span>
+          <div className="canvasMainComposerModeSwitch" role="group" aria-label="Tipo de geração">
+            <button className={mode === "image" ? "active" : ""} type="button" disabled={running} onClick={() => setMode("image")}>Imagem</button>
+            <button className={mode === "video" ? "active" : ""} type="button" disabled={running} onClick={() => setMode("video")}>Vídeo</button>
+          </div>
         </div>
         <div className="canvasMainComposerActions">
-          <button className="canvasMainComposerSummary" type="button" disabled={running} aria-expanded={settingsOpen} onClick={() => setSettingsOpen((current) => !current)}>{summary}<span aria-hidden="true">⌄</span></button>
-          <button className="canvasMainComposerSubmit" type="button" aria-label="Gerar" disabled={submitDisabled} title={submitTitle} onClick={() => void runImage()}>{running ? "…" : "↑"}</button>
+          <button className="canvasMainComposerSummary" type="button" disabled={running} aria-expanded={settingsOpen} onClick={() => setSettingsOpen((current) => !current)}>
+            <span className="canvasMainComposerSummaryIcon" aria-hidden="true">{mode === "image" ? "▧" : "▶"}</span>
+            <span>{summary}</span>
+            <span className="canvasMainComposerSummarySep">·</span>
+            <span className="canvasMainComposerSummaryCount">◫ x{quantity}</span>
+          </button>
+          <button className={`canvasMainComposerSubmit ${running ? "loading" : ""}`} type="button" aria-label="Gerar" disabled={submitDisabled} title={submitTitle} onClick={() => void runImage()}>{running ? "" : "→"}</button>
         </div>
       </div>
     </section>

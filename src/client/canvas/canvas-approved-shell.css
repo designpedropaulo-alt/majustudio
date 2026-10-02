@@ -1,18 +1,19 @@
-/* MAJUSTUDIO approved Canvas shell — 2026-10-02.
-   Presentation-only override. Keep CanvasBoard, persistence, generation and graph contracts unchanged. */
+/* MAJUSTUDIO Canvas shell — canonical v42 visual port.
+   Presentation-only override. CanvasBoard, persistence, generation and graph contracts stay unchanged. */
 
 .canvasPage.contextualCanvas {
-  grid-template-rows: 54px 1fr !important;
-  background: #070707 !important;
-  color: #f5f5f2 !important;
+  grid-template-rows: 58px 1fr !important;
+  background: #000 !important;
+  color: #f3f3f3 !important;
 }
 
 .canvasPage.contextualCanvas .canvasTopbar {
-  background: rgba(10,10,10,.96) !important;
-  border-bottom: 1px solid rgba(255,255,255,.075) !important;
+  min-height: 58px !important;
+  background: #17181a !important;
+  border-bottom: 1px solid rgba(255,255,255,.055) !important;
   box-shadow: none !important;
-  color: #f5f5f2 !important;
-  backdrop-filter: blur(18px) !important;
+  color: #f3f3f3 !important;
+  backdrop-filter: none !important;
 }
 
 .canvasPage.contextualCanvas .canvasBrand {
@@ -21,23 +22,33 @@
 
 .canvasPage.contextualCanvas .canvasProjectName,
 .canvasPage.contextualCanvas .canvasSaveState {
-  color: rgba(245,245,242,.76) !important;
+  color: #a6a8ac !important;
 }
 
 .canvasPage.contextualCanvas .canvasProjectName::after {
-  background: rgba(255,255,255,.12) !important;
+  background: rgba(255,255,255,.10) !important;
 }
 
 .canvasPage.contextualCanvas .canvasTopButton {
-  border-color: rgba(255,255,255,.10) !important;
-  background: rgba(255,255,255,.055) !important;
-  color: rgba(255,255,255,.88) !important;
+  height: 34px !important;
+  min-width: 56px !important;
+  padding: 0 14px !important;
+  border: 1px solid #2c2f34 !important;
+  border-radius: 12px !important;
+  background: #18191b !important;
+  color: #f0f0f0 !important;
   box-shadow: none !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+}
+
+.canvasPage.contextualCanvas .canvasTopButton:hover {
+  background: #1e2023 !important;
 }
 
 .canvasPage.contextualCanvas .canvasViewport {
-  background: #070707 !important;
-  background-image: none !important;
+  background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.025), transparent 28%), #000 !important;
+  background-image: radial-gradient(circle at 50% 40%, rgba(255,255,255,.025), transparent 28%) !important;
   overscroll-behavior: none;
 }
 
@@ -45,19 +56,16 @@
   background: transparent !important;
 }
 
-/* The approved empty state is the bottom composer, not a centered onboarding card. */
 .canvasPage.contextualCanvas .canvasEmptyState {
   display: none !important;
 }
 
-/* Remove the fixed left launcher. Until the real composer lands, the same + control
-   is kept as a centered bottom entry point so existing node creation remains usable. */
 .canvasPage.contextualCanvas .canvasPalette {
   position: fixed !important;
   left: 50% !important;
   right: auto !important;
   top: auto !important;
-  bottom: 28px !important;
+  bottom: 112px !important;
   width: auto !important;
   height: auto !important;
   transform: translateX(-50%) !important;
@@ -65,53 +73,33 @@
   background: transparent !important;
   box-shadow: none !important;
   overflow: visible !important;
-  z-index: 60 !important;
+  z-index: 80 !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteTrigger {
-  display: grid !important;
-  place-items: center !important;
-  width: 46px !important;
-  height: 46px !important;
-  padding: 0 !important;
-  border: 1px solid rgba(255,255,255,.14) !important;
-  border-radius: 999px !important;
-  background: rgba(28,28,28,.96) !important;
-  color: #fff !important;
-  box-shadow: 0 14px 34px rgba(0,0,0,.34) !important;
-  backdrop-filter: blur(18px) !important;
-  font-size: 21px !important;
-  line-height: 1 !important;
-  cursor: pointer !important;
-  transition: transform .14s ease, background .14s ease, border-color .14s ease !important;
-}
-
-.canvasPage.contextualCanvas .canvasPaletteTrigger:hover {
-  transform: translateY(-1px) !important;
-  background: rgba(38,38,38,.98) !important;
-  border-color: rgba(255,255,255,.22) !important;
+  display: none !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteContent {
   position: absolute !important;
   left: 50% !important;
-  bottom: 58px !important;
+  bottom: 0 !important;
   top: auto !important;
-  width: min(680px, calc(100vw - 32px)) !important;
-  max-height: min(470px, calc(100vh - 130px)) !important;
-  transform: translateX(-50%) translateY(8px) scale(.985) !important;
+  width: min(920px, calc(100vw - 140px)) !important;
+  max-height: min(590px, calc(100vh - 150px)) !important;
+  transform: translateX(-50%) translateY(14px) scale(.985) !important;
   padding: 14px !important;
-  border: 1px solid rgba(255,255,255,.10) !important;
-  border-radius: 20px !important;
-  background: rgba(20,20,20,.965) !important;
-  color: #f6f6f4 !important;
-  box-shadow: 0 26px 72px rgba(0,0,0,.48) !important;
-  backdrop-filter: blur(22px) !important;
+  border: 1px solid rgba(255,255,255,.08) !important;
+  border-radius: 22px !important;
+  background: #171819 !important;
+  color: #f3f3f3 !important;
+  box-shadow: 0 30px 100px rgba(0,0,0,.62) !important;
+  backdrop-filter: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
   overflow: auto !important;
-  transition: opacity .14s ease, transform .14s ease, visibility .14s ease !important;
+  transition: opacity .18s ease, transform .2s cubic-bezier(.2,.8,.2,1), visibility .18s ease !important;
 }
 
 .canvasPage.contextualCanvas .canvasPalette.open .canvasPaletteContent {
@@ -122,42 +110,69 @@
 }
 
 .canvasPage.contextualCanvas .canvasPaletteTitle {
-  color: rgba(255,255,255,.48) !important;
+  color: #8f949b !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button {
-  border-color: rgba(255,255,255,.085) !important;
-  background: rgba(255,255,255,.045) !important;
-  color: #f5f5f2 !important;
+  border-color: rgba(255,255,255,.08) !important;
+  background: #222325 !important;
+  color: #d3d4d6 !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button:hover {
-  border-color: rgba(255,255,255,.16) !important;
-  background: rgba(255,255,255,.075) !important;
+  border-color: rgba(255,255,255,.14) !important;
+  background: #292b2f !important;
 }
 
 .canvasPage.contextualCanvas .canvasPaletteGrid button span {
-  color: rgba(255,255,255,.52) !important;
+  color: #8f949b !important;
 }
 
-/* Keep existing zoom/organize controls functional, but visually subordinate them. */
+/* v42: Organizar is standalone in the top-right. Reuse the existing callback by
+   visually collapsing the legacy zoom tray to its final Organizar button. */
 .canvasPage.contextualCanvas .canvasZoom {
   position: fixed !important;
-  left: 18px !important;
-  right: auto !important;
-  bottom: 18px !important;
-  border-color: rgba(255,255,255,.09) !important;
-  background: rgba(20,20,20,.78) !important;
-  color: rgba(255,255,255,.72) !important;
-  box-shadow: 0 12px 30px rgba(0,0,0,.24) !important;
-  backdrop-filter: blur(16px) !important;
+  left: auto !important;
+  right: 18px !important;
+  top: 76px !important;
+  bottom: auto !important;
+  width: auto !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  display: block !important;
+  border: 0 !important;
+  border-radius: 17px !important;
+  background: transparent !important;
+  color: #d9dde1 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  z-index: 70 !important;
 }
 
-.canvasPage.contextualCanvas .canvasZoom button {
-  color: inherit !important;
+.canvasPage.contextualCanvas .canvasZoom > span,
+.canvasPage.contextualCanvas .canvasZoom > button:not(:last-child) {
+  display: none !important;
 }
 
-/* Graph remains readable on the black shell. */
+.canvasPage.contextualCanvas .canvasZoom > button:last-child {
+  display: block !important;
+  height: 34px !important;
+  min-width: 0 !important;
+  padding: 0 14px !important;
+  border: 1px solid rgba(255,255,255,.08) !important;
+  border-radius: 17px !important;
+  background: rgba(26,28,31,.9) !important;
+  color: #d9dde1 !important;
+  font-size: 10px !important;
+  backdrop-filter: blur(10px) !important;
+}
+
+.canvasPage.contextualCanvas .canvasZoom > button:last-child:hover {
+  background: #f0f1f2 !important;
+  color: #111 !important;
+}
+
 .canvasPage.contextualCanvas .canvasEdgePath,
 .canvasPage.contextualCanvas .canvasEdgeDraft {
   stroke: rgba(255,255,255,.32) !important;
@@ -170,7 +185,7 @@
 .canvasPage.contextualCanvas .canvasPort {
   border-color: rgba(255,255,255,.52) !important;
   background: #111 !important;
-  box-shadow: 0 0 0 2px rgba(7,7,7,.9) !important;
+  box-shadow: 0 0 0 2px rgba(0,0,0,.9) !important;
 }
 
 .canvasPage.contextualCanvas .canvasMarquee {
@@ -180,15 +195,15 @@
 
 @media (max-width: 720px) {
   .canvasPage.contextualCanvas .canvasPalette {
-    bottom: 18px !important;
+    bottom: 100px !important;
   }
 
   .canvasPage.contextualCanvas .canvasPaletteContent {
-    width: calc(100vw - 20px) !important;
+    width: calc(100vw - 24px) !important;
   }
 
   .canvasPage.contextualCanvas .canvasZoom {
-    left: 10px !important;
-    bottom: 10px !important;
+    right: 10px !important;
+    top: 70px !important;
   }
 }

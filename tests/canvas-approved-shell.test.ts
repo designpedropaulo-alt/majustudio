@@ -11,24 +11,28 @@ describe("approved Canvas shell", () => {
     expect(recovery.lastIndexOf(approvedImport)).toBeGreaterThan(recovery.lastIndexOf('@import "./canvas-zoom.css";'));
   });
 
-  it("uses the approved black free-area shell", () => {
-    expect(shell).toContain(".canvasPage.contextualCanvas .canvasViewport");
-    expect(shell).toContain("background: #070707 !important");
-    expect(shell).toContain("background-image: none !important");
+  it("matches the v42 black free-area shell and topbar", () => {
+    expect(shell).toContain("grid-template-rows: 58px 1fr !important");
+    expect(shell).toContain("background: #17181a !important");
+    expect(shell).toContain("radial-gradient(circle at 50% 40%, rgba(255,255,255,.025), transparent 28%)");
+    expect(shell).toContain("#000 !important");
   });
 
   it("removes the old centered onboarding card", () => {
     expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasEmptyState\s*\{[\s\S]*?display:\s*none !important/);
   });
 
-  it("moves the existing plus launcher to the centered bottom position", () => {
-    expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasPalette\s*\{[\s\S]*?bottom:\s*28px !important/);
-    expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasPalette\s*\{[\s\S]*?left:\s*50% !important/);
-    expect(shell).toContain("transform: translateX(-50%) !important");
+  it("keeps the library as a centered v42 overlay", () => {
+    expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasPaletteContent\s*\{[\s\S]*?width:\s*min\(920px, calc\(100vw - 140px\)\) !important/);
+    expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasPaletteContent\s*\{[\s\S]*?left:\s*50% !important/);
+    expect(shell).toContain("bottom: 112px !important");
   });
 
-  it("keeps the palette as a centered overlay instead of a fixed sidebar", () => {
-    expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasPaletteContent\s*\{[\s\S]*?width:\s*min\(680px, calc\(100vw - 32px\)\) !important/);
-    expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasPaletteContent\s*\{[\s\S]*?left:\s*50% !important/);
+  it("reduces the legacy zoom tray to the standalone approved Organizar control", () => {
+    expect(shell).toContain(".canvasPage.contextualCanvas .canvasZoom > button:not(:last-child)");
+    expect(shell).toContain("display: none !important");
+    expect(shell).toContain(".canvasPage.contextualCanvas .canvasZoom > button:last-child");
+    expect(shell).toContain("right: 18px !important");
+    expect(shell).toContain("top: 76px !important");
   });
 });
