@@ -15,6 +15,17 @@
   overscroll-behavior:contain;
 }
 
+/* Keep pan/zoom on a compositor-friendly layer and isolate node layout work.
+   This does not change coordinates or persistence; it only reduces how much of
+   the Canvas needs layout invalidation while nodes/world move. */
+.canvasPage.contextualCanvas .canvasWorld {
+  will-change:transform;
+}
+.canvasPage.contextualCanvas .canvasNode,
+.canvasPage.contextualCanvas .canvasGroupFrame {
+  contain:layout style;
+}
+
 /* Exactly two connection handles: one input + one output. */
 .canvasPage.contextualCanvas .canvasPort {
   width:10px !important;
