@@ -54,7 +54,10 @@
    is kept as a centered bottom entry point so existing node creation remains usable. */
 .canvasPage.contextualCanvas .canvasPalette {
   position: fixed !important;
-  inset: auto auto 28px 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: 28px !important;
   width: auto !important;
   height: auto !important;
   transform: translateX(-50%) !important;
