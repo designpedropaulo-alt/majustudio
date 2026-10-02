@@ -51,6 +51,15 @@ function readStoredNavigation(): StoredNavigation {
   }
 }
 
+function CanvasV42Redirect({ projectId }: { projectId: string }) {
+  useEffect(() => {
+    const target = new URL("/canvas-v42-preview.html", window.location.origin);
+    target.searchParams.set("projectId", projectId);
+    window.location.replace(target.toString());
+  }, [projectId]);
+  return null;
+}
+
 function App() {
   const [theme, setTheme] = useState<Theme>(() =>
     localStorage.getItem("majustudio-theme") === "dark" ? "dark" : "light"
@@ -119,7 +128,9 @@ function App() {
   if (!navigationReady) return null;
 
   if (page === "canvas" && activeProject) {
-    return <CanvasPage key={activeProject.id} project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />;
+    const legacy = new URLSearchParams(window.location.search).get("legacyCanvas") === "1";
+    if (legacy) return <CanvasPage key={activeProject.id} project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />;
+    return <CanvasV42Redirect projectId={activeProject.id} />;
   }
 
   return (
