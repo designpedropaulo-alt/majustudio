@@ -17,15 +17,15 @@ describe("Canvas media contextual actions", () => {
     expect(bar).toContain('onAction("reference")');
     expect(bar).toContain('onAction("variation")');
     expect(bar).toContain('onAction("animate")');
-    expect(canvas).toContain('addResultTarget(selectedNode, "image", "reference")');
-    expect(canvas).toContain('addResultTarget(selectedNode, "image", "variation")');
-    expect(canvas).toContain('addResultTarget(selectedNode, "video_animate", "animate")');
+    expect(canvas).toContain('addResultTarget(selectedMediaNode, "image", "reference")');
+    expect(canvas).toContain('addResultTarget(selectedMediaNode, "image", "variation")');
+    expect(canvas).toContain('addResultTarget(selectedMediaNode, "video_animate", "animate")');
   });
 
   it("maps video media to motion transfer using a semantic source edge", () => {
     expect(bar).toContain('onAction("motion")');
     expect(canvas).toContain('kind === "video_replicate" ? "source"');
-    expect(canvas).toContain('addResultTarget(selectedNode, "video_replicate", "motion")');
+    expect(canvas).toContain('addResultTarget(selectedMediaNode, "video_replicate", "motion")');
   });
 
   it("keeps the action bar compact, floating and mobile-safe", () => {
