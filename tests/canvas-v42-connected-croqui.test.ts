@@ -12,6 +12,7 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(html).toContain("window.__V42_CROQUI_API__");
     expect(html).toContain('/assets/croqui-runtime.js');
     expect(html).toContain("if(!window.__V42_CONNECTED__) send.addEventListener");
+    expect(html).toContain("getActiveManualNodeId");
     expect(html).not.toContain("CanvasV42Page");
   });
 
@@ -23,6 +24,16 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(runtime).toContain("runtime.upload");
     expect(dom).toContain("hydrateCroqui");
     expect(dom).toContain("readCroquiSnapshot");
+  });
+
+  it("connects per-node generation, node uploads, refs and real result actions", () => {
+    expect(runtime).toContain('document.querySelector(".nodeGenerateArrow")');
+    expect(runtime).toContain('mode: "upload" | "refs"');
+    expect(runtime).toContain('target.mode === "refs"');
+    expect(runtime).toContain('runtime.favorite(result.assetId, true)');
+    expect(runtime).toContain('runtime.actOnResult(result, mapped)');
+    expect(runtime).toContain('action === "reuse" ? "variation"');
+    expect(runtime).toContain('action === "addPrompt" ? "reference"');
   });
 
   it("bundles the bridge as a dedicated deterministic preview entry", () => {
