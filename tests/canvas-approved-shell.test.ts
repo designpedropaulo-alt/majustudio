@@ -18,6 +18,15 @@ describe("approved Canvas shell", () => {
     expect(shell).toContain("#000 !important");
   });
 
+  it("quarantines the legacy visual world instead of mixing old nodes into v42", () => {
+    expect(shell).toContain(".canvasPageWithComposer > .canvasPage.contextualCanvas .canvasWorld");
+    expect(shell).toContain("visibility: hidden !important");
+    expect(shell).toContain("pointer-events: none !important");
+    expect(shell).toContain(".canvasContextInspector");
+    expect(shell).toContain(".canvasMediaContextBar");
+    expect(shell).toContain(".providerCreditsCard");
+  });
+
   it("removes the old centered onboarding card", () => {
     expect(shell).toMatch(/\.canvasPage\.contextualCanvas \.canvasEmptyState\s*\{[\s\S]*?display:\s*none !important/);
   });
