@@ -3,6 +3,8 @@ import { canvasGroupBounds, type CanvasNodeSize } from "./canvas-groups";
 
 export type EdgeAnchor = { x: number; y: number; collapsedGroupId?: string };
 
+type Rect = { x: number; y: number; width: number; height: number; collapsedGroupId?: string };
+
 function collapsedOwner(groups: CanvasGroup[], nodeId: string) {
   return groups.find((group) => group.collapsed === true && group.nodeIds.includes(nodeId));
 }
@@ -11,6 +13,24 @@ function lane(edgeId: string) {
   let hash = 0;
   for (let i = 0; i < edgeId.length; i += 1) hash = (hash * 31 + edgeId.charCodeAt(i)) | 0;
   return ((Math.abs(hash) % 5) - 2) * 7;
+}
+
+function nodeRect(node: CanvasNode, size: CanvasNodeSize): Rect {
+  return { x: node.x, y: node.y, width: size.width, height: size.height };
+}
+
+function groupRect(group: CanvasGroup, nodes: CanvasNode[], sizes: Record<string, CanvasNodeSize>): Rect | null {
+  const bounds = canvasGroupBounds(group, { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes, edges: [], groups: [group] }, sizes);
+  if (!bounds) return null;
+  return { x: bounds.x, y: bounds.y, width: bounds.width, height: 42, collapsedGroupId: group.id };
+}
+
+function horizontalFace(rect: Rect, side: "left" | "right", offset: number): EdgeAnchor {
+  return {
+    x: side === "right" ? rect.x + rect.width : rect.x,
+    y: rect.y + rect.height / 2 + offset,
+    collapsedGroupId: rect.collapsedGroupId,
+  };
 }
 
 export function canvasEdgeAnchors(input: {
@@ -42,17 +62,14 @@ export function canvasEdgeAnchors(input: {
   const sourceSize = sizes[source.id] ?? { width: defaultWidth, height: defaultHeight };
   const targetSize = sizes[target.id] ?? { width: defaultWidth, height: defaultHeight };
 
-  let sourceAnchor: EdgeAnchor = { x: source.x + sourceSize.width, y: source.y + sourceSize.height / 2 + offset };
-  let targetAnchor: EdgeAnchor = { x: target.x, y: target.y + targetSize.height / 2 + offset };
+  const sourceRect = sourceGroup ? groupRect(sourceGroup, nodes, sizes) ?? nodeRect(source, sourceSize) : nodeRect(source, sourceSize);
+  const targetRect = targetGroup ? groupRect(targetGroup, nodes, sizes) ?? nodeRect(target, targetSize) : nodeRect(target, targetSize);
+  const sourceCenterX = sourceRect.x + sourceRect.width / 2;
+  const targetCenterX = targetRect.x + targetRect.width / 2;
+  const targetIsRight = targetCenterX >= sourceCenterX;
 
-  if (sourceGroup) {
-    const bounds = canvasGroupBounds(sourceGroup, { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes, edges: [], groups }, sizes);
-    if (bounds) sourceAnchor = { x: bounds.x + bounds.width, y: bounds.y + 21 + offset, collapsedGroupId: sourceGroup.id };
-  }
-  if (targetGroup) {
-    const bounds = canvasGroupBounds(targetGroup, { version: 2, viewport: { x: 0, y: 0, zoom: 1 }, nodes, edges: [], groups }, sizes);
-    if (bounds) targetAnchor = { x: bounds.x, y: bounds.y + 21 + offset, collapsedGroupId: targetGroup.id };
-  }
+  const sourceAnchor = horizontalFace(sourceRect, targetIsRight ? "right" : "left", offset);
+  const targetAnchor = horizontalFace(targetRect, targetIsRight ? "left" : "right", offset);
 
   return { source: sourceAnchor, target: targetAnchor, internalCollapsed: false };
 }
