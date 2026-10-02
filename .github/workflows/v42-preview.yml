@@ -1,0 +1,35 @@
+name: Canvas v42 Preview
+
+on:
+  push:
+    branches:
+      - feat/canvas-v42-isolated
+
+permissions:
+  contents: read
+
+concurrency:
+  group: majustudio-v42-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run audit
+      - name: Build isolated v42 preview
+        run: npx vite build --config vite.v42-preview.config.ts
+      - name: Deploy isolated v42 preview
+        run: npx wrangler deploy --config wrangler.v42-preview.toml
