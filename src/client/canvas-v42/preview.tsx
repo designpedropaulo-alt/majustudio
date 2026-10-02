@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import type { CanvasBoard } from "../../shared/canvas";
 import { CanvasV42Page } from "./CanvasV42Page";
+import { CanvasV42ApprovedPreview } from "./approved/CanvasV42ApprovedPreview";
 import { canvasBoardToV42, type V42BoardSnapshot, type V42Result } from "./canvas-v42-adapter";
 import { executeV42ImageGeneration } from "./canvas-v42-generation";
 import { applyV42ResultAction, loadV42Resources, setV42Favorite, type V42ResourceAction } from "./canvas-v42-resources";
@@ -12,18 +13,26 @@ import "./canvas-v42-resources.css";
 function PreviewApp() {
   const params = new URLSearchParams(window.location.search);
   const projectId = params.get("projectId")?.trim() || "";
+
+  // Visual approval mode: deliberately disconnected from production data.
+  // This is the approved v42 shell and interaction language, used as the visual authority.
+  if (!projectId) return <CanvasV42ApprovedPreview />;
+
+  return <ConnectedPreview projectId={projectId} />;
+}
+
+function ConnectedPreview({ projectId }: { projectId: string }) {
   const [snapshot, setSnapshot] = useState<V42BoardSnapshot | null>(null);
   const [baseBoard, setBaseBoard] = useState<CanvasBoard | null>(null);
   const [resources, setResources] = useState<Awaited<ReturnType<typeof loadV42Resources>>>({ assets: [], dna: null! });
-  const [status, setStatus] = useState(projectId ? "Carregando board real…" : "Modo local · geração simulada");
-  const [ready, setReady] = useState(!projectId);
+  const [status, setStatus] = useState("Carregando board real…");
+  const [ready, setReady] = useState(false);
   const saveTimer = useRef<number | null>(null);
   const latestSnapshot = useRef<V42BoardSnapshot | null>(null);
   const baseRef = useRef<CanvasBoard | null>(null);
   const generationBusyRef = useRef(false);
 
   useEffect(() => {
-    if (!projectId) return;
     let cancelled = false;
     setStatus("Carregando board + Biblioteca + DNA…");
     void Promise.all([loadV42Project(projectId), loadV42Resources()])
@@ -48,8 +57,7 @@ function PreviewApp() {
   function onSnapshotChange(next: V42BoardSnapshot) {
     latestSnapshot.current = next;
     setSnapshot(next);
-    if (!projectId || !baseRef.current || generationBusyRef.current) return;
-
+    if (!baseRef.current || generationBusyRef.current) return;
     setStatus("Alterações locais · aguardando autosave…");
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
@@ -74,11 +82,10 @@ function PreviewApp() {
     onStatus: (status: { status: string; progress?: number; stage: string; completed?: number; total?: number }) => void;
   }) {
     const base = baseRef.current;
-    if (!projectId || !base) throw new Error("v42_real_generation_requires_project");
+    if (!base) throw new Error("v42_real_generation_requires_project");
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     generationBusyRef.current = true;
     setStatus("Gerando imagem real…");
-
     try {
       const generated = await executeV42ImageGeneration({
         projectId,
@@ -88,9 +95,7 @@ function PreviewApp() {
         baseBoard: base,
         onStatus: (generationStatus) => {
           request.onStatus(generationStatus);
-          const variation = generationStatus.total && generationStatus.total > 1
-            ? ` · ${generationStatus.completed ?? 0}/${generationStatus.total}`
-            : "";
+          const variation = generationStatus.total && generationStatus.total > 1 ? ` · ${generationStatus.completed ?? 0}/${generationStatus.total}` : "";
           setStatus(`${generationStatus.stage}${variation}`);
         },
       });
@@ -106,7 +111,6 @@ function PreviewApp() {
   }
 
   async function onUploadFiles(files: File[]) {
-    if (!projectId) throw new Error("v42_real_upload_requires_project");
     setStatus(files.length > 1 ? `Enviando ${files.length} referências para R2…` : "Enviando arquivo para R2…");
     try {
       const uploaded = await uploadV42Files(files);
@@ -121,7 +125,6 @@ function PreviewApp() {
   }
 
   async function onFavoriteAsset(assetId: string, favorite: boolean) {
-    if (!projectId) return;
     await setV42Favorite(assetId, favorite);
     setResources((current) => ({ ...current, assets: current.assets.map((asset) => asset.id === assetId ? { ...asset, favorite } : asset) }));
     setStatus(favorite ? "Adicionado aos favoritos" : "Removido dos favoritos");
@@ -129,7 +132,7 @@ function PreviewApp() {
 
   async function onResultAction(result: V42Result, action: V42ResourceAction) {
     const base = baseRef.current;
-    if (!projectId || !base) throw new Error("v42_result_action_requires_project");
+    if (!base) throw new Error("v42_result_action_requires_project");
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     generationBusyRef.current = true;
     setStatus(action === "variation" ? "Preparando variação…" : action === "animate" ? "Preparando animação…" : "Preparando referência…");
@@ -148,19 +151,17 @@ function PreviewApp() {
     }
   }
 
-  if (!ready) {
-    return <div style={{ padding: 24, color: "white", background: "black", minHeight: "100vh", fontFamily: "system-ui" }}>{status}</div>;
-  }
+  if (!ready) return <div style={{ padding: 24, color: "white", background: "black", minHeight: "100vh", fontFamily: "system-ui" }}>{status}</div>;
 
   return <CanvasV42Page
-    key={projectId || "local"}
+    key={projectId}
     initialSnapshot={snapshot}
     onSnapshotChange={onSnapshotChange}
-    onGenerateImage={projectId && baseBoard ? onGenerateImage : undefined}
-    onUploadFiles={projectId && baseBoard ? onUploadFiles : undefined}
-    resources={projectId ? resources : { assets: [], dna: null }}
-    onFavoriteAsset={projectId && baseBoard ? onFavoriteAsset : undefined}
-    onResultAction={projectId && baseBoard ? onResultAction : undefined}
+    onGenerateImage={baseBoard ? onGenerateImage : undefined}
+    onUploadFiles={baseBoard ? onUploadFiles : undefined}
+    resources={resources}
+    onFavoriteAsset={baseBoard ? onFavoriteAsset : undefined}
+    onResultAction={baseBoard ? onResultAction : undefined}
     persistenceLabel={status}
   />;
 }
