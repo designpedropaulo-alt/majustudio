@@ -7,16 +7,50 @@ describe("real generation readiness", () => {
     expect(generationReadiness({})).toEqual({
       provider: "poyo",
       credentialConfigured: false,
-      image: { enabled: false, ready: false, fallback: "mock-image-v1" },
-      video: { enabled: false, ready: false, motionControl: false, imageToVideo: false },
+      image: {
+        enabled: false,
+        ready: false,
+        fallback: "mock-image-v1",
+        models: ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"],
+        defaultModel: "gpt-image-2.5-flare",
+      },
+      video: {
+        enabled: false,
+        ready: false,
+        motionControl: false,
+        motionControlModel: "kling-3.0-motion-control",
+        imageToVideo: false,
+        imageToVideoModels: [
+          "kling-3.0-turbo/standard",
+          "kling-3.0-turbo/pro",
+          "seedance-2.5-preview",
+          "seedance-2.5",
+          "seedance-2",
+          "seedance-2-fast",
+          "seedance-2-mini",
+        ],
+        defaultImageToVideoModel: "kling-3.0-turbo/standard",
+      },
     });
   });
 
   it("requires both the explicit gate and a credential", () => {
     expect(generationReadiness({ POYO_API_KEY: "secret", ENABLE_PAID_IMAGE_PROVIDER: "true", ENABLE_PAID_VIDEO_PROVIDER: "true" })).toMatchObject({
       credentialConfigured: true,
-      image: { enabled: true, ready: true, fallback: null },
-      video: { enabled: true, ready: true, motionControl: true, imageToVideo: true },
+      image: {
+        enabled: true,
+        ready: true,
+        fallback: null,
+        defaultModel: "gpt-image-2.5-flare",
+      },
+      video: {
+        enabled: true,
+        ready: true,
+        motionControl: true,
+        motionControlModel: "kling-3.0-motion-control",
+        imageToVideo: true,
+        defaultImageToVideoModel: "kling-3.0-turbo/standard",
+      },
     });
     expect(generationReadiness({ POYO_API_KEY: "secret", ENABLE_PAID_VIDEO_PROVIDER: "false" }).video.ready).toBe(false);
   });

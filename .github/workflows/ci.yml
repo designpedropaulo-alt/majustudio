@@ -64,3 +64,6 @@ jobs:
             exit 1
           fi
           echo "PASS: Studio hostname remains protected by Cloudflare Access"
+
+      - name: Verify authenticated production readiness
+        run: node scripts/production-smoke.mjs

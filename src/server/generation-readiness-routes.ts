@@ -1,4 +1,7 @@
 import { Hono } from "hono";
+import { DEFAULT_IMAGE_GENERATION_CONFIG, IMAGE_MODELS } from "../shared/image-generation-config";
+import { DEFAULT_IMAGE_ANIMATION_CONFIG, IMAGE_ANIMATION_MODELS } from "../shared/image-animation-config";
+import { MOTION_VIDEO_MODEL } from "../shared/video-generation-config";
 
 type Bindings = {
   POYO_API_KEY?: string;
@@ -19,12 +22,17 @@ export function generationReadiness(env: Bindings) {
       enabled: imageEnabled,
       ready: imageEnabled && hasCredential,
       fallback: imageEnabled && hasCredential ? null : "mock-image-v1",
+      models: [...IMAGE_MODELS],
+      defaultModel: DEFAULT_IMAGE_GENERATION_CONFIG.model,
     },
     video: {
       enabled: videoEnabled,
       ready: videoEnabled && hasCredential,
       motionControl: videoEnabled && hasCredential,
+      motionControlModel: MOTION_VIDEO_MODEL,
       imageToVideo: videoEnabled && hasCredential,
+      imageToVideoModels: [...IMAGE_ANIMATION_MODELS],
+      defaultImageToVideoModel: DEFAULT_IMAGE_ANIMATION_CONFIG.model,
     },
   };
 }
