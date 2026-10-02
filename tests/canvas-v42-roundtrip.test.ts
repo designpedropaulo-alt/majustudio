@@ -97,7 +97,8 @@ describe("Canvas v42 real-board roundtrip", () => {
 
     const editedSnapshot = {
       ...loaded.snapshot,
-      viewport: { x: 33, y: 44, zoom: 1.1 },
+      // Keep the test inside the canonical persisted zoom range (0.65..1.0).
+      viewport: { x: 33, y: 44, zoom: 0.95 },
       nodes: loaded.snapshot.nodes.map((item) => item.id === "g1"
         ? { ...item, x: 260, y: 190, prompt: "prompt editado no v42" }
         : item),
@@ -143,7 +144,7 @@ describe("Canvas v42 real-board roundtrip", () => {
       target: "r1",
       role: "result",
     });
-    expect(reloaded.baseBoard.viewport).toEqual({ x: 33, y: 44, zoom: 1.1 });
+    expect(reloaded.baseBoard.viewport).toEqual({ x: 33, y: 44, zoom: 0.95 });
     expect(reloaded.snapshot.nodes[0]).toMatchObject({ x: 260, y: 190, prompt: "prompt editado no v42" });
     expect(reloaded.snapshot.nodes[0].results[0].assetId).toBe("asset-1");
 
