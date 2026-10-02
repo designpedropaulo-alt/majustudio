@@ -41,10 +41,11 @@ describe("Canvas v42 isolated preview", () => {
     expect(page).toContain("function runNode");
   });
 
-  it("keeps prompt editing and multiple refs inside their nodes", () => {
+  it("keeps prompt editing and real multiple refs inside their nodes", () => {
     expect(page).toContain('className="v42PromptNodeInput"');
     expect(page).toContain('className="v42RefGroup"');
-    expect(page).toContain("addRef(node.id)");
+    expect(page).toContain('pickFiles(node.id, "references")');
+    expect(page).toContain('multiple={uploadTarget?.mode === "references"}');
     expect(page).toContain("setViewerNodeId(node.id)");
   });
 });
