@@ -7,6 +7,7 @@ import { executeV42ImageGeneration } from "../canvas-v42-generation";
 import { applyV42ResultAction, loadV42Resources, setV42Favorite, type V42ResourceAction } from "../canvas-v42-resources";
 import { loadV42Project, saveV42Board, saveV42Project } from "../canvas-v42-store";
 import { uploadV42Files, type V42UploadedAsset } from "../canvas-v42-upload";
+import { V42_APPROVED_SOURCE } from "./canonical-source";
 
 export type CroquiResourceBundle = {
   assets: LibraryAsset[];
@@ -29,6 +30,7 @@ export type CroquiRuntimeState = {
 };
 
 export class V42CroquiRuntimeBridge {
+  static readonly approvedSource = V42_APPROVED_SOURCE;
   #state: CroquiRuntimeState | null = null;
 
   constructor(readonly projectId: string) {
