@@ -52,8 +52,22 @@
   overscroll-behavior: none;
 }
 
-.canvasPage.contextualCanvas .canvasWorld {
-  background: transparent !important;
+/* CRITICAL CUTOVER GUARD:
+   The legacy Canvas world is not allowed to render under the approved v42 surface.
+   Data remains persisted and untouched; only the old visual graph is quarantined until
+   the v42 node renderer owns it. */
+.canvasPageWithComposer > .canvasPage.contextualCanvas .canvasWorld {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.canvasPageWithComposer > .canvasPage.contextualCanvas .canvasContextInspector,
+.canvasPageWithComposer > .canvasPage.contextualCanvas .canvasMediaContextBar,
+.canvasPageWithComposer > .canvasPage.contextualCanvas .canvasSelectionToolbar,
+.canvasPageWithComposer > .canvasPage.contextualCanvas .providerCreditsCard,
+.canvasPageWithComposer > .canvasPage.contextualCanvas .canvasMarquee,
+.canvasPageWithComposer > .canvasPage.contextualCanvas .canvasSnapGuide {
+  display: none !important;
 }
 
 .canvasPage.contextualCanvas .canvasEmptyState {
@@ -171,26 +185,6 @@
 .canvasPage.contextualCanvas .canvasZoom > button:last-child:hover {
   background: #f0f1f2 !important;
   color: #111 !important;
-}
-
-.canvasPage.contextualCanvas .canvasEdgePath,
-.canvasPage.contextualCanvas .canvasEdgeDraft {
-  stroke: rgba(255,255,255,.32) !important;
-}
-
-.canvasPage.contextualCanvas .canvasEdgePath.selected {
-  stroke: rgba(255,255,255,.72) !important;
-}
-
-.canvasPage.contextualCanvas .canvasPort {
-  border-color: rgba(255,255,255,.52) !important;
-  background: #111 !important;
-  box-shadow: 0 0 0 2px rgba(0,0,0,.9) !important;
-}
-
-.canvasPage.contextualCanvas .canvasMarquee {
-  border-color: rgba(255,255,255,.52) !important;
-  background: rgba(255,255,255,.06) !important;
 }
 
 @media (max-width: 720px) {
