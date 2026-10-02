@@ -6,10 +6,11 @@ const EXPECTED_SHA256 = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb
 const EXPECTED_BYTES = 129801;
 
 function readApprovedSource() {
-  const encoded = [0, 1, 2]
-    .map((index) => fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8").replace(/\s+/g, ""))
-    .join("");
-  return Buffer.from(encoded, "base64");
+  const parts = [0, 1, 2].map((index) => {
+    const encoded = fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8").replace(/\s+/g, "");
+    return Buffer.from(encoded, "base64");
+  });
+  return Buffer.concat(parts);
 }
 
 describe("Canvas v42 approved canonical source", () => {
