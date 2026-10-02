@@ -20,7 +20,13 @@ export default defineConfig({
     outDir: "dist-v42-preview",
     emptyOutDir: true,
     rollupOptions: {
-      input: resolve(process.cwd(), "canvas-v42-preview.html"),
+      input: {
+        preview: resolve(process.cwd(), "canvas-v42-preview.html"),
+        "croqui-runtime": resolve(process.cwd(), "src/client/canvas-v42/croqui/connected-runtime.ts"),
+      },
+      output: {
+        entryFileNames: (chunk) => chunk.name === "croqui-runtime" ? "assets/croqui-runtime.js" : "assets/[name]-[hash].js",
+      },
     },
   },
 });
