@@ -24,7 +24,6 @@ function downloadVariation(item: CanvasResultItem) {
 }
 
 export function CanvasInlineResult({ result, onAction, onDownload }: Props) {
-  if (!result.assetUrl) return null;
   const video = result.kind === "result_video" || result.assetMediaKind === "video";
   const variations = useMemo(() => video ? [] : result.resultItems ?? [], [result.resultItems, video]);
   const [selectedId, setSelectedId] = useState(result.id);
@@ -32,6 +31,8 @@ export function CanvasInlineResult({ result, onAction, onDownload }: Props) {
   useEffect(() => {
     setSelectedId(result.id);
   }, [result.id]);
+
+  if (!result.assetUrl) return null;
 
   const selectedVariation = variations.find((item) => item.id === selectedId);
   const selectedIsLatest = !selectedVariation || selectedVariation.id === result.id;
