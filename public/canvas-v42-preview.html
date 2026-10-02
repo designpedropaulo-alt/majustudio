@@ -176,11 +176,11 @@ window.__V42_CROQUI_API__ = {
   }
 };
 `;
-      const closeScript = "\n</script>\n</body>";
+      const closeScript = "\n<\/script>\n</body>";
       if (!patchedHtml.includes(closeScript)) throw new Error("v42_runtime_injection_target_missing");
       patchedHtml = patchedHtml.replace(
         closeScript,
-        `${runtimeExposure}\n</script>\n<script type="module" src="/assets/croqui-runtime.js"></script>\n</body>`,
+        `${runtimeExposure}\n<\/script>\n<script type="module" src="/assets/croqui-runtime.js"><\/script>\n</body>`,
       );
       document.open();
       document.write(patchedHtml);
