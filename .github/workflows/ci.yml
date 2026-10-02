@@ -65,5 +65,8 @@ jobs:
           fi
           echo "PASS: Studio hostname remains protected by Cloudflare Access"
 
+      - name: Ensure CI Access service auth
+        run: node scripts/ensure-access-service-auth.mjs
+
       - name: Verify authenticated production readiness
         run: node scripts/production-smoke.mjs
