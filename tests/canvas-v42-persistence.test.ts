@@ -9,8 +9,8 @@ const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
 describe("isolated v42 persistence", () => {
   it("requires explicit projectId before using real persistence", () => {
     expect(preview).toContain('const projectId = params.get("projectId")?.trim() || ""');
-    expect(preview).toContain('projectId ? "Carregando board real…" : "Modo local · sem persistência"');
-    expect(preview).toContain("if (!projectId || !baseRef.current) return");
+    expect(preview).toContain('projectId ? "Carregando board real…" : "Modo local · geração simulada"');
+    expect(preview).toContain("if (!projectId || !baseRef.current || generationBusyRef.current) return");
   });
 
   it("uses the canonical Canvas API endpoints", () => {
