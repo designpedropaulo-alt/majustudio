@@ -1,4 +1,4 @@
-import type { V42BoardSnapshot } from "../canvas-v42-adapter";
+import type { V42BoardSnapshot, V42Result } from "../canvas-v42-adapter";
 import { V42CroquiRuntimeBridge } from "./runtime-bridge";
 import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } from "./dom-adapter";
 
@@ -39,12 +39,21 @@ function mapAssets(state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>): 
   return mapped;
 }
 
+function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | null {
+  const node = snapshot.nodes.find((candidate) => candidate.id === nodeId);
+  if (!node?.results.length) return null;
+  return node.results[node.activeResultIndex] ?? node.results.at(-1) ?? null;
+}
+
 async function start() {
   if (!api || !projectId) return;
   const runtime = new V42CroquiRuntimeBridge(projectId);
   let state = await runtime.load();
-  api.setAssets(mapAssets(state));
-  hydrateCroqui(api, state.snapshot);
+  const refresh = () => {
+    hydrateCroqui(api, state.snapshot);
+    api.setAssets(mapAssets(state));
+  };
+  refresh();
   api.showToast("Projeto conectado");
 
   let timer = 0;
@@ -78,7 +87,7 @@ async function start() {
     }
     try {
       api.setBusy(true);
-      let snapshot: V42BoardSnapshot = readCroquiSnapshot(api, state.snapshot);
+      let snapshot = readCroquiSnapshot(api, state.snapshot);
       const id = `v42_image_${crypto.randomUUID()}`;
       snapshot = {
         ...snapshot,
@@ -103,8 +112,7 @@ async function start() {
         quantity,
         config: create.config as never,
       });
-      hydrateCroqui(api, state.snapshot);
-      api.setAssets(mapAssets(state));
+      refresh();
       api.showToast("Geração concluída");
     } catch (error) {
       console.error("v42 generation", error);
@@ -114,20 +122,55 @@ async function start() {
     }
   }, true);
 
-  const picker = document.createElement("input");
-  picker.type = "file";
-  picker.accept = "image/*,video/*";
-  picker.multiple = true;
-  picker.hidden = true;
-  document.body.appendChild(picker);
+  document.querySelector(".nodeGenerateArrow")?.addEventListener("click", async (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const nodeId = api.getActiveManualNodeId();
+    if (!nodeId) return;
+    const node = state.snapshot.nodes.find((candidate) => candidate.id === nodeId);
+    const config = api.getManualConfig(nodeId);
+    if (!node || !config) return;
+    if (node.kind !== "image") {
+      api.showToast("Vídeo por prompt ainda não está conectado");
+      return;
+    }
+    if (!String(config.prompt ?? "").trim()) {
+      api.showToast("Escreva um prompt neste node");
+      return;
+    }
+    try {
+      let snapshot = readCroquiSnapshot(api, state.snapshot);
+      state = await runtime.saveSnapshot(snapshot);
+      const quantity = Math.max(1, Math.min(4, Number(config.count ?? 1))) as 1 | 2 | 3 | 4;
+      state = await runtime.generateImage({
+        sourceNodeId: nodeId,
+        snapshot: state.snapshot,
+        quantity,
+        config: config as never,
+      });
+      refresh();
+      api.closeManualComposer();
+      api.showToast(quantity > 1 ? `Gerado no mesmo node · x${quantity} variações` : "Gerado no mesmo node");
+    } catch (error) {
+      console.error("v42 node generation", error);
+      api.showToast("Falha na geração");
+    }
+  }, true);
+
+  const palettePicker = document.createElement("input");
+  palettePicker.type = "file";
+  palettePicker.accept = "image/*,video/*";
+  palettePicker.multiple = true;
+  palettePicker.hidden = true;
+  document.body.appendChild(palettePicker);
   document.getElementById("uploadBtn")?.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
-    picker.click();
+    palettePicker.click();
   }, true);
-  picker.addEventListener("change", async () => {
-    const files = [...(picker.files ?? [])];
-    picker.value = "";
+  palettePicker.addEventListener("change", async () => {
+    const files = [...(palettePicker.files ?? [])];
+    palettePicker.value = "";
     if (!files.length) return;
     try {
       const uploaded = await runtime.upload(files);
@@ -139,6 +182,106 @@ async function start() {
       api.showToast("Falha no upload");
     }
   });
+
+  const nodePicker = document.createElement("input");
+  nodePicker.type = "file";
+  nodePicker.hidden = true;
+  document.body.appendChild(nodePicker);
+  let nodeUploadTarget: { id: string; mode: "upload" | "refs" } | null = null;
+
+  document.addEventListener("click", (event) => {
+    const target = event.target as Element | null;
+    const node = target?.closest<HTMLElement>(".node");
+    if (!node) return;
+    const type = node.dataset.type;
+    const isRefTrigger = type === "multiref" && Boolean(target?.closest(".nodePreview,.multiRefFloatingAdd,.multiRefAddSolo"));
+    const isUploadTrigger = type === "upload" && Boolean(target?.closest(".nodePreview"));
+    if (!isRefTrigger && !isUploadTrigger) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    nodeUploadTarget = { id: node.id, mode: isRefTrigger ? "refs" : "upload" };
+    nodePicker.accept = isRefTrigger ? "image/*" : "image/*,video/*";
+    nodePicker.multiple = isRefTrigger;
+    nodePicker.click();
+  }, true);
+
+  nodePicker.addEventListener("change", async () => {
+    const target = nodeUploadTarget;
+    const files = [...(nodePicker.files ?? [])];
+    nodePicker.value = "";
+    nodeUploadTarget = null;
+    if (!target || !files.length) return;
+    try {
+      const uploaded = await runtime.upload(files);
+      let snapshot = readCroquiSnapshot(api, state.snapshot);
+      snapshot = {
+        ...snapshot,
+        nodes: snapshot.nodes.map((node) => {
+          if (node.id !== target.id) return node;
+          if (target.mode === "refs") {
+            return {
+              ...node,
+              refs: [...node.refs, ...uploaded
+                .filter((asset) => asset.mediaKind === "image")
+                .map((asset) => ({ id: asset.id, assetId: asset.assetId, assetUrl: asset.assetUrl }))],
+            };
+          }
+          const asset = uploaded[0];
+          return asset ? {
+            ...node,
+            results: [{ id: asset.id, assetId: asset.assetId, assetUrl: asset.assetUrl, mediaKind: asset.mediaKind }],
+            activeResultIndex: 0,
+          } : node;
+        }),
+      };
+      state = await runtime.saveSnapshot(snapshot);
+      refresh();
+      api.showToast(target.mode === "refs" ? "Referências adicionadas" : "Upload adicionado ao node");
+    } catch (error) {
+      console.error("v42 node upload", error);
+      api.showToast("Falha no upload");
+    }
+  });
+
+  document.addEventListener("click", async (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-menu],[data-tool]");
+    if (!button) return;
+    const action = button.dataset.menu ?? button.dataset.tool;
+    if (!action || action === "menu") return;
+    const node = button.closest<HTMLElement>(".node");
+    if (!node) return;
+    const result = activeResult(state.snapshot, node.id);
+    if (!result) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    try {
+      if (action === "favorite") {
+        if (result.assetId) await runtime.favorite(result.assetId, true);
+        api.showToast("Favoritado");
+        return;
+      }
+      if (action === "download") {
+        if (result.assetUrl) {
+          const link = document.createElement("a");
+          link.href = result.assetUrl;
+          link.download = "";
+          link.click();
+        }
+        return;
+      }
+      const mapped = action === "reuse" ? "variation" : action === "addPrompt" ? "reference" : action === "animate" ? "animate" : null;
+      if (!mapped) {
+        api.showToast("Ação ainda não conectada");
+        return;
+      }
+      state = await runtime.actOnResult(result, mapped);
+      refresh();
+      api.showToast(mapped === "variation" ? "Variação preparada" : mapped === "reference" ? "Incluído no comando" : "Animação preparada");
+    } catch (error) {
+      console.error("v42 result action", error);
+      api.showToast("Ação não concluída");
+    }
+  }, true);
 }
 
 void start();
