@@ -16,7 +16,10 @@ describe("Canvas v42 isolated preview", () => {
 
   it("has its own standalone preview entrypoint", () => {
     expect(html).toContain('/src/client/canvas-v42/preview.tsx');
-    expect(preview).toContain("<CanvasV42Page />");
+    expect(preview).toContain("<CanvasV42Page");
+    expect(preview).toContain("initialSnapshot={snapshot}");
+    expect(preview).toContain("onSnapshotChange={onSnapshotChange}");
+    expect(preview).toContain("persistenceLabel={status}");
   });
 
   it("preserves the approved v42 shell and composer", () => {
