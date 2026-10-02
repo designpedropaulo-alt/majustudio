@@ -3,7 +3,15 @@ import type { ImageGenerationConfig } from "../../shared/image-generation-config
 import { executeCanvasImageGeneration, type GenerationExecutionStatus } from "../generation-client";
 import { canvasBoardToV42, mergeV42IntoCanvasBoard, type V42BoardSnapshot } from "./canvas-v42-adapter";
 
-type ImageExecutor = typeof executeCanvasImageGeneration;
+type ImageExecutor = (args: {
+  projectId: string;
+  sourceNodeId: string;
+  board: CanvasBoard;
+  onStatus?: (status: GenerationExecutionStatus) => void;
+}) => Promise<{
+  board: CanvasBoard;
+  job: { id: string; providerKey?: string };
+}>;
 
 export type V42ImageGenerationInput = {
   projectId: string;
