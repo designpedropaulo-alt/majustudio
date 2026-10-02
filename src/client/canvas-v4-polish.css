@@ -16,6 +16,26 @@
   box-shadow:0 14px 34px rgba(0,0,0,.09) !important;
 }
 
+/* The selected generator owns the composer position. Keep the creation panel
+   under the node instead of opening beside it. Chrome's anchor positioning
+   also follows the transformed/zoomed Canvas node without duplicating layout math. */
+.canvasPage.contextualCanvas .canvasNode.selected {
+  anchor-name:--maju-selected-canvas-node;
+}
+.canvasPage.contextualCanvas .canvasComposerInspector.canvasV4Composer {
+  position-anchor:--maju-selected-canvas-node;
+  left:anchor(--maju-selected-canvas-node left) !important;
+  top:calc(anchor(--maju-selected-canvas-node bottom) + 10px) !important;
+}
+
+/* Starting a connector is not the same as opening generation settings.
+   The draft edge exists only while the user is dragging a connection, so hide
+   contextual creation controls for that interaction and restore them afterward. */
+.canvasPage.contextualCanvas:has(.canvasEdgeDraft) .canvasComposerInspector.canvasV4Composer,
+.canvasPage.contextualCanvas:has(.canvasEdgeDraft) .canvasMediaContextBar {
+  display:none !important;
+}
+
 .canvasPage.contextualCanvas .canvasV4PromptRow { gap:8px !important; }
 .canvasPage.contextualCanvas .canvasV4PromptRow .canvasTextarea.compact {
   min-height:56px !important;
