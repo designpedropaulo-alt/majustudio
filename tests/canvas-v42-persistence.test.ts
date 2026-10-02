@@ -5,14 +5,14 @@ const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
 const store = fs.readFileSync("src/client/canvas-v42/canvas-v42-store.ts", "utf8");
 const adapter = fs.readFileSync("src/client/canvas-v42/canvas-v42-adapter.ts", "utf8");
 const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
+const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 
 describe("isolated v42 persistence", () => {
   it("requires explicit projectId before using real persistence", () => {
     expect(preview).toContain('const projectId = params.get("projectId")?.trim() || ""');
     expect(preview).toContain('if (!projectId) return <CanvasV42ApprovedPreview />');
-    expect(preview).toContain('return <ConnectedPreview projectId={projectId} />');
-    expect(preview).toContain('function ConnectedPreview({ projectId }');
-    expect(preview).toContain("if (!baseRef.current || generationBusyRef.current) return");
+    expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
+    expect(bridge).toContain("if (!projectId.trim()) throw new Error(\"v42_croqui_project_required\")");
   });
 
   it("uses the canonical Canvas API endpoints", () => {
