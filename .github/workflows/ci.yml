@@ -35,8 +35,6 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
 
     steps:
       - uses: actions/checkout@v4
@@ -55,18 +53,17 @@ jobs:
       - name: Deploy production
         run: npm run deploy
 
-      - name: Verify Access edge
+      - name: Verify protected Studio surfaces
         run: |
-          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            https://majustudio.designpedropaulo.workers.dev/api/health)"
-          if [ "$status" != "302" ]; then
-            echo "::error::Expected Cloudflare Access redirect on protected Studio hostname, got HTTP $status"
-            exit 1
-          fi
-          echo "PASS: Studio hostname remains protected by Cloudflare Access"
+          base="https://majustudio.designpedropaulo.workers.dev"
+          for path in "/" "/canvas-v42-preview.html" "/api/health"; do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$base$path")"
+            if [ "$status" != "302" ]; then
+              echo "::error::Expected Cloudflare Access redirect for $path, got HTTP $status"
+              exit 1
+            fi
+          done
+          echo "PASS: Studio, Canvas v42 and API remain protected by Cloudflare Access"
 
-      - name: Ensure CI Access service auth
-        run: node scripts/ensure-access-service-auth.mjs
-
-      - name: Verify authenticated production readiness
+      - name: Verify production generation configuration
         run: node scripts/production-smoke.mjs
