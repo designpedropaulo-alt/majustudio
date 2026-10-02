@@ -156,12 +156,20 @@ export function mergeV42IntoCanvasBoard(snapshot: V42BoardSnapshot, base: Canvas
   const editedNodes = snapshot.nodes.map((item) => {
     const existing = baseNodeMap.get(item.id);
     const template = existing ?? makeCanvasNodeFromV42(item);
+    const activeUpload = item.kind === "upload"
+      ? item.results[Math.min(Math.max(0, item.activeResultIndex), Math.max(0, item.results.length - 1))]
+      : undefined;
     return {
       ...template,
       x: item.x,
       y: item.y,
       text: item.prompt,
       title: item.title || template.title,
+      ...(item.kind === "upload" && activeUpload ? {
+        assetId: activeUpload.assetId,
+        assetUrl: activeUpload.assetUrl,
+        assetMediaKind: activeUpload.mediaKind,
+      } : {}),
       referenceItems: item.kind === "multiref"
         ? item.refs
             .filter((ref) => ref.assetId && ref.assetUrl)
