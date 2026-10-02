@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import "./canvas-v42.css";
 
 type NodeKind = "image" | "video" | "upload" | "dna" | "prompt" | "multiref";
+type Variant = { id: string; tone: number };
 type CanvasNode = {
   id: string;
   kind: NodeKind;
@@ -9,15 +10,25 @@ type CanvasNode = {
   y: number;
   prompt?: string;
   refs?: string[];
+  variants?: Variant[];
+  activeVariant?: number;
+  status?: "empty" | "loading" | "ready";
+  progress?: number;
 };
 type Edge = { id: string; source: string; target: string };
 type Point = { x: number; y: number };
+type DragState = { id: string; start: Point; origins: Record<string, Point> };
+type PaletteDrag = { kind: NodeKind; pointer: Point } | null;
+
+type View = { x: number; y: number; zoom: number };
 
 const NODE_W = 142;
 const NODE_H = 236;
+const PROMPT_W = 250;
+const PROMPT_H = 240;
 
 function uid(prefix: string) {
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function kindLabel(kind: NodeKind) {
@@ -29,6 +40,21 @@ function kindLabel(kind: NodeKind) {
   return "Múltiplas refs";
 }
 
+function nodeSize(node: CanvasNode) {
+  if (node.kind === "prompt") return { width: PROMPT_W, height: PROMPT_H };
+  if (node.kind === "multiref" && (node.refs?.length ?? 0) > 0) {
+    const count = (node.refs?.length ?? 0) + 1;
+    const cols = count <= 4 ? 2 : count <= 9 ? 3 : 4;
+    const rows = Math.ceil(count / cols);
+    return { width: cols === 2 ? 300 : cols === 3 ? 390 : 500, height: 52 + rows * 108 + Math.max(0, rows - 1) * 10 + 16 };
+  }
+  return { width: NODE_W, height: NODE_H };
+}
+
+function intersects(a: DOMRect, b: DOMRect) {
+  return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+}
+
 export function CanvasV42Page() {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
@@ -37,54 +63,82 @@ export function CanvasV42Page() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mode, setMode] = useState<"image" | "video">("image");
   const [prompt, setPrompt] = useState("");
-  const [drag, setDrag] = useState<null | { id: string; start: Point; origin: Point }>(null);
-  const [connection, setConnection] = useState<null | { source: string; pointer: Point }>(null);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [connection, setConnection] = useState<null | { source: string; pointer: Point; magnetTarget?: string }>(null);
+  const [paletteDrag, setPaletteDrag] = useState<PaletteDrag>(null);
+  const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
+  const [marquee, setMarquee] = useState<null | { start: Point; current: Point; additive: boolean }>(null);
+  const [viewerNodeId, setViewerNodeId] = useState<string | null>(null);
 
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+  const viewerNode = viewerNodeId ? nodeMap.get(viewerNodeId) ?? null : null;
+
+  function viewportPoint(clientX: number, clientY: number) {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
+  }
+
+  function worldPoint(clientX: number, clientY: number) {
+    const p = viewportPoint(clientX, clientY);
+    return { x: (p.x - view.x) / view.zoom, y: (p.y - view.y) / view.zoom };
+  }
 
   function createNode(kind: NodeKind, point?: Point) {
     const viewport = viewportRef.current?.getBoundingClientRect();
-    const baseX = point?.x ?? Math.max(24, ((viewport?.width ?? 900) - NODE_W) / 2 - 160 + nodes.length * 18);
-    const baseY = point?.y ?? 110 + (nodes.length % 4) * 22;
+    const fallback = {
+      x: Math.max(24, (((viewport?.width ?? 900) / view.zoom) - NODE_W) / 2 - view.x / view.zoom - 160 + nodes.length * 18),
+      y: 110 + (nodes.length % 4) * 22,
+    };
+    const base = point ?? fallback;
     const node: CanvasNode = {
       id: uid(kind),
       kind,
-      x: baseX,
-      y: baseY,
+      x: base.x,
+      y: base.y,
       refs: kind === "multiref" ? [] : undefined,
       prompt: kind === "prompt" ? "" : undefined,
+      status: kind === "dna" ? "ready" : "empty",
+      variants: kind === "dna" ? [{ id: uid("variant"), tone: 1 }] : undefined,
+      activeVariant: 0,
     };
     setNodes((current) => [...current, node]);
     setSelected(new Set([node.id]));
     setPaletteOpen(false);
+    return node.id;
   }
 
   function beginDrag(event: React.PointerEvent, node: CanvasNode) {
     if ((event.target as HTMLElement).closest("button,input,textarea")) return;
+    event.stopPropagation();
+
+    let nextSelected = selected;
     if (event.shiftKey) {
-      setSelected((current) => {
-        const next = new Set(current);
-        next.has(node.id) ? next.delete(node.id) : next.add(node.id);
-        return next;
-      });
+      nextSelected = new Set(selected);
+      nextSelected.has(node.id) ? nextSelected.delete(node.id) : nextSelected.add(node.id);
+      setSelected(nextSelected);
     } else if (!selected.has(node.id)) {
-      setSelected(new Set([node.id]));
+      nextSelected = new Set([node.id]);
+      setSelected(nextSelected);
     }
-    setDrag({ id: node.id, start: { x: event.clientX, y: event.clientY }, origin: { x: node.x, y: node.y } });
+
+    const ids = nextSelected.has(node.id) ? [...nextSelected] : [node.id];
+    const origins: Record<string, Point> = {};
+    nodes.forEach((item) => {
+      if (ids.includes(item.id)) origins[item.id] = { x: item.x, y: item.y };
+    });
+
+    setDrag({ id: node.id, start: { x: event.clientX, y: event.clientY }, origins });
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }
 
   function moveDrag(event: React.PointerEvent) {
     if (!drag) return;
-    const dx = event.clientX - drag.start.x;
-    const dy = event.clientY - drag.start.y;
-    const selectedIds = selected.has(drag.id) ? selected : new Set([drag.id]);
+    const dx = (event.clientX - drag.start.x) / view.zoom;
+    const dy = (event.clientY - drag.start.y) / view.zoom;
     setNodes((current) => current.map((node) => {
-      if (!selectedIds.has(node.id)) return node;
-      if (node.id === drag.id) return { ...node, x: Math.max(8, drag.origin.x + dx), y: Math.max(8, drag.origin.y + dy) };
-      return { ...node, x: Math.max(8, node.x + dx), y: Math.max(8, node.y + dy) };
+      const origin = drag.origins[node.id];
+      return origin ? { ...node, x: origin.x + dx, y: origin.y + dy } : node;
     }));
-    setDrag({ ...drag, start: { x: event.clientX, y: event.clientY }, origin: { x: drag.origin.x + dx, y: drag.origin.y + dy } });
   }
 
   function endDrag() {
@@ -94,12 +148,22 @@ export function CanvasV42Page() {
   function organize() {
     const gapX = 28;
     const gapY = 28;
-    const cols = 4;
-    setNodes((current) => current.map((node, index) => ({
-      ...node,
-      x: 34 + (index % cols) * (NODE_W + gapX),
-      y: 34 + Math.floor(index / cols) * (NODE_H + gapY),
-    })));
+    const maxWidth = Math.max(760, ((viewportRef.current?.clientWidth ?? 1100) - 80) / view.zoom);
+    let x = 34;
+    let y = 34;
+    let rowH = 0;
+    setNodes((current) => current.map((node) => {
+      const size = nodeSize(node);
+      if (x + size.width > maxWidth) {
+        x = 34;
+        y += rowH + gapY;
+        rowH = 0;
+      }
+      const next = { ...node, x, y };
+      x += size.width + gapX;
+      rowH = Math.max(rowH, size.height);
+      return next;
+    }));
   }
 
   function addRef(nodeId: string) {
@@ -110,124 +174,262 @@ export function CanvasV42Page() {
 
   function startConnection(event: React.PointerEvent, nodeId: string) {
     event.stopPropagation();
-    const rect = viewportRef.current?.getBoundingClientRect();
-    setConnection({ source: nodeId, pointer: { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) } });
+    setConnection({ source: nodeId, pointer: worldPoint(event.clientX, event.clientY) });
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function magneticTarget(clientX: number, clientY: number, source: string) {
+    const candidates = [...document.querySelectorAll<HTMLElement>(".v42Node")].filter((el) => el.dataset.nodeId !== source);
+    let best: { id: string; d: number } | null = null;
+    for (const el of candidates) {
+      const port = el.querySelector<HTMLElement>(".v42Port.in");
+      if (!port) continue;
+      const r = port.getBoundingClientRect();
+      const d = Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2));
+      if (d < 74 && (!best || d < best.d)) best = { id: el.dataset.nodeId!, d };
+    }
+    return best?.id;
   }
 
   function updateConnection(event: React.PointerEvent) {
     if (!connection) return;
-    const rect = viewportRef.current?.getBoundingClientRect();
-    setConnection({ ...connection, pointer: { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) } });
+    const target = magneticTarget(event.clientX, event.clientY, connection.source);
+    if (target) {
+      const node = nodeMap.get(target);
+      if (node) {
+        const a = anchor(node, "left");
+        setConnection({ ...connection, pointer: a, magnetTarget: target });
+        return;
+      }
+    }
+    setConnection({ ...connection, pointer: worldPoint(event.clientX, event.clientY), magnetTarget: undefined });
   }
 
   function finishConnection(event: React.PointerEvent) {
     if (!connection) return;
-    const target = (document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId;
+    const direct = (document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId;
+    const target = connection.magnetTarget ?? direct;
     if (target && target !== connection.source) {
-      setEdges((current) => [...current, { id: uid("edge"), source: connection.source, target }]);
+      setEdges((current) => current.some((edge) => edge.source === connection.source && edge.target === target)
+        ? current
+        : [...current, { id: uid("edge"), source: connection.source, target }]);
     }
     setConnection(null);
   }
 
   function anchor(node: CanvasNode, side: "left" | "right") {
-    const width = node.kind === "prompt" ? 250 : node.kind === "multiref" && (node.refs?.length ?? 0) > 0 ? Math.min(500, 250 + Math.floor(((node.refs?.length ?? 1) - 1) / 4) * 80) : NODE_W;
-    const height = node.kind === "prompt" ? 240 : NODE_H;
-    return { x: side === "right" ? node.x + width : node.x, y: node.y + height / 2 };
+    const size = nodeSize(node);
+    return { x: side === "right" ? node.x + size.width : node.x, y: node.y + size.height / 2 };
   }
+
+  function runNode(nodeId: string, quantity = 1) {
+    setNodes((current) => current.map((node) => node.id === nodeId ? { ...node, status: "loading", progress: 1 } : node));
+    let progress = 1;
+    const timer = window.setInterval(() => {
+      progress = Math.min(100, progress + Math.max(5, Math.round(Math.random() * 17)));
+      setNodes((current) => current.map((node) => node.id === nodeId ? { ...node, progress } : node));
+      if (progress >= 100) {
+        window.clearInterval(timer);
+        const variants = Array.from({ length: quantity }, (_, index) => ({ id: uid("variant"), tone: (index % 6) + 1 }));
+        setNodes((current) => current.map((node) => node.id === nodeId
+          ? { ...node, status: "ready", progress: 100, variants, activeVariant: 0 }
+          : node));
+      }
+    }, 90);
+  }
+
+  function submitComposer() {
+    if (!prompt.trim()) return;
+    const id = createNode(mode);
+    setPrompt("");
+    window.setTimeout(() => runNode(id, 1), 40);
+  }
+
+  function startPaletteDrag(event: React.PointerEvent, kind: NodeKind) {
+    event.preventDefault();
+    event.stopPropagation();
+    setPaletteDrag({ kind, pointer: viewportPoint(event.clientX, event.clientY) });
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function movePaletteDrag(event: React.PointerEvent) {
+    if (!paletteDrag) return;
+    setPaletteDrag({ ...paletteDrag, pointer: viewportPoint(event.clientX, event.clientY) });
+  }
+
+  function endPaletteDrag(event: React.PointerEvent) {
+    if (!paletteDrag) return;
+    const world = worldPoint(event.clientX, event.clientY);
+    createNode(paletteDrag.kind, { x: world.x - NODE_W / 2, y: world.y - 24 });
+    setPaletteDrag(null);
+  }
+
+  function beginMarquee(event: React.PointerEvent) {
+    if (event.target !== event.currentTarget) return;
+    const p = viewportPoint(event.clientX, event.clientY);
+    if (!event.shiftKey) setSelected(new Set());
+    setMarquee({ start: p, current: p, additive: event.shiftKey });
+  }
+
+  function moveMarquee(event: React.PointerEvent) {
+    if (!marquee || !viewportRef.current) return;
+    const p = viewportPoint(event.clientX, event.clientY);
+    const left = Math.min(marquee.start.x, p.x);
+    const top = Math.min(marquee.start.y, p.y);
+    const right = Math.max(marquee.start.x, p.x);
+    const bottom = Math.max(marquee.start.y, p.y);
+    const viewport = viewportRef.current.getBoundingClientRect();
+    const box = new DOMRect(viewport.left + left, viewport.top + top, right - left, bottom - top);
+    const hits = [...document.querySelectorAll<HTMLElement>(".v42Node")]
+      .filter((el) => intersects(box, el.getBoundingClientRect()))
+      .map((el) => el.dataset.nodeId!)
+      .filter(Boolean);
+    setSelected((current) => new Set([...(marquee.additive ? current : []), ...hits]));
+    setMarquee({ ...marquee, current: p });
+  }
+
+  function endMarquee() {
+    setMarquee(null);
+  }
+
+  function onWheel(event: React.WheelEvent) {
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const px = event.clientX - (rect?.left ?? 0);
+      const py = event.clientY - (rect?.top ?? 0);
+      const nextZoom = Math.max(.35, Math.min(2.2, view.zoom * Math.exp(-event.deltaY * .004)));
+      const worldX = (px - view.x) / view.zoom;
+      const worldY = (py - view.y) / view.zoom;
+      setView({ x: px - worldX * nextZoom, y: py - worldY * nextZoom, zoom: nextZoom });
+    } else {
+      setView((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
+    }
+  }
+
+  const marqueeStyle = marquee ? {
+    left: Math.min(marquee.start.x, marquee.current.x),
+    top: Math.min(marquee.start.y, marquee.current.y),
+    width: Math.abs(marquee.current.x - marquee.start.x),
+    height: Math.abs(marquee.current.y - marquee.start.y),
+  } : undefined;
 
   return (
     <div className="v42Page">
       <header className="v42Topbar">
         <button className="v42Brand" type="button">MAJUSTUDIO</button>
         <div className="v42Project">Canvas v42 isolado</div>
-        <div className="v42TopRight"><span>Preview seguro</span></div>
+        <div className="v42TopRight"><span>Preview seguro</span><span>{Math.round(view.zoom * 100)}%</span></div>
       </header>
 
       <main
         ref={viewportRef}
         className="v42Viewport"
-        onPointerMove={(event) => { moveDrag(event); updateConnection(event); }}
-        onPointerUp={(event) => { endDrag(); finishConnection(event); }}
-        onPointerDown={(event) => {
-          if (event.target === event.currentTarget) setSelected(new Set());
-        }}
+        onWheel={onWheel}
+        onPointerMove={(event) => { moveDrag(event); updateConnection(event); movePaletteDrag(event); moveMarquee(event); }}
+        onPointerUp={(event) => { endDrag(); finishConnection(event); endPaletteDrag(event); endMarquee(); }}
+        onPointerDown={beginMarquee}
       >
-        <svg className="v42Edges" aria-hidden="true">
-          {edges.map((edge) => {
-            const source = nodeMap.get(edge.source);
-            const target = nodeMap.get(edge.target);
-            if (!source || !target) return null;
-            const a = anchor(source, "right");
-            const b = anchor(target, "left");
-            const dx = Math.max(60, Math.abs(b.x - a.x) * .5);
-            return <path key={edge.id} d={`M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`} />;
-          })}
-          {connection && (() => {
-            const source = nodeMap.get(connection.source);
-            if (!source) return null;
-            const a = anchor(source, "right");
-            const b = connection.pointer;
-            const dx = Math.max(60, Math.abs(b.x - a.x) * .5);
-            return <path className="draft" d={`M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`} />;
-          })()}
-        </svg>
+        <div className="v42World" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
+          <svg className="v42Edges" aria-hidden="true">
+            {edges.map((edge) => {
+              const source = nodeMap.get(edge.source);
+              const target = nodeMap.get(edge.target);
+              if (!source || !target) return null;
+              const a = anchor(source, "right");
+              const b = anchor(target, "left");
+              const dx = Math.max(60, Math.abs(b.x - a.x) * .5);
+              return <path key={edge.id} d={`M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`} />;
+            })}
+            {connection && (() => {
+              const source = nodeMap.get(connection.source);
+              if (!source) return null;
+              const a = anchor(source, "right");
+              const b = connection.pointer;
+              const dx = Math.max(60, Math.abs(b.x - a.x) * .5);
+              return <path className="draft" d={`M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`} />;
+            })()}
+          </svg>
 
-        {nodes.map((node) => (
-          <article
-            key={node.id}
-            data-node-id={node.id}
-            className={`v42Node v42Node-${node.kind} ${selected.has(node.id) ? "selected" : ""}`}
-            style={{ left: node.x, top: node.y }}
-            onPointerDown={(event) => beginDrag(event, node)}
-          >
-            <button className="v42Port in" type="button" aria-label="Entrada" />
-            <button className="v42Port out" type="button" aria-label="Saída" onPointerDown={(event) => startConnection(event, node.id)}>＋</button>
+          {nodes.map((node) => {
+            const ready = node.status === "ready" && (node.variants?.length ?? 0) > 0;
+            const active = node.variants?.[node.activeVariant ?? 0];
+            return (
+              <article
+                key={node.id}
+                data-node-id={node.id}
+                className={`v42Node v42Node-${node.kind} ${selected.has(node.id) ? "selected" : ""} ${connection?.magnetTarget === node.id ? "magnet" : ""}`}
+                style={{ left: node.x, top: node.y, ...nodeSize(node) }}
+                onPointerDown={(event) => beginDrag(event, node)}
+                onDoubleClick={() => node.kind === "multiref" && (node.refs?.length ?? 0) > 0 && setViewerNodeId(node.id)}
+              >
+                <button className="v42Port in" type="button" aria-label="Entrada">＋</button>
+                <button className="v42Port out" type="button" aria-label="Saída" onPointerDown={(event) => startConnection(event, node.id)}>＋</button>
 
-            {node.kind === "prompt" ? (
-              <textarea
-                className="v42PromptNodeInput"
-                value={node.prompt ?? ""}
-                placeholder="Digite o prompt aqui..."
-                onChange={(event) => setNodes((current) => current.map((item) => item.id === node.id ? { ...item, prompt: event.target.value } : item))}
-              />
-            ) : node.kind === "multiref" ? (
-              (node.refs?.length ?? 0) === 0 ? (
-                <button className="v42EmptyMedia" type="button" onClick={() => addRef(node.id)}>
-                  <span className="v42EmptyIcon">↑</span>
-                  <strong>Múltiplas refs</strong>
-                  <small>Clique para adicionar imagens</small>
-                </button>
-              ) : (
-                <div className="v42RefGroup">
-                  <div className="v42RefGroupHead"><strong>Múltiplas refs</strong><span>{node.refs?.length}</span></div>
-                  <div className="v42RefGrid">
-                    {node.refs?.map((ref, index) => <div key={ref} className={`v42Ref ref${(index % 6) + 1}`} />)}
-                    <button className="v42RefAdd" type="button" onClick={() => addRef(node.id)}>＋<span>Adicionar</span></button>
+                {node.kind === "prompt" ? (
+                  <textarea
+                    className="v42PromptNodeInput"
+                    value={node.prompt ?? ""}
+                    placeholder="Digite o prompt aqui..."
+                    onChange={(event) => setNodes((current) => current.map((item) => item.id === node.id ? { ...item, prompt: event.target.value } : item))}
+                  />
+                ) : node.kind === "multiref" ? (
+                  (node.refs?.length ?? 0) === 0 ? (
+                    <button className="v42EmptyMedia" type="button" onClick={() => addRef(node.id)}>
+                      <span className="v42EmptyIcon">↑</span>
+                      <strong>Múltiplas refs</strong>
+                      <small>Clique para adicionar imagens</small>
+                    </button>
+                  ) : (
+                    <div className="v42RefGroup">
+                      <div className="v42RefGroupHead"><strong>Múltiplas refs</strong><span>{node.refs?.length}</span></div>
+                      <div className="v42RefGrid">
+                        {node.refs?.map((ref, index) => <div key={ref} className={`v42Ref ref${(index % 6) + 1}`} />)}
+                        <button className="v42RefAdd" type="button" onClick={() => addRef(node.id)}>＋<span>Adicionar</span></button>
+                      </div>
+                    </div>
+                  )
+                ) : ready ? (
+                  <div className={`v42ReadyMedia tone${active?.tone ?? 1}`}>
+                    <div className="v42MediaToolbar"><button type="button">♡</button><button type="button">↻</button><button type="button">•••</button></div>
+                    {(node.variants?.length ?? 0) > 1 && <button className="v42VariantBadge" type="button">x{node.variants?.length}</button>}
+                    {(node.variants?.length ?? 0) > 1 && (
+                      <div className="v42VariantPanel">
+                        {node.variants?.map((variant, index) => (
+                          <button key={variant.id} className={`tone${variant.tone} ${index === (node.activeVariant ?? 0) ? "active" : ""}`} type="button" onClick={() => setNodes((current) => current.map((item) => item.id === node.id ? { ...item, activeVariant: index } : item))} />
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </div>
-              )
-            ) : (
-              <button className={`v42EmptyMedia kind-${node.kind}`} type="button">
-                <span className="v42EmptyIcon">{node.kind === "video" ? "▶" : node.kind === "dna" ? "◎" : node.kind === "image" ? "▧" : "↑"}</span>
-                <strong>{kindLabel(node.kind)}</strong>
-                {node.kind !== "dna" && <small>{node.kind === "upload" ? "Suba um arquivo" : "Node vazio"}</small>}
-              </button>
-            )}
-          </article>
-        ))}
+                ) : node.status === "loading" ? (
+                  <div className="v42LoadingMedia"><span>{node.progress ?? 1}%</span></div>
+                ) : (
+                  <button className={`v42EmptyMedia kind-${node.kind}`} type="button" onClick={() => (node.kind === "image" || node.kind === "video") && runNode(node.id, 1)}>
+                    <span className="v42EmptyIcon">{node.kind === "video" ? "▶" : node.kind === "dna" ? "◎" : node.kind === "image" ? "▧" : "↑"}</span>
+                    <strong>{kindLabel(node.kind)}</strong>
+                    {node.kind !== "dna" && <small>{node.kind === "upload" ? "Suba um arquivo" : "Clique para testar"}</small>}
+                  </button>
+                )}
+              </article>
+            );
+          })}
+        </div>
 
+        {marquee && <div className="v42Marquee" style={marqueeStyle} />}
         <button className="v42Organize" type="button" onClick={organize}>Organizar</button>
 
-        {paletteOpen && (
+        {paletteOpen && !paletteDrag && (
           <section className="v42Palette" onPointerDown={(event) => event.stopPropagation()}>
             {(["upload", "image", "video", "prompt", "multiref", "dna"] as NodeKind[]).map((kind) => (
-              <button key={kind} type="button" onClick={() => createNode(kind)}>
+              <button key={kind} type="button" onClick={() => createNode(kind)} onPointerDown={(event) => startPaletteDrag(event, kind)}>
                 <span>{kind === "video" ? "▶" : kind === "dna" ? "◎" : kind === "prompt" ? "✎" : kind === "multiref" ? "▦" : kind === "image" ? "▧" : "↑"}</span>
                 <strong>{kindLabel(kind)}</strong>
               </button>
             ))}
           </section>
         )}
+
+        {paletteDrag && <div className="v42PaletteGhost" style={{ left: paletteDrag.pointer.x, top: paletteDrag.pointer.y }}>{kindLabel(paletteDrag.kind)}</div>}
 
         <section className="v42Composer" onPointerDown={(event) => event.stopPropagation()}>
           <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="O que você quer criar?" />
@@ -241,11 +443,20 @@ export function CanvasV42Page() {
             </div>
             <div className="v42ComposerRight">
               <button className="v42Summary" type="button">{mode === "image" ? "Imagem · 4:5 · 2K · x1" : "Vídeo · 9:16 · 720p · 8s · x1"}</button>
-              <button className="v42Send" type="button" disabled={!prompt.trim()} onClick={() => createNode(mode)}>→</button>
+              <button className="v42Send" type="button" disabled={!prompt.trim()} onClick={submitComposer}>→</button>
             </div>
           </div>
         </section>
       </main>
+
+      {viewerNode && (
+        <div className="v42ViewerOverlay" onPointerDown={(event) => event.target === event.currentTarget && setViewerNodeId(null)}>
+          <section className="v42Viewer">
+            <div className="v42ViewerHead"><strong>Múltiplas referências</strong><button type="button" onClick={() => setViewerNodeId(null)}>×</button></div>
+            <div className="v42ViewerGrid">{viewerNode.refs?.map((ref, index) => <div key={ref} className={`v42Ref ref${(index % 6) + 1}`} />)}</div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
