@@ -41,12 +41,14 @@ describe("Canvas v42 approved canonical source", () => {
     expect(html).toContain('id="prompt"');
   });
 
-  it("keeps the visual preview as a literal-source loader, not a React redraw", () => {
+  it("keeps the visual preview as a literal-source loader with only the approved prompt drag runtime patch", () => {
     const preview = fs.readFileSync("canvas-v42-preview.html", "utf8");
     expect(preview).toContain(EXPECTED_SHA256);
     expect(preview).toContain('fetch("/v42-approved/source-00.b64")');
     expect(preview).toContain('new DecompressionStream("gzip")');
-    expect(preview).toContain("document.write(html)");
+    expect(preview).toContain("v42_prompt_drag_patch_target_missing");
+    expect(preview).toContain("const patchedHtml = html.replace(promptDragSource, promptDragPatched)");
+    expect(preview).toContain("document.write(patchedHtml)");
     expect(preview).not.toContain("preview.tsx");
   });
 });
