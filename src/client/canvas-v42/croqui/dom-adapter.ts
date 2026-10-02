@@ -19,6 +19,8 @@ export type CroquiApi = {
   getEdges(): Array<{ id: string; source: string; target: string }>;
   getCreateState(): { mode: "image" | "video"; prompt: string; config: Record<string, unknown> };
   getManualConfig(nodeId: string): Record<string, unknown> | null;
+  getActiveManualNodeId(): string | null;
+  closeManualComposer(): void;
   showToast(message: string): void;
   setBusy(busy: boolean): void;
   resolveNode(nodeId: string, results: V42Result[]): void;
