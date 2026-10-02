@@ -78,16 +78,15 @@ describe("Canvas v42 real image generation", () => {
     expect(output.board.nodes.find((item) => item.id === "g1")?.imageGenerationConfig).toMatchObject({ resolution: "2K", aspectRatio: "4:5" });
   });
 
-  it("keeps real generation isolated behind an explicit projectId", () => {
+  it("keeps real generation isolated behind an explicit projectId and croqui bridge", () => {
     const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
     const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
-    const bridge = fs.readFileSync("src/client/canvas-v42/canvas-v42-generation.ts", "utf8");
-    expect(preview).toContain('if (!projectId) return <CanvasV42ApprovedPreview />');
-    expect(preview).toContain('return <ConnectedPreview projectId={projectId} />');
-    expect(preview).toContain("onGenerateImage={baseBoard ? onGenerateImage : undefined}");
+    const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
+    expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
+    expect(preview).toContain("bridge.generateImage({");
     expect(preview).toContain("generationBusyRef.current");
     expect(page).toContain('target?.kind === "image" && onGenerateImage');
-    expect(bridge).toContain("executeCanvasImageGeneration");
+    expect(bridge).toContain("executeV42ImageGeneration");
     expect(bridge).not.toContain("executeCanvasVideoReplication");
   });
 });
