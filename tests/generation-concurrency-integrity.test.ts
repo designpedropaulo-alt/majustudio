@@ -19,21 +19,21 @@ describe("generation concurrency integrity", () => {
     }
   });
 
-  it("appends result nodes and edges atomically instead of replacing the full Canvas snapshot", () => {
-    expect(append).toContain("json_insert(board_json");
-    expect(append).toContain("'$.nodes[#]'");
-    expect(append).toContain("'$.edges[#]'");
+  it("updates only the originating Canvas node at completion instead of replacing the full Canvas snapshot", () => {
+    expect(append).toContain("json_set(");
+    expect(append).toContain("json_each(board_json,'$.nodes')");
+    expect(append).toContain("WHERE json_extract(value,'$.id')=?2");
     for (const route of routes) {
-      expect(route).toContain("appendGeneratedCanvasResult");
+      expect(route).toContain("replaceGeneratedCanvasSource");
       expect(route).not.toContain("JSON.stringify(next), finishedAt");
     }
   });
 
-  it("keeps result persistence, Canvas append and job completion in the same D1 batch", () => {
+  it("keeps result persistence, inline Canvas update and job completion in the same D1 batch", () => {
     for (const route of routes) {
       expect(route).toContain("await env.DB.batch([");
       expect(route).toContain("INSERT INTO generation_results");
-      expect(route).toContain("appendGeneratedCanvasResult(env.DB");
+      expect(route).toContain("replaceGeneratedCanvasSource(env.DB");
       expect(route).toContain("SET status='succeeded'");
     }
   });
