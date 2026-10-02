@@ -54,9 +54,9 @@ describe("Canvas result visual projection", () => {
   });
 
   it("attaches xN image variations to the projected latest result only", () => {
-    const old = { ...node("old", "result_image"), assetId: "asset-old", assetUrl: "/media/old" };
-    const newest = { ...node("new", "result_image"), assetId: "asset-new", assetUrl: "/media/new" };
-    const nodes = [node("generator", "image"), old, newest];
+    const old: CanvasNode = { ...node("old", "result_image"), assetId: "asset-old", assetUrl: "/media/old" };
+    const newest: CanvasNode = { ...node("new", "result_image"), assetId: "asset-new", assetUrl: "/media/new" };
+    const nodes: CanvasNode[] = [node("generator", "image"), old, newest];
     const edges: CanvasEdge[] = [
       { id: "old-edge", source: "generator", target: "old", role: "result" },
       { id: "new-edge", source: "generator", target: "new", role: "result" },
