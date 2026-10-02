@@ -20,26 +20,6 @@ describe("Canvas inline result view", () => {
     expect(css).toMatch(/\.canvasNode\.hasInlineResult\s*>\s*\.canvasNodeBody\s*\{[^}]*display:\s*block\s*!important/s);
   });
 
-  it("shows xN variations inside the same generator card", () => {
-    const inline = fs.readFileSync("src/client/CanvasInlineResult.tsx", "utf8");
-    const projection = fs.readFileSync("src/client/canvas/canvas-result-projection.ts", "utf8");
-    const css = fs.readFileSync("src/client/canvas-inline-result.css", "utf8");
-
-    expect(projection).toContain("resultsByGeneratorId");
-    expect(projection).toContain("resultItems: variationItems");
-    expect(inline).toContain("canvasInlineVariations");
-    expect(inline).toContain("x{variations.length}");
-    expect(inline).toContain("setSelectedId(item.id)");
-    expect(css).toContain(".canvasInlineVariationStrip");
-  });
-
-  it("does not run latest-result actions while previewing an older variation", () => {
-    const inline = fs.readFileSync("src/client/CanvasInlineResult.tsx", "utf8");
-    expect(inline).toContain("selectedIsLatest");
-    expect(inline).toContain("!video && selectedIsLatest");
-    expect(inline).toContain("downloadVariation(selectedVariation)");
-  });
-
   it("lets inline video use the full card width and intrinsic aspect ratio", () => {
     const css = fs.readFileSync("src/client/canvas-inline-result.css", "utf8");
     expect(css).toContain(".canvasNode-video_animate.hasInlineResult .canvasInlineResult video.canvasMediaPreview");

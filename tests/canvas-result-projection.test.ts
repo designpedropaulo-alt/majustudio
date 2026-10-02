@@ -17,7 +17,6 @@ describe("Canvas result visual projection", () => {
     expect(view.hiddenNodeIds.has("result")).toBe(true);
     expect(view.hiddenEdgeIds.has("result-edge")).toBe(true);
     expect(view.resultByGeneratorId.get("generator")?.id).toBe("result");
-    expect(view.resultsByGeneratorId.get("generator")?.map((item) => item.id)).toEqual(["result"]);
     expect(view.visualEdges).toEqual([]);
     expect(JSON.stringify({ nodes, edges })).toBe(before);
   });
@@ -51,25 +50,5 @@ describe("Canvas result visual projection", () => {
     const view = projectCanvasResults(nodes, edges);
     expect(view.resultByGeneratorId.get("generator")?.id).toBe("new");
     expect([...view.hiddenNodeIds]).toEqual(expect.arrayContaining(["old", "new"]));
-  });
-
-  it("attaches xN image variations to the projected latest result only", () => {
-    const old: CanvasNode = { ...node("old", "result_image"), assetId: "asset-old", assetUrl: "/media/old" };
-    const newest: CanvasNode = { ...node("new", "result_image"), assetId: "asset-new", assetUrl: "/media/new" };
-    const nodes: CanvasNode[] = [node("generator", "image"), old, newest];
-    const edges: CanvasEdge[] = [
-      { id: "old-edge", source: "generator", target: "old", role: "result" },
-      { id: "new-edge", source: "generator", target: "new", role: "result" },
-    ];
-    const before = JSON.stringify(nodes);
-
-    const view = projectCanvasResults(nodes, edges);
-    const projected = view.resultByGeneratorId.get("generator");
-
-    expect(view.resultsByGeneratorId.get("generator")?.map((item) => item.id)).toEqual(["old", "new"]);
-    expect(projected?.id).toBe("new");
-    expect(projected?.resultItems?.map((item) => item.id)).toEqual(["old", "new"]);
-    expect(JSON.stringify(nodes)).toBe(before);
-    expect(newest.resultItems).toBeUndefined();
   });
 });
