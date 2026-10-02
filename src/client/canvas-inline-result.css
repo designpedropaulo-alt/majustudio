@@ -1,3 +1,7 @@
+.canvasPage.contextualCanvas .canvasNode.hasInlineResult > .canvasCompactSummary {
+  display: none !important;
+}
+
 .canvasPage.contextualCanvas .canvasNode.hasInlineResult > .canvasNodeBody {
   display: block !important;
   padding: 3px 12px 12px !important;
