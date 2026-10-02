@@ -176,12 +176,20 @@ window.__V42_CROQUI_API__ = {
   }
 };
 `;
-      const closeScript = "\n<\/script>\n</body>";
-      if (!patchedHtml.includes(closeScript)) throw new Error("v42_runtime_injection_target_missing");
-      patchedHtml = patchedHtml.replace(
-        closeScript,
-        `${runtimeExposure}\n<\/script>\n<script type="module" src="/assets/croqui-runtime.js"><\/script>\n</body>`,
-      );
+      const lowerHtml = patchedHtml.toLowerCase();
+      const bodyCloseIndex = lowerHtml.lastIndexOf("</body>");
+      const scriptCloseIndex = bodyCloseIndex >= 0
+        ? lowerHtml.lastIndexOf("<\/script>", bodyCloseIndex)
+        : -1;
+      if (scriptCloseIndex < 0 || bodyCloseIndex < 0 || scriptCloseIndex > bodyCloseIndex) {
+        throw new Error("v42_runtime_injection_target_missing");
+      }
+      patchedHtml =
+        patchedHtml.slice(0, scriptCloseIndex) +
+        runtimeExposure +
+        patchedHtml.slice(scriptCloseIndex, bodyCloseIndex) +
+        `\n<script type="module" src="/assets/croqui-runtime.js"><\/script>\n` +
+        patchedHtml.slice(bodyCloseIndex);
       document.open();
       document.write(patchedHtml);
       document.close();
