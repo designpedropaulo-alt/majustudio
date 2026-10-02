@@ -10,7 +10,7 @@ type ImageExecutor = (args: {
   onStatus?: (status: GenerationExecutionStatus) => void;
 }) => Promise<{
   board: CanvasBoard;
-  job: { id: string; providerKey?: string };
+  job: { id: string; providerKey?: string | null };
 }>;
 
 export type V42ImageGenerationInput = {
