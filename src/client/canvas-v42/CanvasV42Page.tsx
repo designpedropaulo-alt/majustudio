@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { V42BoardSnapshot, V42Kind, V42Ref, V42Result } from "./canvas-v42-adapter";
+import type { V42UploadedAsset } from "./canvas-v42-upload";
 import "./canvas-v42.css";
 
 type NodeKind = V42Kind;
@@ -31,11 +32,13 @@ type ImageGenerationRequest = {
   snapshot: V42BoardSnapshot;
   onStatus: (status: GenerationStatus) => void;
 };
+type UploadTarget = { nodeId: string; mode: "upload" | "references" } | null;
 
 type Props = {
   initialSnapshot?: V42BoardSnapshot | null;
   onSnapshotChange?: (snapshot: V42BoardSnapshot) => void;
   onGenerateImage?: (request: ImageGenerationRequest) => Promise<V42BoardSnapshot>;
+  onUploadFiles?: (files: File[]) => Promise<V42UploadedAsset[]>;
   persistenceLabel?: string;
 };
 
@@ -89,8 +92,9 @@ function intersects(a: DOMRect, b: DOMRect) {
   return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
 }
 
-export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGenerateImage, persistenceLabel = "Preview seguro" }: Props) {
+export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGenerateImage, onUploadFiles, persistenceLabel = "Preview seguro" }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const initial = useRef(initialSnapshot);
   const [nodes, setNodes] = useState<CanvasNode[]>(() => initial.current?.nodes.map(mapSnapshotNode) ?? []);
   const [edges, setEdges] = useState<Edge[]>(() => initial.current?.edges ?? []);
@@ -105,6 +109,8 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGene
   const [marquee, setMarquee] = useState<null | { start: Point; current: Point; additive: boolean }>(null);
   const [viewerNodeId, setViewerNodeId] = useState<string | null>(null);
   const [nodeComposer, setNodeComposer] = useState<NodeComposer>(null);
+  const [uploadTarget, setUploadTarget] = useState<UploadTarget>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
 
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const viewerNode = viewerNodeId ? nodeMap.get(viewerNodeId) ?? null : null;
@@ -171,7 +177,7 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGene
   }
 
   function beginDrag(event: React.PointerEvent, node: CanvasNode) {
-    if ((event.target as HTMLElement).closest("button,input,textarea")) return;
+    if ((event.target as HTMLElement).closest("button,input,textarea,video")) return;
     event.stopPropagation();
     let nextSelected = selected;
     if (event.shiftKey) {
@@ -212,8 +218,57 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGene
     }));
   }
 
-  function addRef(nodeId: string) {
-    setNodes((current) => current.map((node) => node.id === nodeId ? { ...node, refs: [...node.refs, { id: uid("ref") }] } : node));
+  function pickFiles(nodeId: string, mode: UploadTarget extends infer _T ? "upload" | "references" : never) {
+    if (uploadBusy) return;
+    setUploadTarget({ nodeId, mode });
+    window.setTimeout(() => {
+      if (!uploadInputRef.current) return;
+      uploadInputRef.current.value = "";
+      uploadInputRef.current.click();
+    }, 0);
+  }
+
+  async function handlePickedFiles(event: React.ChangeEvent<HTMLInputElement>) {
+    const target = uploadTarget;
+    const selectedFiles = Array.from(event.target.files ?? []);
+    if (!target || !selectedFiles.length) return;
+    const files = target.mode === "references" ? selectedFiles.filter((file) => file.type.startsWith("image/")) : selectedFiles.slice(0, 1);
+    if (!files.length) return;
+
+    setUploadBusy(true);
+    setNodes((current) => current.map((node) => node.id === target.nodeId ? { ...node, stage: "Enviando para R2…", ...(target.mode === "upload" ? { status: "loading" as const, progress: 12 } : {}) } : node));
+    try {
+      const assets = onUploadFiles
+        ? await onUploadFiles(files)
+        : files.map((file) => ({ id: uid("local"), assetId: uid("local_asset"), assetUrl: URL.createObjectURL(file), mediaKind: file.type.startsWith("video/") ? "video" as const : "image" as const, name: file.name }));
+
+      setNodes((current) => current.map((node) => {
+        if (node.id !== target.nodeId) return node;
+        if (target.mode === "references") {
+          const existing = new Set(node.refs.map((ref) => ref.assetId));
+          const refs = assets.filter((asset) => asset.mediaKind === "image" && !existing.has(asset.assetId))
+            .map((asset) => ({ id: `ref_${asset.assetId}`, assetId: asset.assetId, assetUrl: asset.assetUrl }));
+          return { ...node, refs: [...node.refs, ...refs], stage: undefined };
+        }
+        const asset = assets[0];
+        if (!asset) return { ...node, status: "empty", progress: undefined, stage: "Upload sem resultado" };
+        return {
+          ...node,
+          status: "ready",
+          progress: 100,
+          stage: "Upload concluído",
+          activeVariant: 0,
+          variants: [{ id: `upload_${asset.assetId}`, assetId: asset.assetId, assetUrl: asset.assetUrl, mediaKind: asset.mediaKind, tone: 1 }],
+        };
+      }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha no upload";
+      setNodes((current) => current.map((node) => node.id === target.nodeId ? { ...node, ...(target.mode === "upload" ? { status: "empty" as const, progress: undefined } : {}), stage: message } : node));
+    } finally {
+      setUploadBusy(false);
+      setUploadTarget(null);
+      event.target.value = "";
+    }
   }
 
   function startConnection(event: React.PointerEvent, nodeId: string) {
@@ -411,12 +466,13 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGene
 
               {node.kind === "prompt" ? <textarea className="v42PromptNodeInput" value={node.prompt} placeholder="Digite o prompt aqui..."
                 onChange={(event) => setNodes((current) => current.map((item) => item.id === node.id ? { ...item, prompt: event.target.value } : item))} />
-              : node.kind === "multiref" ? node.refs.length === 0 ? <button className="v42EmptyMedia" type="button" onClick={() => addRef(node.id)}>
+              : node.kind === "multiref" ? node.refs.length === 0 ? <button className="v42EmptyMedia" type="button" onClick={() => pickFiles(node.id, "references")}>
                   <span className="v42EmptyIcon">↑</span><strong>Múltiplas refs</strong><small>Clique para adicionar imagens</small></button>
                 : <div className="v42RefGroup"><div className="v42RefGroupHead"><strong>Múltiplas refs</strong><span>{node.refs.length}</span></div>
                   <div className="v42RefGrid">{node.refs.map((ref, index) => ref.assetUrl ? <img key={ref.id} className="v42Ref" src={ref.assetUrl} alt="" /> : <div key={ref.id} className={`v42Ref ref${(index % 6) + 1}`} />)}
-                  <button className="v42RefAdd" type="button" onClick={() => addRef(node.id)}>＋<span>Adicionar</span></button></div></div>
-              : ready ? <div className={`v42ReadyMedia tone${active?.tone ?? 1}`} style={active?.assetUrl ? { backgroundImage: `url(${active.assetUrl})` } : undefined}>
+                  <button className="v42RefAdd" type="button" onClick={() => pickFiles(node.id, "references")}>＋<span>Adicionar</span></button></div></div>
+              : ready ? <div className={`v42ReadyMedia tone${active?.tone ?? 1}`} style={active?.assetUrl && active.mediaKind !== "video" ? { backgroundImage: `url(${active.assetUrl})` } : undefined}>
+                  {active?.assetUrl && active.mediaKind === "video" && <video src={active.assetUrl} controls playsInline style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }} />}
                   <div className="v42MediaToolbar"><button type="button">♡</button><button type="button">↻</button><button type="button">•••</button></div>
                   {node.variants.length > 1 && <button className="v42VariantBadge" type="button">x{node.variants.length}</button>}
                   {node.variants.length > 1 && <div className="v42VariantPanel">{node.variants.map((variant, index) => <button key={variant.id}
@@ -424,7 +480,7 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGene
                     type="button" onClick={() => setNodes((current) => current.map((item) => item.id === node.id ? { ...item, activeVariant: index } : item))} />)}</div>}
                 </div>
               : node.status === "loading" ? <div className="v42LoadingMedia"><span>{node.progress ?? 1}%</span></div>
-              : <button className={`v42EmptyMedia kind-${node.kind}`} type="button" onClick={() => openNodeComposer(node)}>
+              : <button className={`v42EmptyMedia kind-${node.kind}`} type="button" onClick={() => node.kind === "upload" ? pickFiles(node.id, "upload") : openNodeComposer(node)}>
                   <span className="v42EmptyIcon">{node.kind === "video" ? "▶" : node.kind === "dna" ? "◎" : node.kind === "image" ? "▧" : "↑"}</span>
                   <strong>{kindLabel(node.kind)}</strong>{node.kind !== "dna" && <small>{node.kind === "upload" ? "Suba um arquivo" : "Clique para configurar"}</small>}</button>}
             </article>;
@@ -439,6 +495,9 @@ export function CanvasV42Page({ initialSnapshot = null, onSnapshotChange, onGene
             onClick={() => createNode(kind)} onPointerDown={(event) => startPaletteDrag(event, kind)}><span>{kind === "video" ? "▶" : kind === "dna" ? "◎" : kind === "prompt" ? "✎" : kind === "multiref" ? "▦" : kind === "image" ? "▧" : "↑"}</span><strong>{kindLabel(kind)}</strong></button>)}
         </section>}
         {paletteDrag && <div className="v42PaletteGhost" style={{ left: paletteDrag.pointer.x, top: paletteDrag.pointer.y }}>{kindLabel(paletteDrag.kind)}</div>}
+
+        <input ref={uploadInputRef} type="file" hidden accept={uploadTarget?.mode === "references" ? "image/*" : "image/*,video/*"}
+          multiple={uploadTarget?.mode === "references"} onChange={(event) => { void handlePickedFiles(event); }} />
 
         <section className={`v42Composer ${nodeComposer ? "nodeMode" : ""}`} onPointerDown={(event) => event.stopPropagation()}>
           <textarea value={nodeComposer ? nodeComposer.prompt : prompt}
