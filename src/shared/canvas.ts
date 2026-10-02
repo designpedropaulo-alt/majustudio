@@ -333,7 +333,7 @@ export function parseCanvasBoard(value: unknown): CanvasBoard | null {
     viewport: {
       x: typeof viewport.x === "number" && Number.isFinite(viewport.x) ? viewport.x : 0,
       y: typeof viewport.y === "number" && Number.isFinite(viewport.y) ? viewport.y : 0,
-      zoom: Math.max(0.65, Math.min(1.6, rawZoom)),
+      zoom: Math.max(0.65, Math.min(1, rawZoom)),
     },
     nodes,
     edges,
