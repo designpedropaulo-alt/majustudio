@@ -9,6 +9,7 @@ const sourceRoots = ["src"];
 const entrypoints = [
   "src/client/main.tsx",
   "src/client/canvas-image-viewer.ts",
+  "src/client/canvas-v42/preview.tsx",
   "src/server/entry.ts",
 ];
 const sourceExempt = new Set(["src/vite-env.d.ts"]);
