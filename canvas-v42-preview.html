@@ -15,6 +15,8 @@
     (async () => {
       const expected = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e";
       const expectedBytes = 129801;
+      const connected = Boolean(new URLSearchParams(location.search).get("projectId")?.trim());
+      window.__V42_CONNECTED__ = connected;
       const parts = await Promise.all([
         fetch("/v42-approved/source-00.b64").then(r => { if (!r.ok) throw new Error("source-00"); return r.text(); }),
         fetch("/v42-approved/source-01.b64").then(r => { if (!r.ok) throw new Error("source-01"); return r.text(); }),
@@ -40,7 +42,140 @@
       const promptDragSource = "      || node.classList.contains('standardMedia')\n      || node.classList.contains('promptNode')\n      || node.classList.contains('multiRefNode'))\n      ? preview\n      : head;";
       const promptDragPatched = "      || node.classList.contains('standardMedia')\n      || node.classList.contains('multiRefNode'))\n      ? preview\n      : head;";
       if (!html.includes(promptDragSource)) throw new Error("v42_prompt_drag_patch_target_missing");
-      const patchedHtml = html.replace(promptDragSource, promptDragPatched);
+
+      let patchedHtml = html.replace(promptDragSource, promptDragPatched);
+      patchedHtml = patchedHtml.replace(
+        "send.addEventListener('click', runGenerationDemo);",
+        "if(!window.__V42_CONNECTED__) send.addEventListener('click', runGenerationDemo);",
+      );
+      patchedHtml = patchedHtml.replace(
+        "nodeGenerateArrow.addEventListener('click',()=>{",
+        "if(!window.__V42_CONNECTED__) nodeGenerateArrow.addEventListener('click',()=>{",
+      );
+      patchedHtml = patchedHtml.replace(
+        "    let refs=[];",
+        "    let refs=Array.isArray(def.refs)?[...def.refs]:[];",
+      );
+
+      const runtimeExposure = `
+window.__V42_CROQUI_API__ = {
+  clearCanvas(){
+    canvas.querySelectorAll('.node').forEach(node=>node.remove());
+    edges.forEach(edge=>edge.path?.remove());
+    edges=[];
+    edgeLayer.querySelectorAll('path').forEach(path=>path.remove());
+    manualConfigs.clear();
+    nodeVariants.clear();
+    selectedNodes.clear();
+    nodeCounter=1;
+  },
+  setAssets(next){
+    assets.splice(0,assets.length,...next);
+    selected=assets[0]||null;
+    if(selected) selectAsset(selected,false);
+    render();
+    const data=filtered();
+    [...list.querySelectorAll('.asset')].forEach((el,index)=>{
+      const item=data[index];
+      const thumb=el.querySelector('.thumb');
+      if(item?.url && thumb){
+        thumb.style.backgroundImage=\`url("\${item.url.replace(/"/g,'%22')}")\`;
+        thumb.style.backgroundSize='cover';
+        thumb.style.backgroundPosition='center';
+      }
+    });
+  },
+  createRuntimeNode(def,x,y,id){
+    const node=createNode(def,x,y);
+    const previousId=node.id;
+    if(id && id!==previousId){
+      if(manualConfigs.has(previousId)){
+        const value=manualConfigs.get(previousId);
+        manualConfigs.delete(previousId);
+        manualConfigs.set(id,value);
+      }
+      if(nodeVariants.has(previousId)){
+        const value=nodeVariants.get(previousId);
+        nodeVariants.delete(previousId);
+        nodeVariants.set(id,value);
+      }
+      node.id=id;
+    }
+    return node;
+  },
+  createRuntimeEdge(sourceId,targetId,id){
+    const source=document.getElementById(sourceId);
+    const target=document.getElementById(targetId);
+    if(!source||!target||source===target) return;
+    const path=svgEl('path',{class:'edgePath',id:id||\`edge_\${edgeCounter++}\`});
+    edgeLayer.appendChild(path);
+    edges.push({source,target,path});
+    updateEdges();
+  },
+  getEdges(){
+    return edges.filter(edge=>edge.source?.id&&edge.target?.id).map(edge=>({id:edge.path?.id||\`edge_\${Math.random()}\`,source:edge.source.id,target:edge.target.id}));
+  },
+  getCreateState(){
+    return {mode:currentCreateMode,prompt:prompt.value,config:{...createConfig[currentCreateMode]}};
+  },
+  getManualConfig(nodeId){
+    const value=manualConfigs.get(nodeId);
+    return value?{...value}:null;
+  },
+  showToast,
+  setBusy(busy){
+    isGenerating=busy;
+    send.classList.toggle('loading',busy);
+    send.classList.toggle('ready',!busy);
+  },
+  resolveNode(nodeId,results){
+    const node=document.getElementById(nodeId);
+    if(!node||!results?.length) return;
+    const type=node.dataset.type;
+    const preview=node.querySelector('.nodePreview');
+    if(!preview) return;
+    node.classList.remove('empty','manualMedia','standardMedia','uploadReady','dnaReady','generating');
+    node.classList.add('mediaOnly','resultTile','sameNodeGenerated','ready');
+    node.classList.toggle('imageTile',type==='image');
+    node.classList.toggle('videoTile',type==='video');
+    preview.classList.add('filled',type);
+    if(!node.querySelector('.mediaToolbar')) node.insertAdjacentHTML('beforeend',buildMediaToolbarHTML());
+    if(results.length>1 && !node.querySelector('.nodeVariantToggle')){
+      const variants=results.map((_,index)=>({index:index+1,cls:\`sim\${(index%4)+1}\`,active:index===results.length-1}));
+      nodeVariants.set(node.id,variants);
+      node.insertAdjacentHTML('beforeend',\`<button class="nodeVariantToggle" type="button">x\${results.length}</button>\`);
+      node.insertAdjacentHTML('beforeend',buildVariantPanelHTML(variants));
+      bindVariantPanel(node);
+    }
+    bindQuickActions(node);
+  },
+  decorateMedia(nodeId,result){
+    if(!result?.assetUrl) return;
+    const node=document.getElementById(nodeId);
+    const preview=node?.querySelector('.nodePreview');
+    if(!preview) return;
+    preview.innerHTML='';
+    const media=document.createElement(result.mediaKind==='video'?'video':'img');
+    media.src=result.assetUrl;
+    media.style.width='100%';
+    media.style.height='100%';
+    media.style.objectFit='cover';
+    media.style.display='block';
+    if(media.tagName==='VIDEO'){
+      media.muted=true;
+      media.loop=true;
+      media.playsInline=true;
+    }
+    preview.appendChild(media);
+  }
+};
+`;
+      const closeScript = "\n</script>\n</body>";
+      if (!patchedHtml.includes(closeScript)) throw new Error("v42_runtime_injection_target_missing");
+      patchedHtml = patchedHtml.replace(
+        closeScript,
+        `${runtimeExposure}\n</script>\n<script type="module" src="/assets/croqui-runtime.js"></script>\n</body>`,
+      );
       document.open();
       document.write(patchedHtml);
       document.close();
