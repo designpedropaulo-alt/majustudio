@@ -13,6 +13,13 @@ describe("Canvas inline result view", () => {
     expect(canvas).not.toContain("coalesceLegacyCanvasResults");
   });
 
+  it("replaces the generator placeholder visually once an inline result exists", () => {
+    const css = fs.readFileSync("src/client/canvas-inline-result.css", "utf8");
+    expect(css).toContain(".canvasNode.hasInlineResult > .canvasCompactSummary");
+    expect(css).toMatch(/\.canvasNode\.hasInlineResult\s*>\s*\.canvasCompactSummary\s*\{[^}]*display:\s*none\s*!important/s);
+    expect(css).toMatch(/\.canvasNode\.hasInlineResult\s*>\s*\.canvasNodeBody\s*\{[^}]*display:\s*block\s*!important/s);
+  });
+
   it("does not replace the stable server-side generator-to-result persistence contract", () => {
     const append = fs.readFileSync("src/server/generation-canvas-append.ts", "utf8");
     const image = fs.readFileSync("src/server/generation-execution-routes.ts", "utf8");
