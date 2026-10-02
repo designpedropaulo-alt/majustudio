@@ -5,6 +5,7 @@ import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } f
 const params = new URLSearchParams(window.location.search);
 const projectId = (params.get("projectId") ?? "").trim();
 const api = window.__V42_CROQUI_API__ as CroquiApi | undefined;
+const NAVIGATION_KEY = "majustudio-navigation-v1";
 
 function mapAssets(state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>): CroquiAsset[] {
   const mapped: CroquiAsset[] = state.resources.assets.map((asset) => {
@@ -45,6 +46,29 @@ function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | n
   return node.results[node.activeResultIndex] ?? node.results.at(-1) ?? null;
 }
 
+async function bindProjectChrome() {
+  try {
+    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
+    if (response.ok) {
+      const payload = await response.json() as { project?: { name?: string } };
+      const projectName = payload.project?.name?.trim();
+      if (projectName) {
+        const label = document.querySelector<HTMLElement>(".project strong");
+        if (label) label.textContent = projectName;
+      }
+    }
+  } catch (error) {
+    console.error("v42 project chrome", error);
+  }
+
+  const back = [...document.querySelectorAll<HTMLButtonElement>(".topBtn")]
+    .find((button) => button.textContent?.trim() === "Voltar");
+  back?.addEventListener("click", () => {
+    localStorage.setItem(NAVIGATION_KEY, JSON.stringify({ page: "projects", projectId: null }));
+    window.location.assign("/");
+  });
+}
+
 async function start() {
   if (!api || !projectId) return;
   const runtime = new V42CroquiRuntimeBridge(projectId);
@@ -54,6 +78,7 @@ async function start() {
     api.setAssets(mapAssets(state));
   };
   refresh();
+  await bindProjectChrome();
   api.showToast("Projeto conectado");
 
   let timer = 0;
@@ -139,7 +164,7 @@ async function start() {
       return;
     }
     try {
-      let snapshot = readCroquiSnapshot(api, state.snapshot);
+      const snapshot = readCroquiSnapshot(api, state.snapshot);
       state = await runtime.saveSnapshot(snapshot);
       const quantity = Math.max(1, Math.min(4, Number(config.count ?? 1))) as 1 | 2 | 3 | 4;
       state = await runtime.generateImage({
