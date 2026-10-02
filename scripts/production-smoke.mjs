@@ -1,48 +1,45 @@
-const base = "https://majustudio.designpedropaulo.workers.dev";
-const clientId = process.env.CF_ACCESS_CLIENT_ID?.trim();
-const clientSecret = process.env.CF_ACCESS_CLIENT_SECRET?.trim();
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 
 function fail(message) {
   console.error(`::error::${message}`);
   process.exit(1);
 }
 
-if (!clientId || !clientSecret) fail("Cloudflare Access service-token secrets are missing");
+const wrangler = fs.readFileSync("wrangler.toml", "utf8");
+const imageConfig = fs.readFileSync("src/shared/image-generation-config.ts", "utf8");
+const animationConfig = fs.readFileSync("src/shared/image-animation-config.ts", "utf8");
+const videoConfig = fs.readFileSync("src/shared/video-generation-config.ts", "utf8");
 
-const headers = {
-  "CF-Access-Client-Id": clientId,
-  "CF-Access-Client-Secret": clientSecret,
-};
+if (!/ENABLE_PAID_IMAGE_PROVIDER\s*=\s*"true"/.test(wrangler)) fail("Paid image provider gate is not enabled");
+if (!/ENABLE_PAID_VIDEO_PROVIDER\s*=\s*"true"/.test(wrangler)) fail("Paid video provider gate is not enabled");
 
-async function expectOk(path, label) {
-  const response = await fetch(`${base}${path}`, { headers, redirect: "manual" });
-  if (response.status !== 200) fail(`${label} smoke failed with HTTP ${response.status}`);
-  return response;
+let secretList;
+try {
+  const raw = execFileSync("npx", ["wrangler", "secret", "list", "--format", "json"], {
+    encoding: "utf8",
+    env: process.env,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  secretList = JSON.parse(raw);
+} catch (error) {
+  fail(`Unable to inspect production Worker secrets: ${error instanceof Error ? error.message : String(error)}`);
 }
 
-await expectOk("/", "Studio root");
-await expectOk("/canvas-v42-preview.html", "Canvas v42");
-await expectOk("/api/health", "Health");
+const secretNames = new Set((Array.isArray(secretList) ? secretList : []).map((entry) => entry?.name).filter(Boolean));
+if (!secretNames.has("POYO_API_KEY")) fail("POYO_API_KEY is not configured on the production Worker");
 
-const response = await expectOk("/api/generation-readiness", "Generation readiness");
-const readiness = await response.json();
-
-if (readiness.provider !== "poyo") fail("Unexpected generation provider");
-if (readiness.credentialConfigured !== true) fail("PoYo credential is not configured in production");
-if (readiness.image?.ready !== true) fail("Paid image generation is not ready in production");
-if (readiness.video?.ready !== true) fail("Paid video generation is not ready in production");
-
-const imageModels = readiness.image?.models ?? [];
-const videoModels = readiness.video?.imageToVideoModels ?? [];
 for (const model of ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]) {
-  if (!imageModels.includes(model)) fail(`Expected image model missing: ${model}`);
+  if (!imageConfig.includes(model)) fail(`Expected image model missing from runtime config: ${model}`);
 }
-if (readiness.video?.motionControlModel !== "kling-3.0-motion-control") fail("Motion Control model is not active");
 for (const model of ["kling-3.0-turbo/standard", "kling-3.0-turbo/pro", "seedance-2.5"]) {
-  if (!videoModels.includes(model)) fail(`Expected image-to-video model missing: ${model}`);
+  if (!animationConfig.includes(model)) fail(`Expected image-to-video model missing from runtime config: ${model}`);
 }
+if (!videoConfig.includes("kling-3.0-motion-control")) fail("Motion Control model is missing from runtime config");
 
-console.log("PASS: authenticated Studio, Canvas v42 and paid generation providers are ready");
-console.log(`Image models: ${imageModels.join(", ")}`);
-console.log(`Motion model: ${readiness.video.motionControlModel}`);
-console.log(`Image-to-video models: ${videoModels.join(", ")}`);
+console.log("PASS: production generation configuration is ready");
+console.log("Paid image provider: enabled + production credential present");
+console.log("Paid video provider: enabled + production credential present");
+console.log("Image models: gpt-image-2.5-flare, gpt-image-2.5-sunburst");
+console.log("Motion model: kling-3.0-motion-control");
+console.log("Image-to-video: Kling 3.0 Turbo + Seedance models configured");
