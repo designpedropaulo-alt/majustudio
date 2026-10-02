@@ -18,6 +18,16 @@ describe("collapsed Canvas group edge routing", () => {
     expect(routed!.source.x).toBeLessThan(routed!.target.x);
   });
 
+  it("uses the nearest horizontal faces when the source is physically to the right", () => {
+    const reversedNodes = [node("source", 700, 100), node("target", 100, 100)];
+    const reversedSizes = { source: { width: 190, height: 140 }, target: { width: 190, height: 140 } };
+    const edge: CanvasEdge = { id: "edge-reversed", source: "source", target: "target", role: "reference" };
+    const routed = canvasEdgeAnchors({ edge, nodes: reversedNodes, groups: [], sizes: reversedSizes });
+    expect(routed?.source.x).toBe(700);
+    expect(routed?.target.x).toBe(290);
+    expect(routed!.source.x).toBeGreaterThan(routed!.target.x);
+  });
+
   it("hides edges completely internal to one collapsed group", () => {
     const edge: CanvasEdge = { id: "edge-internal", source: "a", target: "b", role: "reference" };
     expect(canvasEdgeAnchors({ edge, nodes, groups, sizes })?.internalCollapsed).toBe(true);
