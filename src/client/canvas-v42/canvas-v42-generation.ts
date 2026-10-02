@@ -3,6 +3,8 @@ import type { ImageGenerationConfig } from "../../shared/image-generation-config
 import { executeCanvasImageGeneration, type GenerationExecutionStatus } from "../generation-client";
 import { canvasBoardToV42, mergeV42IntoCanvasBoard, type V42BoardSnapshot } from "./canvas-v42-adapter";
 
+type ImageExecutor = typeof executeCanvasImageGeneration;
+
 export type V42ImageGenerationInput = {
   projectId: string;
   sourceNodeId: string;
@@ -25,7 +27,10 @@ const DEFAULT_V42_IMAGE_CONFIG: ImageGenerationConfig = {
   aspectRatio: "4:5",
 };
 
-export async function executeV42ImageGeneration(input: V42ImageGenerationInput): Promise<V42ImageGenerationOutput> {
+export async function executeV42ImageGeneration(
+  input: V42ImageGenerationInput,
+  executor: ImageExecutor = executeCanvasImageGeneration,
+): Promise<V42ImageGenerationOutput> {
   if (!input.projectId.trim()) throw new Error("v42_generation_project_required");
   const visualNode = input.snapshot.nodes.find((node) => node.id === input.sourceNodeId);
   if (!visualNode || visualNode.kind !== "image") throw new Error("v42_generation_image_node_required");
@@ -44,7 +49,7 @@ export async function executeV42ImageGeneration(input: V42ImageGenerationInput):
 
   for (let index = 0; index < input.quantity; index += 1) {
     const completedBefore = index;
-    const execution = await executeCanvasImageGeneration({
+    const execution = await executor({
       projectId: input.projectId,
       sourceNodeId: input.sourceNodeId,
       board,
