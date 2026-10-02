@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CanvasBoard, CanvasNode } from "../src/shared/canvas";
 import type { V42BoardSnapshot } from "../src/client/canvas-v42/canvas-v42-adapter";
 
-const executeCanvasImageGeneration = vi.fn();
-vi.mock("../src/client/generation-client", () => ({ executeCanvasImageGeneration }));
+const mocks = vi.hoisted(() => ({ executeCanvasImageGeneration: vi.fn() }));
+vi.mock("../src/client/generation-client", () => ({ executeCanvasImageGeneration: mocks.executeCanvasImageGeneration }));
 
 import { executeV42ImageGeneration } from "../src/client/canvas-v42/canvas-v42-generation";
 
@@ -23,7 +23,7 @@ function node(id: string, kind: CanvasNode["kind"]): CanvasNode {
   };
 }
 
-beforeEach(() => executeCanvasImageGeneration.mockReset());
+beforeEach(() => mocks.executeCanvasImageGeneration.mockReset());
 
 describe("Canvas v42 real image generation", () => {
   it("runs xN sequentially on the same generator and keeps every result", async () => {
@@ -40,7 +40,7 @@ describe("Canvas v42 real image generation", () => {
       edges: [],
     };
 
-    executeCanvasImageGeneration.mockImplementation(async ({ board, sourceNodeId }: { board: CanvasBoard; sourceNodeId: string }) => {
+    mocks.executeCanvasImageGeneration.mockImplementation(async ({ board, sourceNodeId }: { board: CanvasBoard; sourceNodeId: string }) => {
       const count = board.nodes.filter((item) => item.kind === "result_image").length + 1;
       const resultId = `r${count}`;
       const result: CanvasNode = {
@@ -68,10 +68,10 @@ describe("Canvas v42 real image generation", () => {
       baseBoard,
     });
 
-    expect(executeCanvasImageGeneration).toHaveBeenCalledTimes(3);
-    expect(executeCanvasImageGeneration.mock.calls[0][0].board.nodes.filter((item: CanvasNode) => item.kind === "result_image")).toHaveLength(0);
-    expect(executeCanvasImageGeneration.mock.calls[1][0].board.nodes.filter((item: CanvasNode) => item.kind === "result_image")).toHaveLength(1);
-    expect(executeCanvasImageGeneration.mock.calls[2][0].board.nodes.filter((item: CanvasNode) => item.kind === "result_image")).toHaveLength(2);
+    expect(mocks.executeCanvasImageGeneration).toHaveBeenCalledTimes(3);
+    expect(mocks.executeCanvasImageGeneration.mock.calls[0][0].board.nodes.filter((item: CanvasNode) => item.kind === "result_image")).toHaveLength(0);
+    expect(mocks.executeCanvasImageGeneration.mock.calls[1][0].board.nodes.filter((item: CanvasNode) => item.kind === "result_image")).toHaveLength(1);
+    expect(mocks.executeCanvasImageGeneration.mock.calls[2][0].board.nodes.filter((item: CanvasNode) => item.kind === "result_image")).toHaveLength(2);
     expect(output.snapshot.nodes[0].results.map((item) => item.assetId)).toEqual(["asset-1", "asset-2", "asset-3"]);
     expect(output.board.edges.filter((edge) => edge.role === "result")).toHaveLength(3);
     expect(output.board.nodes.find((item) => item.id === "g1")?.text).toBe("retrato editorial");
