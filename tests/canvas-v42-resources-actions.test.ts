@@ -51,16 +51,19 @@ describe("Canvas v42 real resources", () => {
     expect(animation.board.edges).toContainEqual(expect.objectContaining({ source: "result", target: animation.targetId, role: "anchor" }));
   });
 
-  it("wires resource tabs and real actions into the isolated v42 UI", () => {
+  it("wires resource tabs and real actions through the croqui runtime bridge", () => {
     const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
     const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
+    const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
     expect(page).toContain(">Biblioteca</button>");
     expect(page).toContain(">Resultados</button>");
     expect(page).toContain("resources.dna?.identityBoard");
     expect(page).toContain('resultAction(active, "variation")');
     expect(page).toContain('resultAction(active, "animate")');
     expect(page).toContain("downloadV42Media");
-    expect(preview).toContain("loadV42Resources()");
-    expect(preview).toContain("saveV42Board(projectId, prepared.board)");
+    expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
+    expect(preview).toContain("bridge.actOnResult(result, action)");
+    expect(bridge).toContain("loadV42Resources()");
+    expect(bridge).toContain("saveV42Board(this.projectId, prepared.board)");
   });
 });
