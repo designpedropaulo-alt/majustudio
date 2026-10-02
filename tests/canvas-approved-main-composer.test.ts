@@ -14,9 +14,12 @@ describe("approved Canvas main composer", () => {
     expect(wrapper).toContain("<CanvasMainComposer");
   });
 
-  it("keeps the composer centered at the bottom", () => {
+  it("matches the approved v42 bottom dock geometry", () => {
     expect(css).toMatch(/\.canvasMainComposer\s*\{[\s\S]*?left:\s*50%/);
-    expect(css).toMatch(/\.canvasMainComposer\s*\{[\s\S]*?bottom:\s*28px/);
+    expect(css).toMatch(/\.canvasMainComposer\s*\{[\s\S]*?bottom:\s*30px/);
+    expect(css).toContain("width: min(600px, calc(100vw - 140px))");
+    expect(css).toContain("border-radius: 24px");
+    expect(css).toContain("background: #171717");
     expect(css).toContain("transform: translateX(-50%)");
   });
 
@@ -24,6 +27,22 @@ describe("approved Canvas main composer", () => {
     expect(composer).toContain('document.querySelector<HTMLButtonElement>(".canvasPaletteTrigger")');
     expect(composer).toContain("trigger?.click()");
     expect(composer).toContain("onClick={openCanvasLibrary}");
+  });
+
+  it("uses the approved Imagem/Video switch instead of the discarded Agent chip", () => {
+    expect(composer).toContain('className="canvasMainComposerModeSwitch"');
+    expect(composer).toContain('>Imagem</button>');
+    expect(composer).toContain('>Vídeo</button>');
+    expect(composer).not.toContain("canvasMainComposerAgent");
+    expect(composer).not.toContain(">Agente<");
+    expect(composer).toContain('running ? "" : "→"');
+  });
+
+  it("uses custom MAJUSTUDIO settings controls rather than native selects", () => {
+    expect(composer).toContain("canvasMainComposerSegment");
+    expect(composer).toContain("canvasMainComposerChoice");
+    expect(composer).toContain("canvasMainComposerSettingsDone");
+    expect(composer).not.toContain("<select");
   });
 
   it("uses the real image-generation contract", () => {
