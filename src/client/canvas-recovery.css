@@ -2,6 +2,7 @@
 @import "./canvas-nodes-v3.css";
 @import "./canvas-node-card-polish.css";
 @import "./canvas-zoom.css";
+@import "./canvas/canvas-approved-shell.css";
 
 /* Final graph + overlay ownership.
    Product cards/launcher are owned by canvas-node-card-polish.css.
