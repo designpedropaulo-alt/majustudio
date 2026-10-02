@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { CanvasBoard, CanvasNode } from "../src/shared/canvas";
+import type { GenerationExecutionStatus } from "../src/client/generation-client";
 import type { V42BoardSnapshot } from "../src/client/canvas-v42/canvas-v42-adapter";
 import { executeV42ImageGeneration } from "../src/client/canvas-v42/canvas-v42-generation";
 
@@ -34,7 +35,12 @@ describe("Canvas v42 real image generation", () => {
       edges: [],
     };
 
-    const executor = vi.fn(async (args: Parameters<typeof import("../src/client/generation-client").executeCanvasImageGeneration>[0]) => {
+    const executor = vi.fn(async (args: {
+      projectId: string;
+      sourceNodeId: string;
+      board: CanvasBoard;
+      onStatus?: (status: GenerationExecutionStatus) => void;
+    }) => {
       const { board, sourceNodeId } = args;
       const count = board.nodes.filter((item) => item.kind === "result_image").length + 1;
       const resultId = `r${count}`;
@@ -50,8 +56,7 @@ describe("Canvas v42 real image generation", () => {
           nodes: [...board.nodes, result],
           edges: [...board.edges, { id: `edge-${count}`, source: sourceNodeId, target: resultId, role: "result" as const }],
         },
-        job: { id: `job-${count}`, providerKey: "mock", status: "succeeded" as const },
-        result: result,
+        job: { id: `job-${count}`, providerKey: "mock" },
       };
     });
 
@@ -61,7 +66,7 @@ describe("Canvas v42 real image generation", () => {
       quantity: 3,
       snapshot,
       baseBoard,
-    }, executor as typeof import("../src/client/generation-client").executeCanvasImageGeneration);
+    }, executor);
 
     expect(executor).toHaveBeenCalledTimes(3);
     expect(executor.mock.calls[0][0].board.nodes.filter((item: CanvasNode) => item.kind === "result_image")).toHaveLength(0);
