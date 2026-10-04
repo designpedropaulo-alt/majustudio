@@ -1,34 +1,35 @@
-# Canvas v42 — implementação isolada
+# Canvas v42 — runtime oficial
 
-Esta pasta é a reconstrução do Canvas aprovado no croqui v42.
+Esta pasta contém o Canvas aprovado no croqui v42 e sua integração com o MAJUSTUDIO.
 
-Regras desta branch:
+## Autoridade visual
 
-- não importar nem renderizar `src/client/CanvasPage.tsx` dentro do Canvas v42;
-- não aplicar CSS novo por cima do Canvas legado;
-- não alterar `main`/produção até a validação visual do Canvas v42 isolado;
-- o croqui aprovado é a autoridade visual e de interação;
-- backend, D1, R2, DNA, providers e geração serão ligados depois por adaptadores explícitos;
-- nenhuma migração visual pode depender de classes CSS do Canvas antigo.
+- o croqui v42 aprovado é a autoridade visual e de interação;
+- a integração não deve redesenhar o croqui por cima com CSS legado;
+- o Canvas legado (`src/client/CanvasPage.tsx` e controles/CSS associados) não faz mais parte do runtime;
+- não existe fallback `legacyCanvas` no Studio oficial.
 
-Implementado no primeiro pacote isolado:
+## Integração atual
 
-- shell preto do v42;
-- composer inferior;
-- paleta do botão `+`;
-- nodes de imagem, vídeo, upload, DNA, texto/prompt e múltiplas referências;
-- drag livre;
-- seleção múltipla com Shift;
-- botão Organizar;
-- edges Bézier e criação de conexão;
-- prompt digitado dentro do próprio node;
-- múltiplas referências no mesmo node/grupo adaptável.
+O Canvas v42 é aberto pelo `src/client/main.tsx` quando um projeto é criado ou selecionado. A Home continua sendo a entrada normal do Studio.
 
-Ainda propositalmente fora deste pacote:
+O `croqui/connected-runtime.ts`, apoiado pelo `runtime-bridge.ts` e pelos adaptadores v42, conecta a UI aprovada aos contratos reais do projeto. Hoje ele cobre:
 
-- persistência D1;
-- R2/library;
-- geração real;
-- carregamento das imagens reais de referência;
-- Motion/Image→Video;
-- substituição do Canvas oficial.
+- carregamento do projeto e hidratação do snapshot;
+- persistência/autosave do Canvas;
+- recursos da Biblioteca e DNA Maju canônico;
+- upload de imagem e vídeo, inclusive múltiplas referências;
+- geração real de imagem dentro do node;
+- múltiplas variações no mesmo node;
+- resultados gerados e ações de favorito/download/reuso/referência;
+- preparação da ação de animação;
+- retorno do Canvas para a área de Projetos quando incorporado ao Studio.
+
+Algumas ações que aparecem no croqui podem continuar marcadas como “ainda não conectadas”; isso deve ser resolvido no runtime/adaptadores, preservando o visual aprovado.
+
+## Fronteiras
+
+- backend, D1, R2, DNA, providers e geração permanecem fora do croqui visual e são acessados por adaptadores explícitos;
+- nenhuma funcionalidade nova deve reintroduzir dependência do Canvas legado;
+- provider/modelo não deve ser hardcoded na camada visual quando o contrato compartilhado ou o servidor já é a autoridade;
+- alterações no Canvas precisam preservar os testes de cutover, persistência, roundtrip, integração, upload e geração real do v42.

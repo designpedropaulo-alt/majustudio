@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { extractPoyoCredits, providerStatusFromError, retryAtFromHeader } from "../src/server/provider-account-routes";
 
-describe("PoYo live credits", () => {
+describe("PoYo live credits backend", () => {
   it("parses supported balance response shapes without exposing the API key", () => {
     expect(extractPoyoCredits({ data: { balance: 123.45 } })).toBe(123.45);
     expect(extractPoyoCredits({ data: { available_credits: "88.5" } })).toBe(88.5);
@@ -42,41 +42,5 @@ describe("PoYo live credits", () => {
     expect(route).toContain("provider_balance_cooldown");
     expect(balanceMigration).toContain("CREATE TABLE IF NOT EXISTS provider_balance_cache");
     expect(cooldownMigration).toContain("CREATE TABLE IF NOT EXISTS provider_balance_cooldown");
-  });
-
-  it("queries once, never polls, preserves retryAt with stale balance, and retries only after cooldown expires", () => {
-    const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
-    expect(card).toContain('STORAGE_KEY = "majustudio-provider-balance"');
-    expect(card).toContain('force ? "/api/provider-account?refresh=1" : "/api/provider-account"');
-    expect(card).toContain("setRetryAt(payload.retryAt ? new Date(payload.retryAt) : null)");
-    expect(card).toContain("disabled={loading || coolingDown}");
-    expect(card).toContain("setTimeout(() => setRetryAt(null)");
-    expect(card).not.toContain("setInterval");
-    expect(card).not.toContain("POLL_MS");
-  });
-
-  it("keeps provider CSS independent and gives zoom alignment its own exact grid", () => {
-    const providerCss = fs.readFileSync("src/client/provider-credits.css", "utf8");
-    const zoomCss = fs.readFileSync("src/client/canvas-zoom.css", "utf8");
-    expect(providerCss).not.toContain("canvasZoom");
-    expect(zoomCss).toContain("grid-template-columns: 28px 48px 28px 58px !important");
-    expect(zoomCss).toContain("place-items: center !important");
-    expect(zoomCss).toContain("height: 38px !important");
-  });
-
-  it("renders exactly one balance card as a native React child of Canvas", () => {
-    const main = fs.readFileSync("src/client/main.tsx", "utf8");
-    const canvas = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
-    const card = fs.readFileSync("src/client/ProviderCreditsCard.tsx", "utf8");
-    const html = fs.readFileSync("index.html", "utf8");
-    const entry = fs.readFileSync("src/server/entry.ts", "utf8");
-    expect(canvas).toContain('import { ProviderCreditsCard } from "./ProviderCreditsCard"');
-    expect(canvas).toContain("<ProviderCreditsCard />");
-    expect(main).not.toContain("<ProviderCreditsCard />");
-    expect(card).toContain("Créditos {provider}");
-    expect(card).toContain("data-provider-credits-card");
-    expect(html).not.toContain("poyo-credits-card.ts");
-    expect(entry).toContain('root.route("/api", providerAccountRoutes)');
-    expect(entry).not.toMatch(/poyo/i);
   });
 });

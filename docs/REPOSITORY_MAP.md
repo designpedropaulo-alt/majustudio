@@ -5,39 +5,40 @@ Este documento separa o que roda em produção, o que existe para build/CI, o qu
 ## Runtime de produção
 
 ### Frontend (`src/client`)
-- `main.tsx`: entrada React e navegação.
-- `CanvasPage.tsx`: Canvas e orquestração visual.
-- `CanvasContextInspector.tsx`: inspector contextual compacto.
-- `CanvasUploadControl.tsx`: upload direto de imagem/vídeo e extração de frame.
-- `CanvasBatchUploadControl.tsx`: lotes de referências.
-- `CanvasDnaPreview.tsx`: DNA/Identity Board no Canvas.
-- `CanvasImageAnimationControl.tsx`: animação de imagem.
-- `CanvasMotionTransferControl.tsx`: Motion Transfer.
-- `ProviderCreditsCard.tsx`: saldo do provider com último valor válido persistido no navegador.
-- `generation-client.ts`: chamadas de geração.
-- páginas Home, Projetos, Biblioteca, DNA e mídia preparada.
-- CSS importado pelas entradas/componentes acima.
+- `main.tsx`: entrada React, Home e navegação entre Home, Projetos, Biblioteca e DNA. Ao abrir/criar um projeto, incorpora o Canvas oficial v42.
+- `HomeWorkspace.tsx`: workspace da Home.
+- `LibraryPage.tsx`: Biblioteca.
+- `DNAPage.tsx`: DNA Maju.
+- `canvas-v42/`: implementação do Canvas oficial aprovado.
+- `canvas-v42/croqui/connected-runtime.ts`: liga o croqui v42 aos projetos reais, autosave, uploads, recursos, geração de imagem e ações sobre resultados.
+- `canvas-v42/croqui/runtime-bridge.ts` e adaptadores v42: fronteira explícita entre a UI aprovada e os contratos reais do Studio.
+- `generation-client.ts` e utilitários frontend ainda alcançáveis: contratos de execução/diagnóstico compartilhados com os fluxos ativos.
+- CSS importado pelos entrypoints/componentes atuais.
+
+O Canvas legado (`CanvasPage.tsx`, seus controles React específicos e CSS associados) foi removido após o cutover do v42. Não existe fallback `legacyCanvas` no runtime oficial.
 
 ### Backend (`src/server`)
 - `entry.ts`: entrada do Worker.
 - `index.ts`: rotas principais.
-- rotas Canvas/mídia, preflight, execução, animação e Motion Transfer.
-- providers PoYo de imagem, animação e Motion Transfer.
+- rotas de projetos/Canvas, mídia, preflight, execução, histórico, animação e Motion Transfer.
+- providers PoYo de imagem, animação e Motion Transfer, selecionados pelo registry/configuração do servidor.
 - autenticação, conta do provider e cleanup de R2.
 
 ### Contratos compartilhados (`src/shared`)
 Tipos, validações e configurações usadas por frontend/backend: Canvas, DNA, geração, provenance, provider registry, imagem e vídeo.
 
 ### Assets públicos (`public`)
-- `brand.css`, logo e ícone do MAJUSTUDIO.
+- `canvas-v42-preview.html`: loader público do croqui v42 aprovado.
+- assets de marca e demais arquivos públicos alcançáveis pelo runtime.
 
 ## Build / deploy / qualidade
-- `.github/workflows/ci.yml`: CI + deploy.
+- `.github/workflows/ci.yml`: CI + deploy de `main`.
 - `package.json` / `package-lock.json`: dependências e scripts.
 - `vite.config.ts`, `tsconfig.json`, `wrangler.toml`: configuração.
 - `scripts/audit.mjs`: isolamento/contratos de auditoria.
 - `scripts/dead-files-audit.mjs`: impede source files órfãos.
-- `tests/`: contratos e regressões; não são runtime, mas são proteção ativa do projeto.
+- `scripts/production-smoke.mjs`: valida o runtime de produção e os providers/modelos esperados após deploy.
+- `tests/`: contratos e regressões ativos, incluindo a suíte específica do Canvas v42.
 
 ## Histórico obrigatório
 `migrations/` não é lixo. As migrations antigas continuam necessárias para reconstruir um banco novo e para manter a história do schema. Não renomear nem apagar migrations aplicadas apenas por parecerem antigas.
@@ -51,4 +52,4 @@ Um arquivo só pode ser removido quando:
 5. CI (`npm run audit`) permanece verde após a remoção.
 
 ## Baseline atual
-A baseline oficial é `main`. Mudanças grandes devem seguir: branch curta → PR → CI verde → merge → deploy → tag de marco.
+A baseline oficial é `main`. O Canvas oficial é o v42 conectado. Mudanças grandes devem seguir: branch curta → PR → CI verde → merge → deploy → smoke de produção.
