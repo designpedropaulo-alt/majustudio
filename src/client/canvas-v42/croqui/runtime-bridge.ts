@@ -2,6 +2,7 @@ import type { CanvasBoard } from "../../../shared/canvas";
 import type { ImageGenerationConfig } from "../../../shared/image-generation-config";
 import type { LibraryAsset } from "../../../shared/library";
 import type { DnaProfile } from "../../../shared/dna";
+import { executeCanvasImageAnimation, executeCanvasVideoReplication } from "../../generation-client";
 import { canvasBoardToV42, type V42BoardSnapshot, type V42Result } from "../canvas-v42-adapter";
 import { executeV42ImageGeneration } from "../canvas-v42-generation";
 import { applyV42ResultAction, loadV42Resources, setV42Favorite, type V42ResourceAction } from "../canvas-v42-resources";
@@ -85,6 +86,38 @@ export class V42CroquiRuntimeBridge {
       onStatus: input.onStatus,
     });
     this.#state = { ...current, board: generated.board, snapshot: generated.snapshot };
+    return this.state;
+  }
+
+  async generateVideo(input: {
+    sourceNodeId: string;
+    snapshot: V42BoardSnapshot;
+    onStatus?: (status: CroquiGenerationStatus) => void;
+  }): Promise<CroquiRuntimeState> {
+    await this.saveSnapshot(input.snapshot);
+    const current = this.state;
+    const source = current.board.nodes.find((node) => node.id === input.sourceNodeId);
+    if (!source) throw new Error("v42_video_node_missing");
+
+    const generated = source.kind === "video_animate"
+      ? await executeCanvasImageAnimation({
+          projectId: this.projectId,
+          sourceNodeId: source.id,
+          board: current.board,
+          config: source.imageAnimationConfig!,
+          onStatus: input.onStatus,
+        })
+      : source.kind === "video_replicate"
+        ? await executeCanvasVideoReplication({
+            projectId: this.projectId,
+            sourceNodeId: source.id,
+            board: current.board,
+            onStatus: input.onStatus,
+          })
+        : null;
+
+    if (!generated) throw new Error("v42_video_kind_invalid");
+    this.#state = { ...current, board: generated.board, snapshot: canvasBoardToV42(generated.board) };
     return this.state;
   }
 
