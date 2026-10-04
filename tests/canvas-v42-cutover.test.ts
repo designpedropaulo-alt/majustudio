@@ -8,19 +8,19 @@ const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
 const publicLoader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
 
 describe("Canvas v42 official cutover", () => {
-  it("opens the approved v42 Canvas inside the Studio and preserves the legacy emergency fallback", () => {
+  it("opens the approved v42 Canvas as the only Studio Canvas runtime", () => {
     expect(main).toContain("function CanvasV42Frame");
     expect(main).toContain('new URL("/canvas-v42-preview.html", window.location.origin)');
     expect(main).toContain('target.searchParams.set("projectId", projectId)');
     expect(main).toContain('target.searchParams.set("embedded", "1")');
     expect(main).toContain("<CanvasV42Frame projectId={activeProject.id} onExit={leaveCanvas} />");
-    expect(main).toContain('get("legacyCanvas") === "1"');
-    expect(main).toContain("<CanvasPage key={activeProject.id}");
+    expect(main).not.toContain("legacyCanvas");
+    expect(main).not.toContain("CanvasPage");
     expect(main).not.toContain("window.location.replace(target.toString())");
   });
 
-  it("does not trap a normal root load in the previously opened v42 Canvas", () => {
-    expect(main).toContain('if (!legacy) {');
+  it("does not trap a normal root load in the previously opened Canvas", () => {
+    expect(main).toContain('if (stored.page === "canvas") {');
     expect(main).toContain('setPage("home")');
     expect(main).toContain('setActiveProject(null)');
   });

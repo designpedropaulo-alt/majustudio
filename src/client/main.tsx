@@ -3,7 +3,6 @@ import ReactDOM from "react-dom/client";
 import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
-import { CanvasPage } from "./CanvasPage";
 import { HomeWorkspace } from "./HomeWorkspace";
 import "./styles.css";
 import "./projects.css";
@@ -93,41 +92,14 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
-    let cancelled = false;
     const stored = readStoredNavigation();
-    const legacy = new URLSearchParams(window.location.search).get("legacyCanvas") === "1";
-
-    if (stored.page !== "canvas" || !stored.projectId) {
-      setPage(stored.page === "canvas" ? "home" : stored.page);
-      setNavigationReady(true);
-      return () => { cancelled = true; };
-    }
-
-    if (!legacy) {
+    if (stored.page === "canvas") {
       setPage("home");
       setActiveProject(null);
-      setNavigationReady(true);
-      return () => { cancelled = true; };
+    } else {
+      setPage(stored.page);
     }
-
-    void fetch(`/api/projects/${stored.projectId}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("project_not_found");
-        return response.json() as Promise<{ project: Project }>;
-      })
-      .then(({ project }) => {
-        if (cancelled) return;
-        setActiveProject(project);
-        setPage("canvas");
-      })
-      .catch(() => {
-        if (!cancelled) setPage("projects");
-      })
-      .finally(() => {
-        if (!cancelled) setNavigationReady(true);
-      });
-
-    return () => { cancelled = true; };
+    setNavigationReady(true);
   }, []);
 
   useEffect(() => {
@@ -156,8 +128,6 @@ function App() {
   if (!navigationReady) return null;
 
   if (page === "canvas" && activeProject) {
-    const legacy = new URLSearchParams(window.location.search).get("legacyCanvas") === "1";
-    if (legacy) return <CanvasPage key={activeProject.id} project={activeProject} theme={theme} onTheme={toggleTheme} onExit={leaveCanvas} />;
     return <CanvasV42Frame projectId={activeProject.id} onExit={leaveCanvas} />;
   }
 
