@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { V42_APPROVED_SOURCE } from "../src/client/canvas-v42/croqui/canonical-source";
 
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
+const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 
 describe("Canvas v42 croqui-first runtime", () => {
   it("locks the exact approved croqui identity", () => {
@@ -26,5 +27,16 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(bridge).not.toContain("CanvasV42Page");
     expect(bridge).not.toContain("LegacyCanvasPage");
     expect(bridge).not.toContain("react");
+  });
+
+  it("routes persisted v42 video nodes through the real video backends", () => {
+    expect(bridge).toContain("async generateVideo");
+    expect(bridge).toContain('source.kind === "video_animate"');
+    expect(bridge).toContain("executeCanvasImageAnimation");
+    expect(bridge).toContain('source.kind === "video_replicate"');
+    expect(bridge).toContain("executeCanvasVideoReplication");
+    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot })");
+    expect(runtime).not.toContain("Vídeo por prompt ainda não está conectado");
+    expect(runtime).toContain("Vídeo precisa de uma fonte.");
   });
 });
