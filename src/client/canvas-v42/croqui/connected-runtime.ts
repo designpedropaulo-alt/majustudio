@@ -108,7 +108,7 @@ async function start() {
     event.stopImmediatePropagation();
     const create = api.getCreateState();
     if (create.mode !== "image") {
-      api.showToast("Vídeo por prompt ainda não está conectado");
+      api.showToast("Vídeo precisa de uma fonte. Use Animar em uma imagem ou conecte imagem/vídeo ao node de vídeo.");
       return;
     }
     if (!create.prompt.trim()) {
@@ -158,20 +158,27 @@ async function start() {
     const nodeId = api.getActiveManualNodeId();
     if (!nodeId) return;
     const node = state.snapshot.nodes.find((candidate) => candidate.id === nodeId);
+    if (!node) return;
     const config = api.getManualConfig(nodeId);
-    if (!node || !config) return;
-    if (node.kind !== "image") {
-      api.showToast("Vídeo por prompt ainda não está conectado");
-      return;
-    }
-    if (!String(config.prompt ?? "").trim()) {
+    if (node.kind === "image" && (!config || !String(config.prompt ?? "").trim())) {
       api.showToast("Escreva um prompt neste node");
       return;
     }
+    if (node.kind !== "image" && node.kind !== "video") return;
+
     try {
+      api.setBusy(true);
       const snapshot = readCroquiSnapshot(api, state.snapshot);
+      if (node.kind === "video") {
+        state = await runtime.generateVideo({ sourceNodeId: nodeId, snapshot });
+        refresh();
+        api.closeManualComposer();
+        api.showToast("Vídeo concluído");
+        return;
+      }
+
       state = await runtime.saveSnapshot(snapshot);
-      const quantity = Math.max(1, Math.min(4, Number(config.count ?? 1))) as 1 | 2 | 3 | 4;
+      const quantity = Math.max(1, Math.min(4, Number(config!.count ?? 1))) as 1 | 2 | 3 | 4;
       state = await runtime.generateImage({
         sourceNodeId: nodeId,
         snapshot: state.snapshot,
@@ -184,6 +191,8 @@ async function start() {
     } catch (error) {
       console.error("v42 node generation", error);
       api.showToast("Falha na geração");
+    } finally {
+      api.setBusy(false);
     }
   }, true);
 
