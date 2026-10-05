@@ -44,7 +44,7 @@ describe("Canvas v42 isolated integration E2E contract", () => {
 
     const [loaded, resources] = await Promise.all([loadV42Project("project-e2e"), loadV42Resources()]);
     expect(loaded.snapshot.nodes.some((node) => node.id === "generator")).toBe(true);
-    expect(resources.dna.id).toBe("maju");
+    expect(resources.dna?.id).toBe("maju");
     expect(resources.assets[0]?.id).toBe("asset-result");
 
     const prepared = applyV42ResultAction({ board: loaded.baseBoard, resultId: "result", action: "variation" });
