@@ -11,6 +11,7 @@ export type LibraryAsset = {
   identityRole: IdentityRole | null;
   mimeType: string;
   sizeBytes: number;
+  durationSeconds?: number | null;
   createdAt: string;
   url: string;
   favorite: boolean;
