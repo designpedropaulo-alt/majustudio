@@ -30,9 +30,9 @@ describe("isolated v42 persistence", () => {
     expect(store).toContain('throw new Error("v42_canvas_invalid_board")');
   });
 
-  it("keeps Library and DNA required while Results and References are optional no-store sources", () => {
+  it("keeps Library required while DNA, Results and References are optional no-store sources", () => {
     expect(resources).toContain('fetchJson<{ assets?: LibraryAsset[] }>(request, "/api/library", "v42_library_load_failed")');
-    expect(resources).toContain('fetchJson<{ profile?: DnaProfile }>(request, "/api/dna/maju", "v42_dna_load_failed")');
+    expect(resources).toContain('fetchOptionalJson<{ profile?: DnaProfile }>(request, "/api/dna/maju", {})');
     expect(resources).toContain("fetchOptionalJson");
     expect(resources).toContain('/api/results?projectId=${encodeURIComponent(normalizedProjectId)}');
     expect(resources).toContain('"/api/references"');
