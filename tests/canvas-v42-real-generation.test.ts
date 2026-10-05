@@ -78,8 +78,8 @@ describe("Canvas v42 real image generation", () => {
     expect(output.board.nodes.find((item) => item.id === "g1")?.imageGenerationConfig).toMatchObject({
       model: "gpt-image-2.5-flare",
       quality: "medium",
-      resolution: "1K",
-      aspectRatio: "1:1",
+      resolution: "2K",
+      aspectRatio: "4:5",
     });
   });
 
