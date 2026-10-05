@@ -6,7 +6,7 @@ import { executeV42ImageGeneration } from "../canvas-v42-generation";
 import { applyV42ResultAction, loadV42Resources, setV42Favorite, type V42ResourceAction } from "../canvas-v42-resources";
 import { loadV42Project, saveV42Board, saveV42Project } from "../canvas-v42-store";
 import { uploadV42Files, type V42UploadedAsset } from "../canvas-v42-upload";
-import { coerceV42AnimationConfig, coerceV42MotionConfig, v42GenerationCount } from "../v42-generation-config";
+import { coerceV42AnimationConfig, coerceV42ImageConfig, coerceV42MotionConfig, v42GenerationCount } from "../v42-generation-config";
 import type { V42ResourceBundle } from "./resource-catalog";
 import { V42_APPROVED_SOURCE } from "./canonical-source";
 
@@ -67,6 +67,29 @@ export class V42CroquiRuntimeBridge {
       baseBoard: current.board,
     });
     this.#state = { ...current, board, snapshot: canvasBoardToV42(board) };
+    return this.state;
+  }
+
+  async saveNodeGenerationConfig(nodeId: string, raw: Record<string, unknown>): Promise<CroquiRuntimeState> {
+    const current = this.state;
+    const source = current.board.nodes.find((node) => node.id === nodeId);
+    if (!source) throw new Error("v42_config_node_missing");
+
+    const board: CanvasBoard = {
+      ...current.board,
+      nodes: current.board.nodes.map((node) => {
+        if (node.id !== nodeId) return node;
+        if (node.kind === "image") return { ...node, imageGenerationConfig: coerceV42ImageConfig(raw) };
+        if (node.kind === "video_animate") {
+          const config = coerceV42AnimationConfig(raw);
+          return { ...node, imageAnimationConfig: config, videoDurationSeconds: config.durationSeconds };
+        }
+        if (node.kind === "video_replicate") return { ...node, videoGenerationConfig: coerceV42MotionConfig(raw) };
+        return node;
+      }),
+    };
+    const saved = await saveV42Board(this.projectId, board);
+    this.#state = { ...current, board: saved, snapshot: canvasBoardToV42(saved) };
     return this.state;
   }
 
