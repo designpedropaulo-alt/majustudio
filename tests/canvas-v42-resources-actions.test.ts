@@ -14,7 +14,7 @@ describe("Canvas v42 real resources", () => {
     const loaded = await loadV42Resources();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/library", "/api/dna/maju"]);
     expect(loaded.assets[0]?.id).toBe("a1");
-    expect(loaded.dna.id).toBe("maju");
+    expect(loaded.dna?.id).toBe("maju");
     expect(loaded.results).toEqual([]);
     expect(loaded.references).toEqual([]);
   });
