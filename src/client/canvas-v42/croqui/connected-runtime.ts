@@ -203,8 +203,6 @@ async function start() {
   document.addEventListener("click", scheduleCreditPaint);
   document.addEventListener("input", scheduleCreditPaint);
   document.addEventListener("change", scheduleCreditPaint);
-  const creditObserver = new MutationObserver(scheduleCreditPaint);
-  creditObserver.observe(document.body, { childList: true, subtree: true });
 
   let timer = 0;
   const scheduleSave = () => {
