@@ -13,9 +13,9 @@ describe("Canvas v42 production materialization", () => {
     expect(materializer).toContain('b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e');
   });
 
-  it("lets the canonical croqui initialize while the shared connected contract clears demo resources and selection", () => {
+  it("strips canonical demo resources before production boots and keeps only the real connected catalog", () => {
     expect(materializer).toContain('const sampleAssetsSource = `const assets = [');
-    expect(materializer).not.toContain('html = html.replace(sampleAssetsSource, "const assets = [];")');
+    expect(materializer).toContain('html = html.replace(sampleAssetsSource, "const assets = [];")');
     expect(materializer).toContain('v42-resource-boot');
     expect(materializer).toContain('runtime-exposure.js.txt');
     expect(exposure).toContain('assets.splice(0,assets.length);');
@@ -23,7 +23,8 @@ describe("Canvas v42 production materialization", () => {
     expect(exposure).toContain('clearResourceSelection');
     expect(exposure).not.toContain('visible[0]||assets[0]');
     expect(exposure).toContain("document.documentElement.classList.remove('v42-resource-boot');");
-    expect(materializer).toContain('v42_canonical_init_assets_missing');
+    expect(materializer).toContain('v42_demo_assets_leaked_into_production');
+    expect(materializer).toContain('v42_production_assets_not_empty_at_boot');
     expect(materializer).toContain('v42_demo_assets_not_cleared_after_init');
     expect(materializer).toContain('v42_demo_selection_not_cleared_after_init');
     expect(materializer).toContain('v42_empty_category_selection_guard_missing');
@@ -34,7 +35,7 @@ describe("Canvas v42 production materialization", () => {
     expect(materializer).toContain('v42_boot_loader_leaked_into_production');
     expect(materializer).toContain('v42_runtime_source_fetch_leaked_into_production');
     expect(exposure).toContain('window.__V42_CROQUI_API__');
-    expect(materializer).toContain('v42-resource-selector-20261005-2');
+    expect(materializer).toContain('v42-strip-production-samples-20261005-1');
     expect(materializer).toContain('getSelectedAsset()');
     expect(materializer).toContain('v42_multi_category_filter_missing');
   });
