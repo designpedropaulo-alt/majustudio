@@ -16,6 +16,22 @@ filtered=function(){
   });
 };
 
+function setResourceActionState(enabled){
+  const open=document.getElementById('openCanvas');
+  const promptButton=document.getElementById('addPrompt');
+  if(open) open.disabled=!enabled;
+  if(promptButton) promptButton.disabled=!enabled;
+}
+
+function clearResourceSelection(message='Nenhum recurso nesta categoria'){
+  selected=null;
+  previewVisual.replaceChildren();
+  previewVisual.removeAttribute('style');
+  previewTitle.textContent=message;
+  previewType.textContent='';
+  setResourceActionState(false);
+}
+
 function paintResourcePreview(asset){
   previewVisual.replaceChildren();
   previewVisual.removeAttribute('style');
@@ -40,8 +56,17 @@ function paintResourcePreview(asset){
 
 const canonicalSelectAsset=selectAsset;
 selectAsset=function(asset,rerender=true){
+  const visible=filtered();
+  const valid=Boolean(asset&&assets.some(item=>item.id===asset.id)&&visible.some(item=>item.id===asset.id));
+  if(!valid){
+    clearResourceSelection();
+    if(rerender) render();
+    return;
+  }
   canonicalSelectAsset(asset,rerender);
+  selected=asset;
   paintResourcePreview(asset);
+  setResourceActionState(true);
 };
 
 function paintResourceThumbs(){
@@ -58,7 +83,15 @@ function paintResourceThumbs(){
 
 const canonicalRender=render;
 render=function(){
+  const visible=filtered();
+  if(!selected||!visible.some(item=>item.id===selected.id)) selected=visible[0]||null;
   canonicalRender();
+  if(selected){
+    paintResourcePreview(selected);
+    setResourceActionState(true);
+  } else {
+    clearResourceSelection();
+  }
   paintResourceThumbs();
 };
 
@@ -90,19 +123,16 @@ window.__V42_CROQUI_API__ = {
   setAssets(next){
     list.replaceChildren();
     assets.splice(0,assets.length,...next);
-    const visible=filtered();
-    if(!selected||!assets.some(item=>item.id===selected.id)||!visible.some(item=>item.id===selected.id)) selected=visible[0]||assets[0]||null;
-    if(selected) selectAsset(selected,false);
-    else {
-      previewVisual.replaceChildren();
-      previewVisual.removeAttribute('style');
-      previewTitle.textContent='Nenhum recurso real disponível';
-      previewType.textContent='';
-    }
+    selected=null;
     render();
+    if(!filtered().length) clearResourceSelection(assets.length?'Nenhum recurso nesta categoria':'Nenhum recurso real disponível');
     document.documentElement.classList.remove('v42-resource-boot');
   },
-  getSelectedAsset(){ return selected?{...selected,cats:Array.isArray(selected.cats)?[...selected.cats]:[selected.cat]}:null; },
+  getSelectedAsset(){
+    const visible=filtered();
+    if(!selected||!assets.some(item=>item.id===selected.id)||!visible.some(item=>item.id===selected.id)) return null;
+    return {...selected,cats:Array.isArray(selected.cats)?[...selected.cats]:[selected.cat]};
+  },
   createRuntimeNode(def,x,y,id){
     const node=createNode(def,x,y);
     const previousId=node.id;
