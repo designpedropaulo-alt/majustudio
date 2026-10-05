@@ -59,6 +59,11 @@ function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | n
 function connectedReferenceCount(state: CroquiRuntimeState, targetId: string) {
   const nodeMap = new Map(state.board.nodes.map((node) => [node.id, node]));
   const ids = new Set<string>();
+  const target = nodeMap.get(targetId);
+  if (target?.identity === "maju") {
+    const canonical = state.resources.dna?.identityBoard?.id;
+    if (canonical) ids.add(canonical);
+  }
   for (const edge of state.board.edges) {
     if (edge.target !== targetId || edge.role === "prompt" || edge.role === "result") continue;
     const source = nodeMap.get(edge.source);
