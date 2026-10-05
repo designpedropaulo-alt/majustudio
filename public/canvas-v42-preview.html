@@ -58,6 +58,15 @@
       );
 
       const runtimeExposure = `
+if(window.__V42_CONNECTED__){
+  assets.splice(0,assets.length);
+  selected=null;
+  list.replaceChildren();
+  previewVisual.replaceChildren();
+  previewVisual.removeAttribute('style');
+  previewTitle.textContent='Carregando recursos reais…';
+  previewType.textContent='';
+}
 window.__V42_CROQUI_API__ = {
   clearCanvas(){
     canvas.querySelectorAll('.node').forEach(node=>node.remove());
@@ -70,9 +79,16 @@ window.__V42_CROQUI_API__ = {
     nodeCounter=1;
   },
   setAssets(next){
+    list.replaceChildren();
     assets.splice(0,assets.length,...next);
     selected=assets[0]||null;
     if(selected) selectAsset(selected,false);
+    else {
+      previewVisual.replaceChildren();
+      previewVisual.removeAttribute('style');
+      previewTitle.textContent='Nenhum recurso real disponível';
+      previewType.textContent='';
+    }
     render();
     const data=filtered();
     [...list.querySelectorAll('.asset')].forEach((el,index)=>{
