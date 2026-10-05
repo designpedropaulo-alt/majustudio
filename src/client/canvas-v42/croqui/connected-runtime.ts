@@ -1,5 +1,12 @@
 import type { V42BoardSnapshot, V42Result } from "../canvas-v42-adapter";
-import { V42CroquiRuntimeBridge } from "./runtime-bridge";
+import {
+  estimateV42AnimationCredits,
+  estimateV42ImageCredits,
+  estimateV42MotionCredits,
+  formatV42Credits,
+  v42GenerationCount,
+} from "../v42-generation-config";
+import { V42CroquiRuntimeBridge, type CroquiRuntimeState } from "./runtime-bridge";
 import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } from "./dom-adapter";
 import { buildCroquiResourceCatalog } from "./resource-catalog";
 import { addResourceToSnapshot, attachResourceToPrompt } from "./resource-actions";
@@ -47,6 +54,101 @@ function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | n
   return node.results[node.activeResultIndex] ?? node.results.at(-1) ?? null;
 }
 
+function connectedReferenceCount(state: CroquiRuntimeState, targetId: string) {
+  const nodeMap = new Map(state.board.nodes.map((node) => [node.id, node]));
+  const ids = new Set<string>();
+  for (const edge of state.board.edges) {
+    if (edge.target !== targetId || edge.role === "prompt" || edge.role === "result") continue;
+    const source = nodeMap.get(edge.source);
+    if (!source) continue;
+    if (source.kind === "dna") {
+      const canonical = state.resources.dna?.identityBoard?.id;
+      if (canonical) ids.add(canonical);
+      continue;
+    }
+    for (const item of source.referenceItems ?? []) if (item.assetId) ids.add(item.assetId);
+    for (const item of source.resultItems ?? []) if (item.assetId) ids.add(item.assetId);
+    if (source.assetId) ids.add(source.assetId);
+  }
+  return ids.size;
+}
+
+function motionSourceDuration(state: CroquiRuntimeState, targetId: string) {
+  const sourceEdge = state.board.edges.find((edge) => edge.target === targetId && edge.role === "source");
+  if (!sourceEdge) return null;
+  const source = state.board.nodes.find((node) => node.id === sourceEdge.source);
+  if (!source) return null;
+  if (typeof source.videoDurationSeconds === "number" && source.videoDurationSeconds > 0) return source.videoDurationSeconds;
+  if (!source.assetId) return null;
+  const library = state.resources.assets.find((asset) => asset.id === source.assetId);
+  return typeof library?.durationSeconds === "number" && library.durationSeconds > 0 ? library.durationSeconds : null;
+}
+
+function creditSentence(credits: number, count: number, references: number) {
+  const qty = count > 1 ? ` · x${count}` : "";
+  const refs = references > 0 ? ` · ${references} ref${references === 1 ? "" : "s"} incluída${references === 1 ? "" : "s"}` : "";
+  return `Estimado <strong>${formatV42Credits(credits)} créditos</strong>${qty}${refs}`;
+}
+
+function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
+  const create = croqui.getCreateState();
+  const globalCredit = document.querySelector<HTMLElement>(".settingsFooter .creditText");
+  if (globalCredit) {
+    if (create.mode === "image") {
+      const count = v42GenerationCount(create.config);
+      globalCredit.innerHTML = creditSentence(estimateV42ImageCredits(create.config), count, 0);
+      globalCredit.title = "Estimativa pelo mesmo cálculo usado no backend. O provider registra o custo real após concluir.";
+    } else {
+      globalCredit.textContent = "Vídeo precisa de fonte; o custo aparece no node após conectar a mídia.";
+      globalCredit.title = "Motion usa a duração do vídeo fonte. Animar usa modelo, resolução e duração configurados.";
+    }
+  }
+
+  const activeNodeId = croqui.getActiveManualNodeId();
+  const arrow = document.querySelector<HTMLElement>(".nodeGenerateArrow");
+  let nodeCredit = document.querySelector<HTMLElement>("[data-v42-real-credit]");
+  if (!activeNodeId || !arrow) {
+    nodeCredit?.remove();
+    return;
+  }
+  if (!nodeCredit) {
+    nodeCredit = document.createElement("div");
+    nodeCredit.dataset.v42RealCredit = "1";
+    nodeCredit.style.fontSize = "11px";
+    nodeCredit.style.lineHeight = "1.25";
+    nodeCredit.style.opacity = ".78";
+    nodeCredit.style.marginRight = "10px";
+    nodeCredit.style.maxWidth = "260px";
+    arrow.insertAdjacentElement("beforebegin", nodeCredit);
+  }
+
+  const baseNode = state.board.nodes.find((node) => node.id === activeNodeId);
+  const config = croqui.getManualConfig(activeNodeId) ?? {};
+  if (!baseNode) {
+    nodeCredit.textContent = "Créditos —";
+    return;
+  }
+
+  const refs = connectedReferenceCount(state, activeNodeId);
+  const count = v42GenerationCount(config);
+  let credits: number | null = null;
+  if (baseNode.kind === "image") credits = estimateV42ImageCredits(config);
+  else if (baseNode.kind === "video_animate") credits = estimateV42AnimationCredits(config);
+  else if (baseNode.kind === "video_replicate") credits = estimateV42MotionCredits(config, motionSourceDuration(state, activeNodeId));
+
+  if (credits == null) {
+    nodeCredit.textContent = baseNode.kind === "video_replicate"
+      ? "Créditos: conecte um vídeo com duração conhecida"
+      : "Créditos —";
+    nodeCredit.title = "O Motion Control depende da duração do vídeo fonte.";
+    return;
+  }
+  nodeCredit.innerHTML = creditSentence(credits, count, refs);
+  nodeCredit.title = refs > 0
+    ? "As referências/DNA fazem parte do pedido. Não há taxa local separada por referência; o provider registra o custo real após concluir."
+    : "Estimativa pelo mesmo cálculo usado no backend. O provider registra o custo real após concluir.";
+}
+
 async function bindProjectChrome() {
   try {
     const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { cache: "no-store" });
@@ -91,10 +193,18 @@ async function start() {
   const refresh = () => {
     hydrateCroqui(api, state.snapshot);
     renderRealResources(api, buildCroquiResourceCatalog(state.resources));
+    window.requestAnimationFrame(() => paintCreditEstimates(api, state));
   };
   refresh();
   await bindProjectChrome();
   api.showToast("Projeto conectado");
+
+  const scheduleCreditPaint = () => window.requestAnimationFrame(() => paintCreditEstimates(api, state));
+  document.addEventListener("click", scheduleCreditPaint);
+  document.addEventListener("input", scheduleCreditPaint);
+  document.addEventListener("change", scheduleCreditPaint);
+  const creditObserver = new MutationObserver(scheduleCreditPaint);
+  creditObserver.observe(document.body, { childList: true, subtree: true });
 
   let timer = 0;
   const scheduleSave = () => {
@@ -181,12 +291,12 @@ async function start() {
       };
       state = await runtime.saveSnapshot(snapshot);
       hydrateCroqui(api, state.snapshot);
-      const quantity = Math.max(1, Math.min(4, Number(create.config.count ?? 1))) as 1 | 2 | 3 | 4;
+      const quantity = v42GenerationCount(create.config);
       state = await runtime.generateImage({
         sourceNodeId: id,
         snapshot: state.snapshot,
         quantity,
-        config: create.config as never,
+        config: create.config,
       });
       refresh();
       api.showToast("Geração concluída");
@@ -219,17 +329,17 @@ async function start() {
         state = await runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config });
         refresh();
         api.closeManualComposer();
-        api.showToast("Vídeo concluído");
+        api.showToast(v42GenerationCount(config) > 1 ? `Vídeos concluídos · x${v42GenerationCount(config)}` : "Vídeo concluído");
         return;
       }
 
       state = await runtime.saveSnapshot(snapshot);
-      const quantity = Math.max(1, Math.min(4, Number(config!.count ?? 1))) as 1 | 2 | 3 | 4;
+      const quantity = v42GenerationCount(config);
       state = await runtime.generateImage({
         sourceNodeId: nodeId,
         snapshot: state.snapshot,
         quantity,
-        config: config as never,
+        config: config ?? undefined,
       });
       refresh();
       api.closeManualComposer();
@@ -261,6 +371,7 @@ async function start() {
       const uploaded = await runtime.upload(files);
       state = runtime.state;
       renderRealResources(api, buildCroquiResourceCatalog(state.resources));
+      scheduleCreditPaint();
       api.showToast(`${uploaded.length} arquivo(s) enviado(s)`);
     } catch (error) {
       console.error("v42 upload", error);
