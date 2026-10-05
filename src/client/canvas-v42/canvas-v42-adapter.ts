@@ -1,5 +1,5 @@
 import type { CanvasBoard, CanvasEdge, CanvasNode, CanvasNodeKind } from "../../shared/canvas";
-import { defaultCanvasEdgeRoleForNodes } from "../../shared/canvas";
+import { canConnectCanvasNodes, defaultCanvasEdgeRoleForNodes } from "../../shared/canvas";
 import { projectCanvasResults } from "../canvas/canvas-result-projection";
 
 export type V42Kind = "image" | "video" | "upload" | "dna" | "prompt" | "multiref";
@@ -206,6 +206,8 @@ export function mergeV42IntoCanvasBoard(snapshot: V42BoardSnapshot, base: Canvas
     const source = nextNodeMap.get(edge.source);
     const target = nextNodeMap.get(edge.target);
     if (!source || !target || source.id === target.id) return [];
+    if (!canConnectCanvasNodes(source.kind, target.kind)) return [];
+    if (target.kind === "video_animate" && source.kind === "upload" && source.assetMediaKind === "video") return [];
     return [makeCanvasEdgeFromV42({ id: edge.id, source, target })];
   });
 
