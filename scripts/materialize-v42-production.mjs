@@ -78,8 +78,8 @@ if (mainScriptAnchor < 0 || scriptCloseIndex < 0 || bodyCloseIndex < 0 || script
   throw new Error("v42_runtime_injection_target_missing");
 }
 html = html.slice(0, scriptCloseIndex)
-  + `\n${runtimeExposure}\n`
   + html.slice(scriptCloseIndex, bodyCloseIndex)
+  + `\n<script>\n${runtimeExposure}\n<\/script>\n`
   + `\n<script type="module" src="/assets/croqui-runtime.js?v=${RUNTIME_VERSION}"><\/script>\n`
   + html.slice(bodyCloseIndex);
 
