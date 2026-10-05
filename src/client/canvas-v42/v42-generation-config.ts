@@ -35,6 +35,12 @@ import {
 
 type RawConfig = Record<string, unknown> | null | undefined;
 
+export const V42_DEFAULT_IMAGE_CONFIG: ImageGenerationConfig = {
+  ...DEFAULT_IMAGE_GENERATION_CONFIG,
+  resolution: "2K",
+  aspectRatio: "4:5",
+};
+
 function text(raw: RawConfig, ...keys: string[]) {
   if (!raw) return "";
   for (const key of keys) {
@@ -68,11 +74,11 @@ export function coerceV42ImageConfig(raw: RawConfig): ImageGenerationConfig {
   const resolutionCandidate = text(raw, "resolution", "res", "imageRes").toUpperCase() as ImageResolution;
   const aspectCandidate = text(raw, "aspectRatio", "ratio", "imageRatio") as ImageAspectRatio;
 
-  const model = IMAGE_MODELS.includes(modelCandidate) ? modelCandidate : DEFAULT_IMAGE_GENERATION_CONFIG.model;
-  const quality = IMAGE_QUALITIES.includes(qualityCandidate) ? qualityCandidate : DEFAULT_IMAGE_GENERATION_CONFIG.quality;
-  const resolution = IMAGE_RESOLUTIONS.includes(resolutionCandidate) ? resolutionCandidate : DEFAULT_IMAGE_GENERATION_CONFIG.resolution;
-  const requestedAspect = IMAGE_ASPECT_RATIOS.includes(aspectCandidate) ? aspectCandidate : DEFAULT_IMAGE_GENERATION_CONFIG.aspectRatio;
-  const aspectRatio = requestedAspect === "auto" && resolution !== "1K" ? DEFAULT_IMAGE_GENERATION_CONFIG.aspectRatio : requestedAspect;
+  const model = IMAGE_MODELS.includes(modelCandidate) ? modelCandidate : V42_DEFAULT_IMAGE_CONFIG.model;
+  const quality = IMAGE_QUALITIES.includes(qualityCandidate) ? qualityCandidate : V42_DEFAULT_IMAGE_CONFIG.quality;
+  const resolution = IMAGE_RESOLUTIONS.includes(resolutionCandidate) ? resolutionCandidate : V42_DEFAULT_IMAGE_CONFIG.resolution;
+  const requestedAspect = IMAGE_ASPECT_RATIOS.includes(aspectCandidate) ? aspectCandidate : V42_DEFAULT_IMAGE_CONFIG.aspectRatio;
+  const aspectRatio = requestedAspect === "auto" && resolution !== "1K" ? V42_DEFAULT_IMAGE_CONFIG.aspectRatio : requestedAspect;
 
   return { model, quality, resolution, aspectRatio };
 }
