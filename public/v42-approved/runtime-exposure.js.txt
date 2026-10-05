@@ -164,7 +164,16 @@ window.__V42_CROQUI_API__ = {
     return edges.filter(edge=>edge.source?.id&&edge.target?.id).map(edge=>({id:edge.path?.id||`edge_${Math.random()}`,source:edge.source.id,target:edge.target.id}));
   },
   getCreateState(){ return {mode:currentCreateMode,prompt:prompt.value,config:{...createConfig[currentCreateMode]}}; },
+  setCreateConfig(patch){
+    if(!patch||typeof patch!=='object') return;
+    createConfig[currentCreateMode]={...createConfig[currentCreateMode],...patch};
+  },
   getManualConfig(nodeId){ const value=manualConfigs.get(nodeId); return value?{...value}:null; },
+  setManualConfig(nodeId,patch){
+    if(!nodeId||!patch||typeof patch!=='object') return;
+    const value=manualConfigs.get(nodeId)||{};
+    manualConfigs.set(nodeId,{...value,...patch});
+  },
   getActiveManualNodeId(){ return activeManualNode?.id||null; },
   closeManualComposer(){ closeManualComposer(); },
   showToast,
