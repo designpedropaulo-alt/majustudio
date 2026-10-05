@@ -8,8 +8,8 @@ export type V42ResourceAction = "reference" | "variation" | "animate";
 
 export async function loadV42Resources() {
   const [libraryResponse, dnaResponse] = await Promise.all([
-    fetch("/api/library"),
-    fetch("/api/dna/maju"),
+    fetch("/api/library", { cache: "no-store" }),
+    fetch("/api/dna/maju", { cache: "no-store" }),
   ]);
   if (!libraryResponse.ok) throw new Error(`v42_library_load_failed:${libraryResponse.status}`);
   if (!dnaResponse.ok) throw new Error(`v42_dna_load_failed:${dnaResponse.status}`);
