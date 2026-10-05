@@ -1,4 +1,4 @@
-import type { LibraryAsset } from "../../shared/library";
+import { inferLibraryMediaKind, type LibraryAsset } from "../../shared/library";
 
 export type V42UploadedAsset = {
   id: string;
@@ -11,7 +11,7 @@ export type V42UploadedAsset = {
 type UploadFetch = typeof fetch;
 
 function libraryKindFor(file: File) {
-  return file.type.startsWith("video/") ? "video" : "generated_image";
+  return inferLibraryMediaKind(file.name, file.type) === "video" ? "video" : "generated_image";
 }
 
 export async function uploadV42Files(
@@ -21,9 +21,8 @@ export async function uploadV42Files(
   const uploaded: V42UploadedAsset[] = [];
 
   for (const file of files) {
-    const isImage = file.type.startsWith("image/");
-    const isVideo = file.type.startsWith("video/");
-    if (!isImage && !isVideo) throw new Error("v42_upload_media_required");
+    const mediaKind = inferLibraryMediaKind(file.name, file.type);
+    if (!mediaKind) throw new Error("v42_upload_media_required");
 
     const form = new FormData();
     form.set("file", file);
@@ -47,7 +46,7 @@ export async function uploadV42Files(
       id: payload.asset.id,
       assetId: payload.asset.id,
       assetUrl: payload.asset.url,
-      mediaKind: payload.asset.mimeType.startsWith("video/") ? "video" : "image",
+      mediaKind: inferLibraryMediaKind(payload.asset.name, payload.asset.mimeType) ?? mediaKind,
       name: payload.asset.name,
     });
   }
