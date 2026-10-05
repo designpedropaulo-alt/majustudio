@@ -3,24 +3,52 @@ import { DEFAULT_IMAGE_ANIMATION_CONFIG } from "../../shared/image-animation-con
 import { DEFAULT_IMAGE_GENERATION_CONFIG } from "../../shared/image-generation-config";
 import type { DnaProfile } from "../../shared/dna";
 import type { LibraryAsset } from "../../shared/library";
+import type { V42GenerationResultResource, V42ReferenceResource, V42ResourceBundle } from "./croqui/resource-catalog";
 
 export type V42ResourceAction = "reference" | "variation" | "animate";
 
-export async function loadV42Resources() {
-  const [libraryResponse, dnaResponse] = await Promise.all([
-    fetch("/api/library", { cache: "no-store" }),
-    fetch("/api/dna/maju", { cache: "no-store" }),
-  ]);
+type ResourceFetch = typeof fetch;
+
+export async function loadV42Resources(projectId = "", request: ResourceFetch = fetch): Promise<V42ResourceBundle> {
+  const urls = ["/api/library", "/api/dna/maju"];
+  if (projectId.trim()) {
+    urls.push(`/api/results?projectId=${encodeURIComponent(projectId)}`, "/api/references");
+  }
+  const responses = await Promise.all(urls.map((url) => request(url, { cache: "no-store" })));
+  const [libraryResponse, dnaResponse, resultsResponse, referencesResponse] = responses;
   if (!libraryResponse.ok) throw new Error(`v42_library_load_failed:${libraryResponse.status}`);
   if (!dnaResponse.ok) throw new Error(`v42_dna_load_failed:${dnaResponse.status}`);
+  if (resultsResponse && !resultsResponse.ok) throw new Error(`v42_results_load_failed:${resultsResponse.status}`);
+  if (referencesResponse && !referencesResponse.ok) throw new Error(`v42_references_load_failed:${referencesResponse.status}`);
+
   const library = await libraryResponse.json() as { assets?: LibraryAsset[] };
   const dna = await dnaResponse.json() as { profile?: DnaProfile };
   if (!dna.profile) throw new Error("v42_dna_invalid_profile");
-  return { assets: library.assets ?? [], dna: dna.profile };
+  const results = resultsResponse
+    ? await resultsResponse.json() as { results?: V42GenerationResultResource[] }
+    : { results: [] as V42GenerationResultResource[] };
+  const references = referencesResponse
+    ? await referencesResponse.json() as { references?: V42ReferenceResource[] }
+    : { references: [] as V42ReferenceResource[] };
+
+  return {
+    assets: library.assets ?? [],
+    dna: dna.profile,
+    results: results.results ?? [],
+    references: references.references ?? [],
+  };
 }
 
-export async function setV42Favorite(assetId: string, favorite: boolean) {
-  const response = await fetch(`/api/library/${encodeURIComponent(assetId)}/favorite`, {
+export async function setV42Favorite(
+  assetId: string,
+  favorite: boolean,
+  source: "library" | "result" = "library",
+  request: ResourceFetch = fetch,
+) {
+  const path = source === "result"
+    ? `/api/results/${encodeURIComponent(assetId)}/favorite`
+    : `/api/library/${encodeURIComponent(assetId)}/favorite`;
+  const response = await request(path, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ favorite }),
