@@ -48,6 +48,15 @@ function mapAssets(state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>): 
   return mapped;
 }
 
+function setResourcePanelAvailability(hasAssets: boolean) {
+  const visual = document.getElementById("previewVisual");
+  if (visual) visual.style.display = hasAssets ? "" : "none";
+  for (const id of ["openCanvas", "addPrompt"]) {
+    const button = document.getElementById(id) as HTMLButtonElement | null;
+    if (button) button.disabled = !hasAssets;
+  }
+}
+
 function clearResourcePanel(message = "Carregando recursos reais…") {
   document.getElementById("assetList")?.replaceChildren();
   const visual = document.getElementById("previewVisual");
@@ -55,6 +64,7 @@ function clearResourcePanel(message = "Carregando recursos reais…") {
     visual.replaceChildren();
     visual.removeAttribute("style");
   }
+  setResourcePanelAvailability(false);
   const title = document.getElementById("previewTitle");
   if (title) title.textContent = message;
   const type = document.getElementById("previewType");
@@ -63,8 +73,10 @@ function clearResourcePanel(message = "Carregando recursos reais…") {
 
 function renderRealResources(croqui: CroquiApi, assets: CroquiAsset[]) {
   document.getElementById("assetList")?.replaceChildren();
+  setResourcePanelAvailability(assets.length > 0);
   croqui.setAssets(assets);
   if (!assets.length) clearResourcePanel("Nenhum recurso real disponível");
+  else setResourcePanelAvailability(true);
 }
 
 function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | null {
@@ -75,7 +87,7 @@ function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | n
 
 async function bindProjectChrome() {
   try {
-    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`);
+    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { cache: "no-store" });
     if (response.ok) {
       const payload = await response.json() as { project?: { name?: string } };
       const projectName = payload.project?.name?.trim();
@@ -104,7 +116,16 @@ async function start() {
   if (!api || !projectId) return;
   clearResourcePanel();
   const runtime = new V42CroquiRuntimeBridge(projectId);
-  let state = await runtime.load();
+  let state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>;
+  try {
+    state = await runtime.load();
+  } catch (error) {
+    console.error("v42 bootstrap", error);
+    clearResourcePanel("Falha ao carregar Biblioteca/DNA");
+    await bindProjectChrome();
+    api.showToast("Falha ao conectar recursos reais");
+    return;
+  }
   const refresh = () => {
     hydrateCroqui(api, state.snapshot);
     renderRealResources(api, mapAssets(state));
