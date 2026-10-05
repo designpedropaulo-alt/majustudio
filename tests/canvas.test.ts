@@ -40,6 +40,7 @@ describe("Canvas V2 contract", () => {
   it("uses the real upload media kind for video roles", () => {
     expect(defaultCanvasEdgeRoleForNodes({ kind: "upload", assetMediaKind: "image" }, { kind: "video_replicate" })).toBe("anchor");
     expect(defaultCanvasEdgeRoleForNodes({ kind: "upload", assetMediaKind: "video" }, { kind: "video_replicate" })).toBe("source");
+    expect(defaultCanvasEdgeRoleForNodes({ kind: "result_video", assetMediaKind: "video" }, { kind: "video_replicate" })).toBe("source");
     expect(defaultCanvasEdgeRoleForNodes({ kind: "text", assetMediaKind: undefined }, { kind: "video_replicate" })).toBe("prompt");
   });
 
