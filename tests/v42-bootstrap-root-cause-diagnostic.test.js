@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import vm from "node:vm";
-import * as ts from "typescript";
 import { gunzipSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
@@ -40,36 +39,38 @@ describe("v42 bootstrap root-cause diagnostic", () => {
     let separateParse = "ok";
     try { new vm.Script(exposure); } catch (e) { separateParse = String(e); }
 
-    const mainAst = ts.createSourceFile("main.js", mainCode, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-    const exposureAst = ts.createSourceFile("exposure.js", exposure, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-    const topDeclared = new Set();
-    for (const stmt of mainAst.statements) {
-      if (ts.isVariableStatement(stmt)) for (const d of stmt.declarationList.declarations) if (ts.isIdentifier(d.name)) topDeclared.add(d.name.text);
-      if (ts.isFunctionDeclaration(stmt) && stmt.name) topDeclared.add(stmt.name.text);
-      if (ts.isClassDeclaration(stmt) && stmt.name) topDeclared.add(stmt.name.text);
-    }
-    const exposureDeclared = new Set();
-    function collectDeclared(node) {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) exposureDeclared.add(node.name.text);
-      if (ts.isFunctionDeclaration(node) && node.name) exposureDeclared.add(node.name.text);
-      if (ts.isParameter(node) && ts.isIdentifier(node.name)) exposureDeclared.add(node.name.text);
-      ts.forEachChild(node, collectDeclared);
-    }
-    collectDeclared(exposureAst);
-    const used = new Set();
-    function collectUsed(node) {
-      if (ts.isIdentifier(node)) {
-        const p=node.parent;
-        const declarationName = (ts.isVariableDeclaration(p)||ts.isFunctionDeclaration(p)||ts.isParameter(p)||ts.isClassDeclaration(p)) && p.name===node;
-        const propertyName = (ts.isPropertyAccessExpression(p) && p.name===node) || (ts.isPropertyAssignment(p) && p.name===node && !p.initializer===node);
-        const objectKey = (ts.isPropertyAssignment(p)||ts.isMethodDeclaration(p)||ts.isPropertyDeclaration(p)) && p.name===node;
-        if (!declarationName && !propertyName && !objectKey) used.add(node.text);
+    const declared = new Set();
+    for (const match of mainCode.matchAll(/\\b(?:const|let|var|function|class)\\s+([A-Za-z_$][\\w$]*)/g)) declared.add(match[1]);
+    const exposureLocal = new Set();
+    for (const match of exposure.matchAll(/\\b(?:const|let|var|function|class)\\s+([A-Za-z_$][\\w$]*)/g)) exposureLocal.add(match[1]);
+    for (const match of exposure.matchAll(/\\(([^)]*)\\)\\s*=>/g)) {
+      for (const part of match[1].split(",")) {
+        const name = part.trim().match(/^([A-Za-z_$][\\w$]*)/)?.[1];
+        if (name) exposureLocal.add(name);
       }
-      ts.forEachChild(node, collectUsed);
     }
-    collectUsed(exposureAst);
+    for (const match of exposure.matchAll(/function\\s*[A-Za-z_$]*\\s*\\(([^)]*)\\)/g)) {
+      for (const part of match[1].split(",")) {
+        const name = part.trim().match(/^([A-Za-z_$][\\w$]*)/)?.[1];
+        if (name) exposureLocal.add(name);
+      }
+    }
+    const scrubbed = exposure
+      .replace(/'(?:\\\\.|[^'\\\\])*'/g," ")
+      .replace(/"(?:\\\\.|[^"\\\\])*"/g," ")
+      .replace(/`(?:\\\\.|[^`\\\\])*`/g," ")
+      .replace(/\\/\\*[\\s\\S]*?\\*\\//g," ")
+      .replace(/\\/\\/.*$/gm," ");
+    const used = new Set();
+    for (const match of scrubbed.matchAll(/\\b([A-Za-z_$][\\w$]*)\\b/g)) {
+      const name=match[1];
+      const before=scrubbed.slice(Math.max(0,match.index-2),match.index);
+      if (before.endsWith(".")) continue;
+      used.add(name);
+    }
+    const keywords = new Set(["const","let","var","function","return","if","else","for","of","in","true","false","null","undefined","new","typeof","this","class"]);
     const globals = new Set(["window","document","Array","Boolean","String","Math","console","Object","Set","Map","URL","URLSearchParams","crypto","Number"]);
-    const unresolved = [...used].filter(name=>!topDeclared.has(name)&&!exposureDeclared.has(name)&&!globals.has(name)).sort();
+    const unresolved = [...used].filter(name=>!declared.has(name)&&!exposureLocal.has(name)&&!globals.has(name)&&!keywords.has(name)).sort();
 
     console.log("V42_DIAG", JSON.stringify({
       scriptTag,
