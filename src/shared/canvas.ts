@@ -182,7 +182,7 @@ export function defaultCanvasEdgeRoleForNodes(
     if (source.kind === "dna") return "identity";
     if (source.kind === "image" || source.kind === "result_image") return "anchor";
     if ((source.kind === "upload" || source.kind === "result_video") && source.assetMediaKind === "image") return "anchor";
-    if (source.kind === "upload" && source.assetMediaKind === "video") return "source";
+    if ((source.kind === "upload" || source.kind === "result_video") && source.assetMediaKind === "video") return "source";
   }
   return defaultCanvasEdgeRole(source.kind, target.kind);
 }
@@ -278,7 +278,7 @@ function normalizeEdgeRole(edge: CanvasEdge, nodeMap: Map<string, CanvasNode>): 
 
   if (target.kind === "video_replicate" || target.kind === "video_animate") {
     if (source.kind === "upload" && source.assetMediaKind === "image") return "anchor";
-    if (source.kind === "upload" && source.assetMediaKind === "video") return "source";
+    if ((source.kind === "upload" || source.kind === "result_video") && source.assetMediaKind === "video") return "source";
     if (source.kind === "image" || source.kind === "result_image") return "anchor";
     if (source.kind === "text") return "prompt";
     if (source.kind === "dna") return "identity";
