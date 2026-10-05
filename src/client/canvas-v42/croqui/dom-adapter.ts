@@ -1,19 +1,30 @@
 import type { V42BoardSnapshot, V42NodeSnapshot, V42Result } from "../canvas-v42-adapter";
+import type { LibrarySourceType } from "../../../shared/library";
+
+export type CroquiResourceCategory = "imagens" | "videos" | "dna" | "referencias" | "resultados" | "uploads";
 
 export type CroquiAsset = {
   id: string;
   name: string;
   type: "image" | "video" | "upload" | "dna";
-  cat: "imagens" | "videos" | "dna" | "referencias" | "resultados" | "uploads";
+  mediaKind?: "image" | "video";
+  cat: CroquiResourceCategory;
+  cats: CroquiResourceCategory[];
   origin: string;
   cls: string;
   url?: string;
   assetId?: string;
+  source?: "library" | "result" | "dna";
+  sourceType?: LibrarySourceType;
+  createdAt?: string;
+  favorite?: boolean;
+  referenceOrigins?: string[];
 };
 
 export type CroquiApi = {
   clearCanvas(): void;
   setAssets(assets: CroquiAsset[]): void;
+  getSelectedAsset(): CroquiAsset | null;
   createRuntimeNode(def: Record<string, unknown>, x: number, y: number, id: string): HTMLElement;
   createRuntimeEdge(sourceId: string, targetId: string, id: string): void;
   getEdges(): Array<{ id: string; source: string; target: string }>;
@@ -37,11 +48,14 @@ export function nodeDef(node: V42NodeSnapshot) {
     type: node.kind,
     empty: node.kind === "prompt" || node.kind === "multiref" || (node.kind !== "dna" && !result),
     title: node.title,
-    origin: result ? "Resultado gerado" : node.kind === "dna" ? "DNA fixo" : "Canvas",
+    origin: result ? "Recurso conectado" : node.kind === "dna" ? "DNA fixo" : "Canvas",
     prompt: node.prompt,
     refs: node.refs,
     refCount: node.refs.length,
     generated: Boolean(result && (node.kind === "image" || node.kind === "video")),
+    assetId: result?.assetId,
+    url: result?.assetUrl,
+    mediaKind: result?.mediaKind,
   };
 }
 
@@ -56,6 +70,20 @@ export function hydrateCroqui(api: CroquiApi, snapshot: V42BoardSnapshot) {
   for (const edge of snapshot.edges) api.createRuntimeEdge(edge.source, edge.target, edge.id);
 }
 
+function resultFromElement(element: HTMLElement): V42Result | null {
+  const assetId = element.dataset.assetId;
+  const assetUrl = element.dataset.assetUrl;
+  if (!assetId || !assetUrl) return null;
+  const mediaKind = element.dataset.mediaKind === "video" ? "video" : "image";
+  return {
+    id: element.dataset.resourceId || `resource_${assetId}`,
+    assetId,
+    assetUrl,
+    mediaKind,
+    status: "ready",
+  };
+}
+
 export function readCroquiSnapshot(api: CroquiApi, base: V42BoardSnapshot): V42BoardSnapshot {
   const nodes = [...document.querySelectorAll<HTMLElement>("#canvas .node")].flatMap<V42NodeSnapshot>((element) => {
     const kind = element.dataset.type as V42NodeSnapshot["kind"] | undefined;
@@ -64,6 +92,8 @@ export function readCroquiSnapshot(api: CroquiApi, base: V42BoardSnapshot): V42B
     const prompt = kind === "prompt"
       ? element.querySelector<HTMLTextAreaElement>(".promptNodeTextarea")?.value ?? element.dataset.promptText ?? ""
       : api.getManualConfig(element.id)?.prompt?.toString() ?? existing?.prompt ?? "";
+    const domResult = resultFromElement(element);
+    const results = existing?.results?.length ? existing.results : domResult ? [domResult] : [];
     return [{
       id: element.id,
       kind,
@@ -72,8 +102,8 @@ export function readCroquiSnapshot(api: CroquiApi, base: V42BoardSnapshot): V42B
       title: element.querySelector<HTMLElement>(".nodeTitle")?.textContent?.trim() || existing?.title || "",
       prompt,
       refs: existing?.refs ?? [],
-      results: existing?.results ?? [],
-      activeResultIndex: existing?.activeResultIndex ?? 0,
+      results,
+      activeResultIndex: existing?.results?.length ? existing.activeResultIndex : 0,
       progress: existing?.progress,
       stage: existing?.stage,
     }];
