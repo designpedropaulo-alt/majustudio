@@ -10,6 +10,7 @@ type LibraryRow = {
   identity_role: "face_close" | "expression_angle" | "full_body" | "back" | "identity_board" | null;
   mime_type: string;
   size_bytes: number;
+  duration_seconds: number | null;
   created_at: string;
   favorite: number;
   source_type: "upload" | "generated" | "prepared" | "identity" | "unknown";
@@ -27,6 +28,7 @@ function dto(row: LibraryRow) {
     identityRole: row.identity_role,
     mimeType: row.mime_type,
     sizeBytes: row.size_bytes,
+    durationSeconds: row.duration_seconds,
     createdAt: row.created_at,
     url: `/api/library/${row.id}/content`,
     favorite: row.favorite === 1,
@@ -41,7 +43,7 @@ libraryOrganizationRoutes.get("/library", async (c) => {
   const query = c.req.query("q")?.trim();
   const favorites = c.req.query("favorites") === "1";
 
-  let sql = `SELECT id,name,kind,identity_variant,identity_role,mime_type,size_bytes,created_at,favorite,source_type,source_ref FROM library_assets`;
+  let sql = `SELECT id,name,kind,identity_variant,identity_role,mime_type,size_bytes,duration_seconds,created_at,favorite,source_type,source_ref FROM library_assets`;
   const values: Array<string | number> = [];
   const clauses: string[] = [];
   if (kind) { clauses.push(`kind = ?${values.length + 1}`); values.push(kind); }
