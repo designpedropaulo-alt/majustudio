@@ -159,12 +159,9 @@ function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, ac
   }
 
   if (!select) {
-    select = document.createElement("select");
-    select.dataset.v42ModelSelect = "1";
-    select.className = "nodeSettingsBtn";
-    select.style.maxWidth = "190px";
-    select.style.marginRight = "8px";
-    arrow.insertAdjacentElement("beforebegin", select);
+    arrow.insertAdjacentHTML("beforebegin", '<select data-v42-model-select="1" class="nodeSettingsBtn" style="max-width:190px;margin-right:8px"></select>');
+    select = document.querySelector("[data-v42-model-select]") as HTMLSelectElement | null;
+    if (!select) return;
     select.addEventListener("change", () => {
       const nodeId = croqui.getActiveManualNodeId();
       if (!nodeId || !select) return;
