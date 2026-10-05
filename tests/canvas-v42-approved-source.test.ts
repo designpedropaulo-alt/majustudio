@@ -41,17 +41,20 @@ describe("Canvas v42 approved canonical source", () => {
     expect(html).toContain('id="prompt"');
   });
 
-  it("keeps the canonical source byte-locked while applying runtime-only hooks", () => {
+  it("keeps the canonical source byte-locked and loads one shared runtime hook contract", () => {
     const preview = fs.readFileSync("canvas-v42-preview.html", "utf8");
+    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+    const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
     expect(preview).toContain(EXPECTED_SHA256);
     expect(preview).toContain('fetch("/v42-approved/source-00.b64")');
     expect(preview).toContain('new DecompressionStream("gzip")');
     expect(preview).toContain("v42_prompt_drag_patch_target_missing");
-    expect(preview).toContain("v42_sample_assets_patch_target_missing");
-    expect(preview).toContain("let patchedHtml = html.replace(promptDragSource, promptDragPatched)");
-    expect(preview).toContain("window.__V42_CROQUI_API__");
+    expect(preview).toContain('/v42-approved/runtime-exposure.js.txt');
     expect(preview).toContain('/assets/croqui-runtime.js?v=${runtimeVersion}');
     expect(preview).toContain("document.write(patchedHtml)");
+    expect(exposure).toContain("window.__V42_CROQUI_API__");
+    expect(exposure).toContain("getSelectedAsset()");
+    expect(materializer).toContain("v42_sample_assets_patch_target_missing");
     expect(preview).not.toContain("CanvasV42Page");
     expect(preview).not.toContain("preview.tsx");
   });
