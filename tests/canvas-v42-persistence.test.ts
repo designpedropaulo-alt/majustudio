@@ -6,6 +6,8 @@ const store = fs.readFileSync("src/client/canvas-v42/canvas-v42-store.ts", "utf8
 const adapter = fs.readFileSync("src/client/canvas-v42/canvas-v42-adapter.ts", "utf8");
 const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
+const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const resources = fs.readFileSync("src/client/canvas-v42/canvas-v42-resources.ts", "utf8");
 
 describe("isolated v42 persistence", () => {
   it("requires explicit projectId before using real persistence", () => {
@@ -16,9 +18,23 @@ describe("isolated v42 persistence", () => {
   });
 
   it("uses the canonical Canvas API endpoints", () => {
-    expect(store).toContain('fetch(`/api/projects/${encodeURIComponent(projectId)}/canvas`)');
+    expect(store).toContain('fetch(`/api/projects/${encodeURIComponent(projectId)}/canvas`, { cache: "no-store" })');
     expect(store).toContain('method: "PUT"');
     expect(store).toContain('body: JSON.stringify({ board })');
+  });
+
+  it("treats a brand-new project with no persisted board as a valid empty canvas", () => {
+    expect(store).toContain("EMPTY_CANVAS_BOARD");
+    expect(store).toContain("payload.board == null ? emptyCanvasBoard() : parseCanvasBoard(payload.board)");
+    expect(store).toContain('throw new Error("v42_canvas_invalid_board")');
+  });
+
+  it("loads live Library/DNA data and never leaves the resource preview stuck on a fake placeholder", () => {
+    expect(resources).toContain('fetch("/api/library", { cache: "no-store" })');
+    expect(resources).toContain('fetch("/api/dna/maju", { cache: "no-store" })');
+    expect(runtime).toContain('visual.style.display = hasAssets ? "" : "none"');
+    expect(runtime).toContain('clearResourcePanel("Falha ao carregar Biblioteca/DNA")');
+    expect(runtime).toContain('api.showToast("Falha ao conectar recursos reais")');
   });
 
   it("merges into the original board instead of replacing unknown data", () => {
