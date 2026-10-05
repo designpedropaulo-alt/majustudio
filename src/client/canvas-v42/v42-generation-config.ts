@@ -98,7 +98,7 @@ export function coerceV42MotionConfig(raw: RawConfig): MotionVideoGenerationConf
 export function estimateV42MotionCredits(raw: RawConfig, durationSeconds: number | null | undefined) {
   if (!durationSeconds || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
   const config = coerceV42MotionConfig(raw);
-  return estimatedMotionCredits(durationSeconds, config.resolution);
+  return estimatedMotionCredits(durationSeconds, config.resolution) * v42GenerationCount(raw);
 }
 
 export function coerceV42AnimationConfig(raw: RawConfig): ImageAnimationConfig {
