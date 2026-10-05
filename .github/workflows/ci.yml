@@ -50,10 +50,6 @@ jobs:
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply majustudio-db --remote
 
-      - name: Diagnose production resource origins
-        run: |
-          npx wrangler d1 execute majustudio-db --remote --command "SELECT id,name,kind,identity_role,source_type,source_ref,created_at FROM library_assets WHERE name IN ('MAJU editorial 01','MAJU close-up','Look praia 03','Motion teste 05s','DNA MAJU canônico','Referência pose lateral','Resultado campanha 01','upload_look_azul.png') OR identity_role='identity_board' ORDER BY created_at DESC;"
-
       - name: Deploy production
         run: npm run deploy
 

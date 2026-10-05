@@ -14,7 +14,7 @@ describe("Canvas v42 production bootstrap order", () => {
       const assetsIndex = html.indexOf("const assets = [");
       const clearIndex = html.indexOf("assets.splice(0,assets.length);");
       const apiIndex = html.indexOf("window.__V42_CROQUI_API__");
-      const runtimeIndex = html.indexOf('/assets/croqui-runtime.js?v=v42-real-resources-20261005-3');
+      const runtimeIndex = html.indexOf('/assets/croqui-runtime.js?v=');
 
       expect(assetsIndex).toBeGreaterThanOrEqual(0);
       expect(clearIndex).toBeGreaterThan(assetsIndex);
