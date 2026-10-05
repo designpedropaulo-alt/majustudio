@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 
 const EXPECTED_SHA256 = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e";
 const EXPECTED_BYTES = 129801;
-const RUNTIME_VERSION = "v42-real-resources-20261005-5";
+const RUNTIME_VERSION = "v42-resource-architecture-20261005-1";
 
 const root = process.cwd();
 const outputPath = resolve(root, process.argv[2] || "dist/canvas-v42-preview.html");
@@ -52,9 +52,6 @@ const sampleAssetsSource = `const assets = [
   {id:'u1',name:'upload_look_azul.png',type:'upload',cat:'uploads',origin:'Upload',cls:'upload'}
 ];`;
 if (!html.includes(sampleAssetsSource)) throw new Error("v42_sample_assets_patch_target_missing");
-// Keep the canonical demo array intact only long enough for the approved script to initialize.
-// Connected mode hides it before first paint, clears it synchronously at the end of the script,
-// and reveals the resource UI only after the real Library/DNA payload is applied.
 html = html.replace(
   '<strong id="previewTitle">MAJU editorial 01</strong>',
   '<strong id="previewTitle">Carregando recursos reais…</strong>',
@@ -80,6 +77,78 @@ previewVisual.replaceChildren();
 previewVisual.removeAttribute('style');
 previewTitle.textContent='Carregando recursos reais…';
 previewType.textContent='';
+
+const canonicalFiltered=filtered;
+filtered=function(){
+  const q=(search.value||'').trim().toLowerCase();
+  return assets.filter(a=>{
+    const categories=Array.isArray(a.cats)&&a.cats.length?a.cats:[a.cat];
+    const catOk=currentCat==='recentes'||categories.includes(currentCat);
+    const qOk=!q||(a.name+' '+a.type+' '+a.origin).toLowerCase().includes(q);
+    return catOk&&qOk;
+  });
+};
+
+function paintResourcePreview(asset){
+  previewVisual.replaceChildren();
+  previewVisual.removeAttribute('style');
+  if(!asset?.url){
+    if(asset) setPreviewBg(asset.cls);
+    return;
+  }
+  const media=document.createElement(asset.mediaKind==='video'?'video':'img');
+  media.src=asset.url;
+  media.style.width='100%';
+  media.style.height='100%';
+  media.style.objectFit='cover';
+  media.style.display='block';
+  if(media.tagName==='VIDEO'){
+    media.muted=true;
+    media.loop=true;
+    media.playsInline=true;
+    media.autoplay=true;
+  }
+  previewVisual.appendChild(media);
+}
+
+const canonicalSelectAsset=selectAsset;
+selectAsset=function(asset,rerender=true){
+  canonicalSelectAsset(asset,rerender);
+  paintResourcePreview(asset);
+};
+
+function paintResourceThumbs(){
+  const data=filtered();
+  [...list.querySelectorAll('.asset')].forEach((el,index)=>{
+    const item=data[index];
+    const thumb=el.querySelector('.thumb');
+    if(!item?.url||!thumb) return;
+    thumb.style.backgroundImage=\`url("\${item.url.replace(/"/g,'%22')}")\`;
+    thumb.style.backgroundSize='cover';
+    thumb.style.backgroundPosition='center';
+  });
+}
+
+const canonicalRender=render;
+render=function(){
+  canonicalRender();
+  paintResourceThumbs();
+};
+
+const canonicalCreateNode=createNode;
+createNode=function(def,x,y){
+  const isRealResource=Boolean(def?.assetId&&def?.url&&def?.type!=='dna');
+  const materialized=isRealResource?{...def,type:'upload'}:def;
+  const node=canonicalCreateNode(materialized,x,y);
+  if(def?.assetId&&def?.url){
+    node.dataset.assetId=String(def.assetId);
+    node.dataset.assetUrl=String(def.url);
+    node.dataset.mediaKind=def.mediaKind==='video'?'video':'image';
+    node.dataset.resourceId=String(def.id||def.assetId);
+  }
+  return node;
+};
+
 window.__V42_CROQUI_API__ = {
   clearCanvas(){
     canvas.querySelectorAll('.node').forEach(node=>node.remove());
@@ -94,7 +163,8 @@ window.__V42_CROQUI_API__ = {
   setAssets(next){
     list.replaceChildren();
     assets.splice(0,assets.length,...next);
-    selected=assets[0]||null;
+    const visible=filtered();
+    if(!selected||!assets.some(item=>item.id===selected.id)||!visible.some(item=>item.id===selected.id)) selected=visible[0]||assets[0]||null;
     if(selected) selectAsset(selected,false);
     else {
       previewVisual.replaceChildren();
@@ -103,18 +173,9 @@ window.__V42_CROQUI_API__ = {
       previewType.textContent='';
     }
     render();
-    const data=filtered();
-    [...list.querySelectorAll('.asset')].forEach((el,index)=>{
-      const item=data[index];
-      const thumb=el.querySelector('.thumb');
-      if(item?.url && thumb){
-        thumb.style.backgroundImage=\`url("\${item.url.replace(/"/g,'%22')}")\`;
-        thumb.style.backgroundSize='cover';
-        thumb.style.backgroundPosition='center';
-      }
-    });
     document.documentElement.classList.remove('v42-resource-boot');
   },
+  getSelectedAsset(){ return selected?{...selected,cats:Array.isArray(selected.cats)?[...selected.cats]:[selected.cat]}:null; },
   createRuntimeNode(def,x,y,id){
     const node=createNode(def,x,y);
     const previousId=node.id;
@@ -186,6 +247,10 @@ window.__V42_CROQUI_API__ = {
     const node=document.getElementById(nodeId);
     const preview=node?.querySelector('.nodePreview');
     if(!preview) return;
+    node.dataset.assetId=result.assetId||'';
+    node.dataset.assetUrl=result.assetUrl||'';
+    node.dataset.mediaKind=result.mediaKind==='video'?'video':'image';
+    node.dataset.resourceId=result.id||result.assetId||'';
     preview.innerHTML='';
     const media=document.createElement(result.mediaKind==='video'?'video':'img');
     media.src=result.assetUrl;
@@ -224,6 +289,9 @@ if (!html.includes("assets.splice(0,assets.length);")) throw new Error("v42_demo
 if (!html.includes("v42-resource-boot")) throw new Error("v42_connected_resource_guard_missing");
 if (!html.includes("document.documentElement.classList.remove('v42-resource-boot');")) throw new Error("v42_connected_resource_guard_release_missing");
 if (!html.includes("window.__V42_CROQUI_API__")) throw new Error("v42_runtime_api_missing");
+if (!html.includes("getSelectedAsset()")) throw new Error("v42_resource_selection_contract_missing");
+if (!html.includes("categories.includes(currentCat)")) throw new Error("v42_multi_category_filter_missing");
+if (!html.includes("paintResourcePreview")) throw new Error("v42_real_resource_preview_missing");
 if (!html.includes(`/assets/croqui-runtime.js?v=${RUNTIME_VERSION}`)) throw new Error("v42_connected_runtime_missing");
 
 if (!existsSync(dirname(outputPath))) mkdirSync(dirname(outputPath), { recursive: true });
