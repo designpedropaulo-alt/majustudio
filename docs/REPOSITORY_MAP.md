@@ -53,3 +53,6 @@ Um arquivo só pode ser removido quando:
 
 ## Baseline atual
 A baseline oficial é `main`. O Canvas oficial é o v42 conectado. Mudanças grandes devem seguir: branch curta → PR → CI verde → merge → deploy → smoke de produção.
+
+### Baseline canônica de recursos — 2026-10-05
+A refatoração de recursos do PR #227 consolidou Biblioteca, DNA, Resultados e Referências em um único contrato do Canvas v42, com persistência round-trip e testes de jornada simulada. Esta baseline só é considerada entregue após o workflow de `main` concluir deploy e smoke de produção.
