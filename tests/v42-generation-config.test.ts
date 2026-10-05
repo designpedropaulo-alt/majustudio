@@ -109,7 +109,11 @@ describe("v42 generation config and credits", () => {
     expect(runtime).toContain("Kling 3.0 · Motion Control");
     expect(runtime).toContain("IMAGE_ANIMATION_MODELS");
     expect(bridge).toContain("coerceV42AnimationConfig");
+    expect(bridge).toContain("coerceV42ImageConfig");
     expect(bridge).toContain("coerceV42MotionConfig");
+    expect(bridge).toContain("saveNodeGenerationConfig");
+    expect(runtime).toContain("hydratePersistedGenerationConfigs");
+    expect(runtime).toContain("majustudio:v42-config-change");
     expect(bridge).toContain("for (let index = 0; index < quantity; index += 1)");
   });
 });
