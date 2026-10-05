@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 const html = fs.readFileSync("canvas-v42-preview.html", "utf8");
 const publicHtml = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const bootstrap = fs.readFileSync("src/client/canvas-v42/croqui/bootstrap.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const dom = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
 const vite = fs.readFileSync("vite.config.ts", "utf8");
@@ -51,9 +52,11 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(runtime).toContain('action === "addPrompt" ? "reference"');
   });
 
-  it("bundles exactly one deterministic connected runtime entry", () => {
-    expect(vite).toContain('"croqui-runtime": "src/client/canvas-v42/croqui/connected-runtime.ts"');
+  it("bundles exactly one deterministic connected runtime entry with an API-ready bootstrap", () => {
+    expect(vite).toContain('"croqui-runtime": "src/client/canvas-v42/croqui/bootstrap.ts"');
     expect(vite).toContain('"assets/croqui-runtime.js"');
+    expect(bootstrap).toContain('import("./connected-runtime")');
+    expect(bootstrap).toContain("window.__V42_CROQUI_API__");
     expect(vite).not.toContain("live-library-runtime");
   });
 });
