@@ -22,9 +22,21 @@ import { requireStudioAccess, type AccessBindings } from "./access-auth";
 type RootBindings = AccessBindings & {
   DB: D1Database;
   MEDIA: R2Bucket;
+  ASSETS: Fetcher;
 };
 
 const root = new Hono<{ Bindings: RootBindings }>();
+
+root.get("/canvas-v42-preview.html", async (c) => {
+  const denial = await requireStudioAccess(c.req.raw, c.env);
+  if (denial) return denial;
+  const asset = await c.env.ASSETS.fetch(c.req.raw);
+  const headers = new Headers(asset.headers);
+  headers.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  headers.set("Pragma", "no-cache");
+  headers.set("Expires", "0");
+  return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+});
 
 root.use("/api/*", async (c, next) => {
   const denial = await requireStudioAccess(c.req.raw, c.env);
