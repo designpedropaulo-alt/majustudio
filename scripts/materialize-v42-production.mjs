@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 
 const EXPECTED_SHA256 = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e";
 const EXPECTED_BYTES = 129801;
-const RUNTIME_VERSION = "v42-strip-production-samples-20261005-1";
+const RUNTIME_VERSION = "v42-connected-bootstrap-20261005-1";
 const root = process.cwd();
 const outputPath = resolve(root, process.argv[2] || "dist/canvas-v42-preview.html");
 const runtimeExposure = readFileSync(resolve(root, "public/v42-approved/runtime-exposure.js.txt"), "utf8");
@@ -43,8 +43,11 @@ const sampleAssetsSource = `const assets = [
   {id:'o1',name:'Resultado campanha 01',type:'image',cat:'resultados',origin:'Resultado gerado',cls:'result'},
   {id:'u1',name:'upload_look_azul.png',type:'upload',cat:'uploads',origin:'Upload',cls:'upload'}
 ];`;
+const bootstrapAssetsSource = `const assets = [
+  {id:'__v42_bootstrap__',name:'',type:'image',cat:'imagens',origin:'',cls:''}
+];`;
 if (!html.includes(sampleAssetsSource)) throw new Error("v42_sample_assets_patch_target_missing");
-html = html.replace(sampleAssetsSource, "const assets = [];");
+html = html.replace(sampleAssetsSource, bootstrapAssetsSource);
 html = html.replace('<strong id="previewTitle">MAJU editorial 01</strong>', '<strong id="previewTitle">Carregando recursos reais…</strong>');
 html = html.replace('<span id="previewType">Imagem · Resultado gerado</span>', '<span id="previewType"></span>');
 
@@ -72,8 +75,8 @@ html = html.slice(0, scriptCloseIndex)
 if (html.includes("Carregando croqui v42 aprovado…")) throw new Error("v42_boot_loader_leaked_into_production");
 if (html.includes('fetch("/v42-approved/source-')) throw new Error("v42_runtime_source_fetch_leaked_into_production");
 if (html.includes(sampleAssetsSource)) throw new Error("v42_demo_assets_leaked_into_production");
-if (!html.includes("const assets = [];")) throw new Error("v42_production_assets_not_empty_at_boot");
-if (!html.includes("assets.splice(0,assets.length);")) throw new Error("v42_demo_assets_not_cleared_after_init");
+if (!html.includes("__v42_bootstrap__")) throw new Error("v42_bootstrap_asset_missing");
+if (!html.includes("assets.splice(0,assets.length);")) throw new Error("v42_bootstrap_not_cleared_after_init");
 if (!html.includes("selected=null;")) throw new Error("v42_demo_selection_not_cleared_after_init");
 if (!html.includes("v42-resource-boot")) throw new Error("v42_connected_resource_guard_missing");
 if (!html.includes("document.documentElement.classList.remove('v42-resource-boot');")) throw new Error("v42_connected_resource_guard_release_missing");
