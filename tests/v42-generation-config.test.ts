@@ -11,12 +11,12 @@ import {
 } from "../src/client/canvas-v42/v42-generation-config";
 
 describe("v42 generation config and credits", () => {
-  it("uses the shared image default instead of a private Canvas default", () => {
+  it("preserves the approved Canvas image default while sharing provider validation and pricing", () => {
     expect(coerceV42ImageConfig(undefined)).toEqual({
       model: "gpt-image-2.5-flare",
       quality: "medium",
-      resolution: "1K",
-      aspectRatio: "1:1",
+      resolution: "2K",
+      aspectRatio: "4:5",
     });
   });
 
