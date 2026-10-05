@@ -51,18 +51,30 @@ describe("v42 resource source authority", () => {
     expect(catalog.some((item) => item.assetId === "dna-face")).toBe(false);
   });
 
-  it("keeps Library available when DNA, References and Results fail", async () => {
+  it("keeps Library and DNA available when optional References and Results fail", async () => {
     const libraryAsset = asset({ id: "library-image", kind: "generated_image", mimeType: "image/png", sourceType: "upload" });
+    const dnaProfile = { id: "maju", name: "MAJU", traits: {}, rules: [], authorities: { face_close: [], expression_angle: [], full_body: [], back: [] }, identityBoard: null, updatedAt: "now" };
     const request = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/library") return new Response(JSON.stringify({ assets: [libraryAsset] }), { status: 200 });
+      if (url === "/api/dna/maju") return new Response(JSON.stringify({ profile: dnaProfile }), { status: 200 });
       return new Response("unavailable", { status: 503 });
     }) as typeof fetch;
 
     const bundle = await loadV42Resources("project-1", request);
     expect(bundle.assets.map((item) => item.id)).toEqual(["library-image"]);
-    expect(bundle.dna).toBeNull();
+    expect(bundle.dna?.id).toBe("maju");
     expect(bundle.references).toEqual([]);
     expect(bundle.results).toEqual([]);
+  });
+
+  it("fails closed when the required DNA source is unavailable", async () => {
+    const request = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/library") return new Response(JSON.stringify({ assets: [] }), { status: 200 });
+      return new Response("unavailable", { status: 503 });
+    }) as typeof fetch;
+
+    await expect(loadV42Resources("project-1", request)).rejects.toThrow("v42_dna_load_failed:503");
   });
 });
