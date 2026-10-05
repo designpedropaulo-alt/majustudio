@@ -75,7 +75,12 @@ describe("Canvas v42 real image generation", () => {
     expect(output.snapshot.nodes[0].results.map((item) => item.assetId)).toEqual(["asset-1", "asset-2", "asset-3"]);
     expect(output.board.edges.filter((edge) => edge.role === "result")).toHaveLength(3);
     expect(output.board.nodes.find((item) => item.id === "g1")?.text).toBe("retrato editorial");
-    expect(output.board.nodes.find((item) => item.id === "g1")?.imageGenerationConfig).toMatchObject({ resolution: "2K", aspectRatio: "4:5" });
+    expect(output.board.nodes.find((item) => item.id === "g1")?.imageGenerationConfig).toMatchObject({
+      model: "gpt-image-2.5-flare",
+      quality: "medium",
+      resolution: "1K",
+      aspectRatio: "1:1",
+    });
   });
 
   it("keeps real image and video generation isolated behind the croqui bridge", () => {
@@ -90,6 +95,6 @@ describe("Canvas v42 real image generation", () => {
     expect(bridge).toContain("executeV42ImageGeneration");
     expect(bridge).toContain("executeCanvasVideoReplication");
     expect(bridge).toContain("executeCanvasImageAnimation");
-    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot })");
+    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
   });
 });
