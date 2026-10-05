@@ -41,7 +41,7 @@ describe("isolated v42 persistence", () => {
     expect(runtime).toContain('visual.style.display = hasAssets ? "" : "none"');
     expect(runtime).toContain('clearResourcePanel("Falha ao carregar recursos do projeto")');
     expect(runtime).toContain('api.showToast("Falha ao conectar recursos reais")');
-    expect(exposure).toContain("previewVisual.replaceChildren()");
+    expect(exposure).toContain("pVisual.replaceChildren()");
   });
 
   it("merges into the original board instead of replacing unknown data", () => {

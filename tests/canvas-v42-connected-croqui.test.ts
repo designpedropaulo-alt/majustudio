@@ -24,7 +24,7 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(exposure).toContain("assets.splice(0,assets.length);");
     expect(exposure).toContain("selected=null;");
     expect(exposure).toContain("list.replaceChildren();");
-    expect(exposure).toContain("previewTitle.textContent='Carregando recursos reais…';");
+    expect(exposure).toContain("pTitle.textContent='Carregando recursos reais…';");
     expect(exposure).toContain("clearResourceSelection");
     expect(exposure).toContain("Nenhum recurso real disponível");
     expect(exposure).not.toContain("visible[0]||assets[0]");

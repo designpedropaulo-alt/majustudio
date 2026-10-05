@@ -1,10 +1,10 @@
 assets.splice(0,assets.length);
 selected=null;
 list.replaceChildren();
-previewVisual.replaceChildren();
-previewVisual.removeAttribute('style');
-previewTitle.textContent='Carregando recursos reais…';
-previewType.textContent='';
+pVisual.replaceChildren();
+pVisual.removeAttribute('style');
+pTitle.textContent='Carregando recursos reais…';
+pType.textContent='';
 
 filtered=function(){
   const q=(search.value||'').trim().toLowerCase();
@@ -25,16 +25,16 @@ function setResourceActionState(enabled){
 
 function clearResourceSelection(message='Nenhum recurso nesta categoria'){
   selected=null;
-  previewVisual.replaceChildren();
-  previewVisual.removeAttribute('style');
-  previewTitle.textContent=message;
-  previewType.textContent='';
+  pVisual.replaceChildren();
+  pVisual.removeAttribute('style');
+  pTitle.textContent=message;
+  pType.textContent='';
   setResourceActionState(false);
 }
 
 function paintResourcePreview(asset){
-  previewVisual.replaceChildren();
-  previewVisual.removeAttribute('style');
+  pVisual.replaceChildren();
+  pVisual.removeAttribute('style');
   if(!asset?.url){
     if(asset) setPreviewBg(asset.cls);
     return;
@@ -51,7 +51,7 @@ function paintResourcePreview(asset){
     media.playsInline=true;
     media.autoplay=true;
   }
-  previewVisual.appendChild(media);
+  pVisual.appendChild(media);
 }
 
 const canonicalSelectAsset=selectAsset;
