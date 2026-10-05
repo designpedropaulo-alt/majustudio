@@ -51,8 +51,6 @@ function categoriesForLibrary(asset: LibraryAsset, mediaKind: "image" | "video")
   const categories = new Set<CroquiResourceCategory>();
   categories.add(mediaKind === "video" ? "videos" : "imagens");
   if (asset.sourceType === "upload") categories.add("uploads");
-  if (asset.sourceType === "generated" || asset.kind === "generated_image") categories.add("resultados");
-  if (asset.sourceType === "prepared" || asset.kind === "prepared") categories.add("referencias");
   return [...categories];
 }
 
