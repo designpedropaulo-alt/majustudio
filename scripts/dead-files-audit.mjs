@@ -58,10 +58,15 @@ function visitSource(file) {
   if (sourceReachable.has(file) || !sourceCandidates.has(file)) return;
   sourceReachable.add(file);
   const text = readFileSync(join(root, file), "utf8");
-  const importPattern = /(?:import|export)\s+(?:[^"']*?\s+from\s+)?["']([^"']+)["']/g;
-  for (const match of text.matchAll(importPattern)) {
-    const target = resolveImport(file, match[1]);
-    if (target) visitSource(target);
+  const importPatterns = [
+    /(?:import|export)\s+(?:[^"']*?\s+from\s+)?["']([^"']+)["']/g,
+    /import\s*\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  for (const importPattern of importPatterns) {
+    for (const match of text.matchAll(importPattern)) {
+      const target = resolveImport(file, match[1]);
+      if (target) visitSource(target);
+    }
   }
 }
 
