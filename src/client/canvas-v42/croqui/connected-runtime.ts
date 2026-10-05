@@ -216,7 +216,7 @@ async function start() {
       api.setBusy(true);
       const snapshot = readCroquiSnapshot(api, state.snapshot);
       if (node.kind === "video") {
-        state = await runtime.generateVideo({ sourceNodeId: nodeId, snapshot });
+        state = await runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config });
         refresh();
         api.closeManualComposer();
         api.showToast("Vídeo concluído");
