@@ -9,27 +9,51 @@ export type V42ResourceAction = "reference" | "variation" | "animate";
 
 type ResourceFetch = typeof fetch;
 
-export async function loadV42Resources(projectId = "", request: ResourceFetch = fetch): Promise<V42ResourceBundle> {
-  const urls = ["/api/library", "/api/dna/maju"];
-  if (projectId.trim()) {
-    urls.push(`/api/results?projectId=${encodeURIComponent(projectId)}`, "/api/references");
-  }
-  const responses = await Promise.all(urls.map((url) => request(url, { cache: "no-store" })));
-  const [libraryResponse, dnaResponse, resultsResponse, referencesResponse] = responses;
-  if (!libraryResponse.ok) throw new Error(`v42_library_load_failed:${libraryResponse.status}`);
-  if (!dnaResponse.ok) throw new Error(`v42_dna_load_failed:${dnaResponse.status}`);
-  if (resultsResponse && !resultsResponse.ok) throw new Error(`v42_results_load_failed:${resultsResponse.status}`);
-  if (referencesResponse && !referencesResponse.ok) throw new Error(`v42_references_load_failed:${referencesResponse.status}`);
+async function fetchJson<T>(request: ResourceFetch, url: string, errorCode: string): Promise<T> {
+  const response = await request(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(`${errorCode}:${response.status}`);
+  return response.json() as Promise<T>;
+}
 
-  const library = await libraryResponse.json() as { assets?: LibraryAsset[] };
-  const dna = await dnaResponse.json() as { profile?: DnaProfile };
+async function fetchOptionalJson<T>(request: ResourceFetch, url: string, fallback: T): Promise<T> {
+  try {
+    const response = await request(url, { cache: "no-store" });
+    if (!response.ok) return fallback;
+    return await response.json() as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function loadV42Resources(projectId = "", request: ResourceFetch = fetch): Promise<V42ResourceBundle> {
+  const [library, dna] = await Promise.all([
+    fetchJson<{ assets?: LibraryAsset[] }>(request, "/api/library", "v42_library_load_failed"),
+    fetchJson<{ profile?: DnaProfile }>(request, "/api/dna/maju", "v42_dna_load_failed"),
+  ]);
   if (!dna.profile) throw new Error("v42_dna_invalid_profile");
-  const results = resultsResponse
-    ? await resultsResponse.json() as { results?: V42GenerationResultResource[] }
-    : { results: [] as V42GenerationResultResource[] };
-  const references = referencesResponse
-    ? await referencesResponse.json() as { references?: V42ReferenceResource[] }
-    : { references: [] as V42ReferenceResource[] };
+
+  const normalizedProjectId = projectId.trim();
+  if (!normalizedProjectId) {
+    return {
+      assets: library.assets ?? [],
+      dna: dna.profile,
+      results: [],
+      references: [],
+    };
+  }
+
+  const [results, references] = await Promise.all([
+    fetchOptionalJson<{ results?: V42GenerationResultResource[] }>(
+      request,
+      `/api/results?projectId=${encodeURIComponent(normalizedProjectId)}`,
+      { results: [] },
+    ),
+    fetchOptionalJson<{ references?: V42ReferenceResource[] }>(
+      request,
+      "/api/references",
+      { references: [] },
+    ),
+  ]);
 
   return {
     assets: library.assets ?? [],
