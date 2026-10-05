@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { identityVariantForRole, normalizeIdentityRole, normalizeLibraryKind, normalizeLibraryName } from "../shared/library";
+import { identityVariantForRole, inferLibraryMediaKind, normalizeIdentityRole, normalizeLibraryKind, normalizeLibraryName } from "../shared/library";
 import { drainStorageCleanupQueue } from "./storage-cleanup";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket };
@@ -20,10 +20,9 @@ libraryUploadRoutes.post("/library", async (c) => {
   if (kind !== "identity" && identityRole) return c.json({ error: "identity_role_not_allowed" }, 400);
   if (file.size <= 0 || file.size > 50 * 1024 * 1024) return c.json({ error: "invalid_file_size" }, 400);
 
-  const isVideo = file.type.startsWith("video/");
-  const isImage = file.type.startsWith("image/");
-  if (kind === "video" && !isVideo) return c.json({ error: "video_required" }, 400);
-  if (kind !== "video" && !isImage) return c.json({ error: "image_required" }, 400);
+  const mediaKind = inferLibraryMediaKind(file.name, file.type);
+  if (kind === "video" && mediaKind !== "video") return c.json({ error: "video_required" }, 400);
+  if (kind !== "video" && mediaKind !== "image") return c.json({ error: "image_required" }, 400);
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -57,7 +56,7 @@ libraryUploadRoutes.post("/library", async (c) => {
       kind,
       identityVariant,
       identityRole,
-      mimeType: file.type,
+      mimeType: file.type || "application/octet-stream",
       sizeBytes: file.size,
       createdAt: now,
       url: `/api/library/${id}/content`,
