@@ -6,7 +6,7 @@ import { executeV42ImageGeneration } from "../canvas-v42-generation";
 import { applyV42ResultAction, loadV42Resources, setV42Favorite, type V42ResourceAction } from "../canvas-v42-resources";
 import { loadV42Project, saveV42Board, saveV42Project } from "../canvas-v42-store";
 import { uploadV42Files, type V42UploadedAsset } from "../canvas-v42-upload";
-import { coerceV42AnimationConfig, coerceV42MotionConfig } from "../v42-generation-config";
+import { coerceV42AnimationConfig, coerceV42MotionConfig, v42GenerationCount } from "../v42-generation-config";
 import type { V42ResourceBundle } from "./resource-catalog";
 import { V42_APPROVED_SOURCE } from "./canonical-source";
 
@@ -102,6 +102,7 @@ export class V42CroquiRuntimeBridge {
     let current = this.state;
     let source = current.board.nodes.find((node) => node.id === input.sourceNodeId);
     if (!source) throw new Error("v42_video_node_missing");
+    const quantity = v42GenerationCount(input.config);
 
     if (source.kind === "video_animate") {
       const config = coerceV42AnimationConfig(input.config ?? source.imageAnimationConfig as unknown as Record<string, unknown> | undefined);
@@ -109,19 +110,31 @@ export class V42CroquiRuntimeBridge {
         ...current.board,
         nodes: current.board.nodes.map((node) => node.id === source!.id ? { ...node, imageAnimationConfig: config, videoDurationSeconds: config.durationSeconds } : node),
       };
-      const board = await saveV42Board(this.projectId, configuredBoard);
+      let board = await saveV42Board(this.projectId, configuredBoard);
       current = { ...current, board, snapshot: canvasBoardToV42(board) };
       this.#state = current;
-      source = board.nodes.find((node) => node.id === input.sourceNodeId)!;
-      const generated = await executeCanvasImageAnimation({
-        projectId: this.projectId,
-        sourceNodeId: source.id,
-        board,
-        config,
-        onStatus: input.onStatus,
-      });
+
+      for (let index = 0; index < quantity; index += 1) {
+        const completedBefore = index;
+        const generated = await executeCanvasImageAnimation({
+          projectId: this.projectId,
+          sourceNodeId: input.sourceNodeId,
+          board,
+          config,
+          onStatus: (status) => input.onStatus?.({ ...status, completed: completedBefore, total: quantity }),
+        });
+        board = generated.board;
+        input.onStatus?.({
+          status: "succeeded",
+          progress: Math.round(((index + 1) / quantity) * 100),
+          stage: index + 1 < quantity ? `Vídeo ${index + 1}/${quantity} concluído` : "Concluído",
+          completed: index + 1,
+          total: quantity,
+        });
+      }
+
       const resources = await loadV42Resources(this.projectId);
-      this.#state = { ...current, board: generated.board, snapshot: canvasBoardToV42(generated.board), resources };
+      this.#state = { ...current, board, snapshot: canvasBoardToV42(board), resources };
       return this.state;
     }
 
@@ -131,18 +144,30 @@ export class V42CroquiRuntimeBridge {
         ...current.board,
         nodes: current.board.nodes.map((node) => node.id === source!.id ? { ...node, videoGenerationConfig: config } : node),
       };
-      const board = await saveV42Board(this.projectId, configuredBoard);
+      let board = await saveV42Board(this.projectId, configuredBoard);
       current = { ...current, board, snapshot: canvasBoardToV42(board) };
       this.#state = current;
-      source = board.nodes.find((node) => node.id === input.sourceNodeId)!;
-      const generated = await executeCanvasVideoReplication({
-        projectId: this.projectId,
-        sourceNodeId: source.id,
-        board,
-        onStatus: input.onStatus,
-      });
+
+      for (let index = 0; index < quantity; index += 1) {
+        const completedBefore = index;
+        const generated = await executeCanvasVideoReplication({
+          projectId: this.projectId,
+          sourceNodeId: input.sourceNodeId,
+          board,
+          onStatus: (status) => input.onStatus?.({ ...status, completed: completedBefore, total: quantity }),
+        });
+        board = generated.board;
+        input.onStatus?.({
+          status: "succeeded",
+          progress: Math.round(((index + 1) / quantity) * 100),
+          stage: index + 1 < quantity ? `Vídeo ${index + 1}/${quantity} concluído` : "Concluído",
+          completed: index + 1,
+          total: quantity,
+        });
+      }
+
       const resources = await loadV42Resources(this.projectId);
-      this.#state = { ...current, board: generated.board, snapshot: canvasBoardToV42(generated.board), resources };
+      this.#state = { ...current, board, snapshot: canvasBoardToV42(board), resources };
       return this.state;
     }
 
