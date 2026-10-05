@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 const main = fs.readFileSync("src/client/main.tsx", "utf8");
 const vite = fs.readFileSync("vite.config.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
-const liveRuntime = fs.readFileSync("src/client/canvas-v42/croqui/live-library-runtime.ts", "utf8");
 const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
 const publicLoader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
 
@@ -26,13 +25,13 @@ describe("Canvas v42 official cutover", () => {
     expect(main).toContain('setActiveProject(null)');
   });
 
-  it("ships the canonical loader verbatim and compiles the live-library connected runtime", () => {
+  it("ships one canonical connected runtime with identical dev loaders", () => {
     expect(publicLoader).toBe(loader);
     expect(publicLoader).toContain("b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e");
-    expect(vite).not.toContain('"canvas-v42-preview":');
-    expect(vite).toContain('"croqui-runtime": "src/client/canvas-v42/croqui/live-library-runtime.ts"');
+    expect(loader).toContain("/v42-approved/runtime-exposure.js.txt");
+    expect(vite).toContain('"croqui-runtime": "src/client/canvas-v42/croqui/connected-runtime.ts"');
+    expect(vite).not.toContain("live-library-runtime");
     expect(vite).toContain('"assets/croqui-runtime.js"');
-    expect(liveRuntime).toContain('import "./connected-runtime"');
   });
 
   it("wires the approved v42 Back button to the Studio when embedded and keeps standalone fallback", () => {
