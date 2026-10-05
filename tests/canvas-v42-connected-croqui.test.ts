@@ -3,29 +3,29 @@ import { describe, expect, it } from "vitest";
 
 const html = fs.readFileSync("canvas-v42-preview.html", "utf8");
 const publicHtml = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
+const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const dom = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
-const vite = fs.readFileSync("vite.v42-preview.config.ts", "utf8");
+const vite = fs.readFileSync("vite.config.ts", "utf8");
 
 describe("Canvas v42 approved croqui connected runtime", () => {
-  it("keeps the canonical HTML loader and injects runtime hooks without a redraw", () => {
+  it("keeps the canonical HTML loader and injects one shared runtime contract without a redraw", () => {
+    expect(html).toBe(publicHtml);
     expect(html).toContain("b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e");
-    expect(html).toContain("window.__V42_CROQUI_API__");
-    expect(html).toContain('/assets/croqui-runtime.js');
-    expect(html).toContain("if(!window.__V42_CONNECTED__) send.addEventListener");
-    expect(html).toContain("getActiveManualNodeId");
+    expect(html).toContain("/v42-approved/runtime-exposure.js.txt");
+    expect(html).toContain('/assets/croqui-runtime.js?v=${runtimeVersion}');
+    expect(exposure).toContain("window.__V42_CROQUI_API__");
+    expect(exposure).toContain("getActiveManualNodeId");
     expect(html).not.toContain("CanvasV42Page");
   });
 
-  it("hard-clears built-in sample resources before the connected runtime loads", () => {
-    for (const loader of [html, publicHtml]) {
-      expect(loader).toContain("if(window.__V42_CONNECTED__){");
-      expect(loader).toContain("assets.splice(0,assets.length);");
-      expect(loader).toContain("selected=null;");
-      expect(loader).toContain("list.replaceChildren();");
-      expect(loader).toContain("previewTitle.textContent='Carregando recursos reais…';");
-      expect(loader).toContain("previewTitle.textContent='Nenhum recurso real disponível';");
-    }
+  it("hard-clears built-in sample resources through the shared connected exposure", () => {
+    expect(exposure).toContain("assets.splice(0,assets.length);");
+    expect(exposure).toContain("selected=null;");
+    expect(exposure).toContain("list.replaceChildren();");
+    expect(exposure).toContain("previewTitle.textContent='Carregando recursos reais…';");
+    expect(exposure).toContain("previewTitle.textContent='Nenhum recurso real disponível';");
+    expect(exposure).toContain("document.documentElement.classList.remove('v42-resource-boot');");
   });
 
   it("uses the real runtime bridge for load/save/generation/upload", () => {
@@ -34,6 +34,7 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(runtime).toContain("runtime.saveSnapshot");
     expect(runtime).toContain("runtime.generateImage");
     expect(runtime).toContain("runtime.upload");
+    expect(runtime).toContain("runtime.refreshResources()");
     expect(dom).toContain("hydrateCroqui");
     expect(dom).toContain("readCroquiSnapshot");
   });
@@ -48,8 +49,9 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(runtime).toContain('action === "addPrompt" ? "reference"');
   });
 
-  it("bundles the bridge as a dedicated deterministic preview entry", () => {
-    expect(vite).toContain('"croqui-runtime": resolve');
+  it("bundles exactly one deterministic connected runtime entry", () => {
+    expect(vite).toContain('"croqui-runtime": "src/client/canvas-v42/croqui/connected-runtime.ts"');
     expect(vite).toContain('"assets/croqui-runtime.js"');
+    expect(vite).not.toContain("live-library-runtime");
   });
 });

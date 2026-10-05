@@ -11,6 +11,7 @@ import { providerAccountRoutes } from "./provider-account-routes";
 import { generationReadinessRoutes } from "./generation-readiness-routes";
 import { libraryUploadRoutes } from "./library-upload-routes";
 import { libraryOrganizationRoutes } from "./library-organization-routes";
+import { libraryContentRoutes } from "./library-content-routes";
 import { projectDuplicateRoutes } from "./project-duplicate-routes";
 import { projectPreviewRoutes } from "./project-preview-routes";
 import { resultsRoutes } from "./results-routes";
@@ -46,6 +47,7 @@ root.use("/api/*", async (c, next) => {
 
 root.route("/api", libraryUploadRoutes);
 root.route("/api", libraryOrganizationRoutes);
+root.route("/api", libraryContentRoutes);
 root.route("/api", projectDuplicateRoutes);
 root.route("/api", projectPreviewRoutes);
 root.route("/api", resultsRoutes);

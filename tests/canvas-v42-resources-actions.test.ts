@@ -15,12 +15,34 @@ describe("Canvas v42 real resources", () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/library", "/api/dna/maju"]);
     expect(loaded.assets[0]?.id).toBe("a1");
     expect(loaded.dna.id).toBe("maju");
+    expect(loaded.results).toEqual([]);
+    expect(loaded.references).toEqual([]);
   });
 
-  it("uses the existing Library favorite endpoint", async () => {
+  it("loads project Results and References into the same no-store resource bundle", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ assets: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ profile: { id: "maju", name: "MAJU", authorities: { face_close: [], expression_angle: [], full_body: [], back: [] }, identityBoard: null } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ results: [{ id: "result-1", projectId: "p 1", mediaKind: "image", mimeType: "image/png", createdAt: "2026-10-05T00:00:00Z", url: "/api/generation-results/result-1/media" }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ references: [{ id: "ref-1", name: "Ref", assets: [] }] }), { status: 200 }));
+
+    const loaded = await loadV42Resources("p 1");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/library",
+      "/api/dna/maju",
+      "/api/results?projectId=p%201",
+      "/api/references",
+    ]);
+    expect(loaded.results[0]?.id).toBe("result-1");
+    expect(loaded.references[0]?.id).toBe("ref-1");
+  });
+
+  it("uses the correct favorite endpoint for Library and Result assets", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
     await setV42Favorite("asset 1", true);
-    expect(fetchMock).toHaveBeenCalledWith("/api/library/asset%201/favorite", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ favorite: true }) }));
+    await setV42Favorite("result 1", false, "result");
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/library/asset%201/favorite", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ favorite: true }) }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/results/result%201/favorite", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ favorite: false }) }));
   });
 
   it("prepares reference, variation and animation from the persisted hidden result node", () => {
@@ -51,19 +73,15 @@ describe("Canvas v42 real resources", () => {
     expect(animation.board.edges).toContainEqual(expect.objectContaining({ source: "result", target: animation.targetId, role: "anchor" }));
   });
 
-  it("wires resource tabs and real actions through the croqui runtime bridge", () => {
-    const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
+  it("wires the canonical project-backed resource bundle through the runtime bridge", () => {
     const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
-    expect(page).toContain(">Biblioteca</button>");
-    expect(page).toContain(">Resultados</button>");
-    expect(page).toContain("resources.dna?.identityBoard");
-    expect(page).toContain('resultAction(active, "variation")');
-    expect(page).toContain('resultAction(active, "animate")');
-    expect(page).toContain("downloadV42Media");
+    const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
     expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
     expect(preview).toContain("bridge.actOnResult(result, action)");
-    expect(bridge).toContain("loadV42Resources()");
+    expect(bridge).toContain("loadV42Resources(this.projectId)");
     expect(bridge).toContain("saveV42Board(this.projectId, prepared.board)");
+    expect(runtime).toContain("buildCroquiResourceCatalog(state.resources)");
+    expect(runtime).toContain("api.getSelectedAsset()");
   });
 });

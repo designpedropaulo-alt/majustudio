@@ -1,52 +1,14 @@
 import type { V42BoardSnapshot, V42Result } from "../canvas-v42-adapter";
 import { V42CroquiRuntimeBridge } from "./runtime-bridge";
 import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } from "./dom-adapter";
+import { buildCroquiResourceCatalog } from "./resource-catalog";
+import { addResourceToSnapshot, attachResourceToPrompt } from "./resource-actions";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = (params.get("projectId") ?? "").trim();
 const embedded = params.get("embedded") === "1";
 const api = window.__V42_CROQUI_API__ as CroquiApi | undefined;
 const NAVIGATION_KEY = "majustudio-navigation-v1";
-
-function mapAssets(state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>): CroquiAsset[] {
-  const identityBoard = state.resources.dna.identityBoard;
-  const mapped: CroquiAsset[] = state.resources.assets
-    .filter((asset) => asset.kind !== "identity" && asset.id !== identityBoard?.id)
-    .map((asset) => {
-      const type = asset.kind === "video" ? "video" : asset.sourceType === "upload" ? "upload" : "image";
-      const cat = asset.sourceType === "generated"
-        ? "resultados"
-        : asset.sourceType === "upload"
-          ? "uploads"
-          : asset.kind === "video"
-            ? "videos"
-            : "imagens";
-      return {
-        id: asset.id,
-        assetId: asset.id,
-        name: asset.name,
-        type,
-        cat,
-        origin: asset.sourceType === "generated" ? "Resultado gerado" : asset.sourceType === "upload" ? "Upload" : "Biblioteca",
-        cls: asset.sourceType === "generated" ? "result" : asset.sourceType === "upload" ? "upload" : asset.kind === "video" ? "video" : "",
-        url: asset.url,
-      };
-    });
-
-  if (identityBoard) {
-    mapped.unshift({
-      id: identityBoard.id,
-      assetId: identityBoard.id,
-      name: identityBoard.name || "DNA MAJU",
-      type: "dna",
-      cat: "dna",
-      origin: "DNA MAJU",
-      cls: "dna",
-      url: identityBoard.url,
-    });
-  }
-  return mapped;
-}
 
 function setResourcePanelAvailability(hasAssets: boolean) {
   const visual = document.getElementById("previewVisual");
@@ -121,14 +83,14 @@ async function start() {
     state = await runtime.load();
   } catch (error) {
     console.error("v42 bootstrap", error);
-    clearResourcePanel("Falha ao carregar Biblioteca/DNA");
+    clearResourcePanel("Falha ao carregar recursos do projeto");
     await bindProjectChrome();
     api.showToast("Falha ao conectar recursos reais");
     return;
   }
   const refresh = () => {
     hydrateCroqui(api, state.snapshot);
-    renderRealResources(api, mapAssets(state));
+    renderRealResources(api, buildCroquiResourceCatalog(state.resources));
   };
   refresh();
   await bindProjectChrome();
@@ -149,6 +111,42 @@ async function start() {
   document.addEventListener("pointerup", scheduleSave, true);
   document.addEventListener("input", (event) => {
     if ((event.target as Element | null)?.closest?.(".promptNode")) scheduleSave();
+  }, true);
+
+  document.getElementById("openCanvas")?.addEventListener("click", async (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const selected = api.getSelectedAsset();
+    if (!selected) return api.showToast("Selecione um recurso");
+    try {
+      const current = readCroquiSnapshot(api, state.snapshot);
+      const prepared = addResourceToSnapshot(current, selected);
+      state = await runtime.saveSnapshot(prepared.snapshot);
+      refresh();
+      document.getElementById("closeSel")?.click();
+      api.showToast(selected.type === "dna" ? "DNA adicionado ao Canvas" : "Recurso adicionado ao Canvas");
+    } catch (error) {
+      console.error("v42 open resource", error);
+      api.showToast("Não foi possível adicionar o recurso");
+    }
+  }, true);
+
+  document.getElementById("addPrompt")?.addEventListener("click", async (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const selected = api.getSelectedAsset();
+    if (!selected) return api.showToast("Selecione um recurso");
+    try {
+      const current = readCroquiSnapshot(api, state.snapshot);
+      const prepared = attachResourceToPrompt(current, selected, api.getActiveManualNodeId());
+      state = await runtime.saveSnapshot(prepared.snapshot);
+      refresh();
+      document.getElementById("closeSel")?.click();
+      api.showToast(selected.type === "dna" ? "DNA conectado ao prompt" : "Referência conectada ao prompt");
+    } catch (error) {
+      console.error("v42 attach resource", error);
+      api.showToast("Não foi possível conectar o recurso");
+    }
   }, true);
 
   document.getElementById("send")?.addEventListener("click", async (event) => {
@@ -262,7 +260,7 @@ async function start() {
     try {
       const uploaded = await runtime.upload(files);
       state = runtime.state;
-      renderRealResources(api, mapAssets(state));
+      renderRealResources(api, buildCroquiResourceCatalog(state.resources));
       api.showToast(`${uploaded.length} arquivo(s) enviado(s)`);
     } catch (error) {
       console.error("v42 upload", error);
@@ -306,10 +304,11 @@ async function start() {
         nodes: snapshot.nodes.map((node) => {
           if (node.id !== target.id) return node;
           if (target.mode === "refs") {
+            const existing = new Set(node.refs.map((ref) => ref.assetId));
             return {
               ...node,
               refs: [...node.refs, ...uploaded
-                .filter((asset) => asset.mediaKind === "image")
+                .filter((asset) => asset.mediaKind === "image" && !existing.has(asset.assetId))
                 .map((asset) => ({ id: asset.id, assetId: asset.assetId, assetUrl: asset.assetUrl }))],
             };
           }
@@ -322,6 +321,7 @@ async function start() {
         }),
       };
       state = await runtime.saveSnapshot(snapshot);
+      state = await runtime.refreshResources();
       refresh();
       api.showToast(target.mode === "refs" ? "Referências adicionadas" : "Upload adicionado ao node");
     } catch (error) {
@@ -343,7 +343,7 @@ async function start() {
     event.stopImmediatePropagation();
     try {
       if (action === "favorite") {
-        if (result.assetId) await runtime.favorite(result.assetId, true);
+        if (result.assetId) state = await runtime.favorite(result.assetId, true);
         api.showToast("Favoritado");
         return;
       }

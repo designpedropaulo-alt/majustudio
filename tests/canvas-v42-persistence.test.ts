@@ -8,6 +8,7 @@ const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const resources = fs.readFileSync("src/client/canvas-v42/canvas-v42-resources.ts", "utf8");
+const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("isolated v42 persistence", () => {
   it("requires explicit projectId before using real persistence", () => {
@@ -29,12 +30,15 @@ describe("isolated v42 persistence", () => {
     expect(store).toContain('throw new Error("v42_canvas_invalid_board")');
   });
 
-  it("loads live Library/DNA data and never leaves the resource preview stuck on a fake placeholder", () => {
-    expect(resources).toContain('fetch("/api/library", { cache: "no-store" })');
-    expect(resources).toContain('fetch("/api/dna/maju", { cache: "no-store" })');
+  it("loads one no-store Library/DNA/Results/References bundle and fails closed", () => {
+    expect(resources).toContain('const urls = ["/api/library", "/api/dna/maju"]');
+    expect(resources).toContain('/api/results?projectId=${encodeURIComponent(projectId)}');
+    expect(resources).toContain('"/api/references"');
+    expect(resources).toContain('request(url, { cache: "no-store" })');
     expect(runtime).toContain('visual.style.display = hasAssets ? "" : "none"');
-    expect(runtime).toContain('clearResourcePanel("Falha ao carregar Biblioteca/DNA")');
+    expect(runtime).toContain('clearResourcePanel("Falha ao carregar recursos do projeto")');
     expect(runtime).toContain('api.showToast("Falha ao conectar recursos reais")');
+    expect(exposure).toContain("previewVisual.replaceChildren()");
   });
 
   it("merges into the original board instead of replacing unknown data", () => {

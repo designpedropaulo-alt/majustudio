@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { normalizeProjectName } from "../shared/projects";
-import { identityVariantForRole, normalizeIdentityRole, normalizeLibraryKind, normalizeLibraryName } from "../shared/library";
 import {
   DEFAULT_DNA_RULES,
   DEFAULT_DNA_TRAITS,
@@ -30,13 +29,16 @@ type ProjectRow = {
 type LibraryRow = {
   id: string;
   name: string;
-  kind: "generated_image" | "video" | "identity";
+  kind: "generated_image" | "video" | "identity" | "prepared";
   identity_variant: "face" | "half_body" | "full_body" | "back" | "identity_board" | null;
   identity_role: "face_close" | "expression_angle" | "full_body" | "back" | "identity_board" | null;
   mime_type: string;
   size_bytes: number;
   r2_key: string;
   created_at: string;
+  favorite: number;
+  source_type: "upload" | "generated" | "prepared" | "identity" | "unknown";
+  source_ref: string | null;
 };
 
 type DnaRow = {
@@ -82,6 +84,9 @@ function toLibraryAsset(row: LibraryRow) {
     sizeBytes: row.size_bytes,
     createdAt: row.created_at,
     url: `/api/library/${row.id}/content`,
+    favorite: row.favorite === 1,
+    sourceType: row.source_type,
+    sourceRef: row.source_ref,
   };
 }
 
@@ -96,7 +101,7 @@ async function getDnaRow(db: D1Database) {
 async function getAuthorityAsset(db: D1Database, id: string | null) {
   if (!id) return null;
   const row = await db.prepare(
-    `SELECT id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at
+    `SELECT id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at, favorite, source_type, source_ref
      FROM library_assets
      WHERE id = ?1`
   ).bind(id).first<LibraryRow>();
@@ -113,7 +118,8 @@ async function getDnaAuthorities(db: D1Database) {
 
   const result = await db.prepare(
     `SELECT daa.group_key, daa.sort_order,
-            la.id, la.name, la.kind, la.identity_variant, la.identity_role, la.mime_type, la.size_bytes, la.r2_key, la.created_at
+            la.id, la.name, la.kind, la.identity_variant, la.identity_role, la.mime_type, la.size_bytes, la.r2_key, la.created_at,
+            la.favorite, la.source_type, la.source_ref
      FROM dna_authority_assets daa
      JOIN library_assets la ON la.id = daa.asset_id
      WHERE daa.profile_id = 'maju'
@@ -236,112 +242,6 @@ app.delete("/api/projects/:id", async (c) => {
   await c.env.DB.batch(statements);
   await drainStorageCleanupQueue(c.env);
   return c.json({ ok: true, queuedAssetCleanup: assets.results?.length ?? 0 });
-});
-
-app.get("/api/library", async (c) => {
-  const kind = normalizeLibraryKind(c.req.query("kind"));
-  const identityRole = normalizeIdentityRole(c.req.query("identityRole"));
-  const query = c.req.query("q")?.trim();
-
-  let sql = `SELECT id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at FROM library_assets`;
-  const values: string[] = [];
-  const clauses: string[] = [];
-
-  if (kind) {
-    clauses.push(`kind = ?${values.length + 1}`);
-    values.push(kind);
-  }
-  if (identityRole) {
-    clauses.push(`identity_role = ?${values.length + 1}`);
-    values.push(identityRole);
-  }
-  if (query) {
-    clauses.push(`LOWER(name) LIKE ?${values.length + 1}`);
-    values.push(`%${query.toLowerCase()}%`);
-  }
-  if (clauses.length) sql += ` WHERE ${clauses.join(" AND ")}`;
-  sql += ` ORDER BY created_at DESC`;
-
-  const result = await c.env.DB.prepare(sql).bind(...values).all<LibraryRow>();
-  return c.json({ assets: (result.results ?? []).map(toLibraryAsset) });
-});
-
-app.post("/api/library", async (c) => {
-  await drainStorageCleanupQueue(c.env);
-  const form = await c.req.formData();
-  const file = form.get("file");
-  const kind = normalizeLibraryKind(form.get("kind"));
-  const identityRole = normalizeIdentityRole(form.get("identityRole"));
-  const identityVariant = identityRole ? identityVariantForRole(identityRole) : null;
-  const requestedName = normalizeLibraryName(form.get("name"));
-
-  if (!(file instanceof File) || !kind) return c.json({ error: "invalid_library_upload" }, 400);
-  if (kind === "identity" && !identityRole) return c.json({ error: "identity_role_required" }, 400);
-  if (kind !== "identity" && identityRole) return c.json({ error: "identity_role_not_allowed" }, 400);
-  if (file.size <= 0 || file.size > 50 * 1024 * 1024) return c.json({ error: "invalid_file_size" }, 400);
-
-  const isVideo = file.type.startsWith("video/");
-  const isImage = file.type.startsWith("image/");
-  if (kind === "video" && !isVideo) return c.json({ error: "video_required" }, 400);
-  if (kind !== "video" && !isImage) return c.json({ error: "image_required" }, 400);
-
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const name = requestedName ?? normalizeLibraryName(file.name) ?? "Arquivo";
-  const extension = file.name.includes(".") ? file.name.split(".").pop()?.toLowerCase() : undefined;
-  const rolePath = identityRole ? `/${identityRole}` : "";
-  const key = `library/${kind}${rolePath}/${id}${extension ? `.${extension}` : ""}`;
-
-  await c.env.MEDIA.put(key, file.stream(), {
-    httpMetadata: { contentType: file.type || "application/octet-stream" },
-  });
-
-  try {
-    await c.env.DB.prepare(
-      `INSERT INTO library_assets (id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
-    )
-      .bind(id, name, kind, identityVariant, identityRole, file.type || "application/octet-stream", file.size, key, now)
-      .run();
-  } catch (error) {
-    await c.env.MEDIA.delete(key);
-    throw error;
-  }
-
-  return c.json({
-    asset: { id, name, kind, identityVariant, identityRole, mimeType: file.type, sizeBytes: file.size, createdAt: now, url: `/api/library/${id}/content` },
-  }, 201);
-});
-
-app.get("/api/library/:id/content", async (c) => {
-  const row = await c.env.DB.prepare(
-    `SELECT id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at FROM library_assets WHERE id = ?1`
-  ).bind(c.req.param("id")).first<LibraryRow>();
-
-  if (!row) return c.json({ error: "asset_not_found" }, 404);
-  const object = await c.env.MEDIA.get(row.r2_key);
-  if (!object) return c.json({ error: "asset_blob_not_found" }, 404);
-
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set("etag", object.httpEtag);
-  headers.set("cache-control", "private, max-age=3600");
-  return new Response(object.body, { headers });
-});
-
-app.delete("/api/library/:id", async (c) => {
-  const row = await c.env.DB.prepare(
-    `SELECT id, name, kind, identity_variant, identity_role, mime_type, size_bytes, r2_key, created_at FROM library_assets WHERE id = ?1`
-  ).bind(c.req.param("id")).first<LibraryRow>();
-
-  if (!row) return c.json({ error: "asset_not_found" }, 404);
-  const now = new Date().toISOString();
-  await c.env.DB.batch([
-    queueStorageCleanup(c.env.DB, row.r2_key, now),
-    c.env.DB.prepare("DELETE FROM library_assets WHERE id = ?1").bind(row.id),
-  ]);
-  await drainStorageCleanupQueue(c.env);
-  return c.json({ ok: true });
 });
 
 app.get("/api/dna/maju", async (c) => {
