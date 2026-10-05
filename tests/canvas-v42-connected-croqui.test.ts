@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const html = fs.readFileSync("canvas-v42-preview.html", "utf8");
+const publicHtml = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const dom = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
 const vite = fs.readFileSync("vite.v42-preview.config.ts", "utf8");
@@ -14,6 +15,17 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(html).toContain("if(!window.__V42_CONNECTED__) send.addEventListener");
     expect(html).toContain("getActiveManualNodeId");
     expect(html).not.toContain("CanvasV42Page");
+  });
+
+  it("hard-clears built-in sample resources before the connected runtime loads", () => {
+    for (const loader of [html, publicHtml]) {
+      expect(loader).toContain("if(window.__V42_CONNECTED__){");
+      expect(loader).toContain("assets.splice(0,assets.length);");
+      expect(loader).toContain("selected=null;");
+      expect(loader).toContain("list.replaceChildren();");
+      expect(loader).toContain("previewTitle.textContent='Carregando recursos reais…';");
+      expect(loader).toContain("previewTitle.textContent='Nenhum recurso real disponível';");
+    }
   });
 
   it("uses the real runtime bridge for load/save/generation/upload", () => {
