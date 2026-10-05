@@ -2,6 +2,7 @@ import type { CanvasBoard } from "../../shared/canvas";
 import type { ImageGenerationConfig } from "../../shared/image-generation-config";
 import { executeCanvasImageGeneration, type GenerationExecutionStatus } from "../generation-client";
 import { canvasBoardToV42, mergeV42IntoCanvasBoard, type V42BoardSnapshot } from "./canvas-v42-adapter";
+import { coerceV42ImageConfig } from "./v42-generation-config";
 
 type ImageExecutor = (args: {
   projectId: string;
@@ -19,20 +20,13 @@ export type V42ImageGenerationInput = {
   quantity: 1 | 2 | 3 | 4;
   snapshot: V42BoardSnapshot;
   baseBoard: CanvasBoard;
-  config?: ImageGenerationConfig;
+  config?: ImageGenerationConfig | Record<string, unknown>;
   onStatus?: (status: GenerationExecutionStatus & { completed: number; total: number }) => void;
 };
 
 export type V42ImageGenerationOutput = {
   board: CanvasBoard;
   snapshot: V42BoardSnapshot;
-};
-
-const DEFAULT_V42_IMAGE_CONFIG: ImageGenerationConfig = {
-  model: "gpt-image-2.5-flare",
-  quality: "medium",
-  resolution: "2K",
-  aspectRatio: "4:5",
 };
 
 export async function executeV42ImageGeneration(
@@ -43,6 +37,7 @@ export async function executeV42ImageGeneration(
   const visualNode = input.snapshot.nodes.find((node) => node.id === input.sourceNodeId);
   if (!visualNode || visualNode.kind !== "image") throw new Error("v42_generation_image_node_required");
 
+  const config = coerceV42ImageConfig(input.config as Record<string, unknown> | undefined);
   let board = mergeV42IntoCanvasBoard(input.snapshot, input.baseBoard);
   board = {
     ...board,
@@ -50,7 +45,7 @@ export async function executeV42ImageGeneration(
       ? {
           ...node,
           text: visualNode.prompt,
-          imageGenerationConfig: input.config ?? DEFAULT_V42_IMAGE_CONFIG,
+          imageGenerationConfig: config,
         }
       : node),
   };
