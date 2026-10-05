@@ -86,6 +86,15 @@ describe("v42 generation config and credits", () => {
     expect(upload).toContain('form.set("durationSeconds"');
   });
 
+  it("exposes writable model config to the connected runtime", () => {
+    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+    const adapter = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
+    expect(exposure).toContain("setCreateConfig(patch)");
+    expect(exposure).toContain("setManualConfig(nodeId,patch)");
+    expect(adapter).toContain("setCreateConfig(patch: Record<string, unknown>): void");
+    expect(adapter).toContain("setManualConfig(nodeId: string, patch: Record<string, unknown>): void");
+  });
+
   it("wires real credit estimates and selected video config into the connected runtime", () => {
     const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
@@ -95,6 +104,10 @@ describe("v42 generation config and credits", () => {
     expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
     expect(runtime).toContain('ref${references === 1 ? "" : "s"} incluída');
     expect(runtime).toContain("As referências/DNA fazem parte do pedido");
+    expect(runtime).toContain("GPT Image 2.5 · Flare");
+    expect(runtime).toContain("GPT Image 2.5 · Sunburst");
+    expect(runtime).toContain("Kling 3.0 · Motion Control");
+    expect(runtime).toContain("IMAGE_ANIMATION_MODELS");
     expect(bridge).toContain("coerceV42AnimationConfig");
     expect(bridge).toContain("coerceV42MotionConfig");
     expect(bridge).toContain("for (let index = 0; index < quantity; index += 1)");
