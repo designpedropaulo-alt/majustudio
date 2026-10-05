@@ -8,7 +8,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         app: "index.html",
-        "croqui-runtime": "src/client/canvas-v42/croqui/connected-runtime.ts",
+        "croqui-runtime": "src/client/canvas-v42/croqui/bootstrap.ts",
       },
       output: {
         entryFileNames: (chunk) => chunk.name === "croqui-runtime"
