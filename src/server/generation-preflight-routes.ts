@@ -59,7 +59,7 @@ async function findMedia(db: D1Database, id: string, projectId: string): Promise
   const library = await db.prepare(
     `SELECT id,r2_key,mime_type,size_bytes,
             CASE WHEN kind='video' THEN 'video' ELSE 'image' END AS media_kind,
-            NULL AS duration_seconds
+            duration_seconds
      FROM library_assets WHERE id=?1`,
   ).bind(id).first<MediaRow>();
   return library ?? null;
