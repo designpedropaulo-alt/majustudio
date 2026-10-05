@@ -4,6 +4,7 @@ import type { GenerationExecutionStatus } from "../src/client/generation-client"
 import { mergeV42IntoCanvasBoard, type V42BoardSnapshot } from "../src/client/canvas-v42/canvas-v42-adapter";
 import { executeV42ImageGeneration } from "../src/client/canvas-v42/canvas-v42-generation";
 import { attachResourceToPrompt } from "../src/client/canvas-v42/croqui/resource-actions";
+import { applyV42ResultAction } from "../src/client/canvas-v42/canvas-v42-resources";
 
 function baseNode(id:string,kind:CanvasNode["kind"]):CanvasNode{return {id,kind,x:0,y:0,title:kind,text:"",composition:"free",clothes:"free",scene:"free",identity:"free"};}
 
@@ -35,5 +36,71 @@ describe("v42 simulated user journey",()=>{
     expect(reopenedBoard.edges.some(e=>e.role==="identity"&&e.target===generatorId)).toBe(true);
     expect(reopenedBoard.edges.some(e=>e.role==="reference"&&e.target===generatorId)).toBe(true);
     expect(reopenedBoard.edges.some(e=>e.role==="result"&&e.source===generatorId)).toBe(true);
+  });
+
+
+  it("prepares image-to-video from a generated result with a real anchor and MAJU identity", () => {
+    const result: CanvasNode = {
+      ...baseNode("result-image", "result_image"),
+      x: 120,
+      y: 80,
+      identity: "maju",
+      assetId: "generated-image",
+      assetUrl: "/api/generation-results/generated-image/media",
+      assetMediaKind: "image",
+      imageGenerationConfig: { model: "gpt-image-2.5-flare", quality: "medium", resolution: "2K", aspectRatio: "4:5" },
+    };
+    const board: CanvasBoard = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [result],
+      edges: [],
+      groups: [],
+    };
+    const prepared = applyV42ResultAction({ board, resultId: result.id, action: "animate" });
+    const target = prepared.board.nodes.find((node) => node.id === prepared.targetId)!;
+    expect(target.kind).toBe("video_animate");
+    expect(target.identity).toBe("maju");
+    expect(target.imageAnimationConfig).toMatchObject({
+      model: "kling-3.0-turbo/standard",
+      resolution: "720p",
+      durationSeconds: 5,
+    });
+    expect(prepared.board.edges).toContainEqual(expect.objectContaining({
+      source: result.id,
+      target: target.id,
+      role: "anchor",
+    }));
+  });
+
+  it("maps uploaded video and image into Motion Control source and anchor roles", () => {
+    const base: CanvasBoard = {
+      version: 2,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [
+        { ...baseNode("anchor", "upload"), assetId: "anchor-image", assetUrl: "/api/library/anchor-image/content", assetMediaKind: "image" },
+        { ...baseNode("source", "upload"), assetId: "source-video", assetUrl: "/api/library/source-video/content", assetMediaKind: "video", videoDurationSeconds: 8 },
+        { ...baseNode("motion", "video_replicate"), identity: "maju", videoGenerationConfig: { model: "kling-3.0-motion-control", resolution: "720p", characterOrientation: "video" } },
+      ],
+      edges: [],
+      groups: [],
+    };
+    const snapshot: V42BoardSnapshot = {
+      viewport: base.viewport,
+      nodes: [
+        { id: "anchor", kind: "upload", x: 0, y: 0, title: "Âncora", prompt: "", refs: [], results: [{ id: "a", assetId: "anchor-image", assetUrl: "/api/library/anchor-image/content", mediaKind: "image" }], activeResultIndex: 0 },
+        { id: "source", kind: "upload", x: 0, y: 0, title: "Fonte", prompt: "", refs: [], results: [{ id: "v", assetId: "source-video", assetUrl: "/api/library/source-video/content", mediaKind: "video" }], activeResultIndex: 0 },
+        { id: "motion", kind: "video", x: 0, y: 0, title: "Replicar", prompt: "", refs: [], results: [], activeResultIndex: 0 },
+      ],
+      edges: [
+        { id: "anchor-edge", source: "anchor", target: "motion" },
+        { id: "source-edge", source: "source", target: "motion" },
+      ],
+    };
+    const merged = mergeV42IntoCanvasBoard(snapshot, base);
+    expect(merged.edges.find((edge) => edge.id === "anchor-edge")?.role).toBe("anchor");
+    expect(merged.edges.find((edge) => edge.id === "source-edge")?.role).toBe("source");
+    expect(merged.nodes.find((node) => node.id === "source")?.assetMediaKind).toBe("video");
+    expect(merged.nodes.find((node) => node.id === "motion")?.videoGenerationConfig?.model).toBe("kling-3.0-motion-control");
   });
 });
