@@ -27,6 +27,23 @@ jobs:
       - run: npm ci
       - run: npm run audit
 
+      - name: Audit canonical v42 resource picker contract
+        run: node scripts/audit-v42-resource-contract.mjs
+
+      - name: Audit production Library and DNA data (read only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo '===== LIBRARY GROUPS ====='
+          npx wrangler d1 execute majustudio-db --remote --command "SELECT kind,source_type,COUNT(*) AS n FROM library_assets GROUP BY kind,source_type ORDER BY kind,source_type;"
+          echo '===== LIBRARY RECENT ====='
+          npx wrangler d1 execute majustudio-db --remote --command "SELECT id,name,kind,identity_role,mime_type,source_type,source_ref,created_at FROM library_assets ORDER BY created_at DESC LIMIT 40;"
+          echo '===== DNA MAJU ====='
+          npx wrangler d1 execute majustudio-db --remote --command "SELECT id,name,identity_board_asset_id,updated_at FROM dna_profiles WHERE id='maju';"
+          echo '===== GENERATION COUNTS ====='
+          npx wrangler d1 execute majustudio-db --remote --command "SELECT (SELECT COUNT(*) FROM generation_results) AS generation_results,(SELECT COUNT(*) FROM library_assets WHERE kind='generated_image') AS library_generated_images,(SELECT COUNT(*) FROM library_assets WHERE kind='generated_image' AND source_type='upload') AS generated_images_marked_upload,(SELECT COUNT(*) FROM library_assets WHERE kind='video' AND source_type='upload') AS videos_marked_upload;"
+
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: validate
