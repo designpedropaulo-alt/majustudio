@@ -4,6 +4,8 @@ import { V42_APPROVED_SOURCE } from "../src/client/canvas-v42/croqui/canonical-s
 
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const catalog = fs.readFileSync("src/client/canvas-v42/croqui/resource-catalog.ts", "utf8");
+const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("Canvas v42 croqui-first runtime", () => {
   it("locks the exact approved croqui identity", () => {
@@ -21,7 +23,7 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(bridge).toContain("saveV42Project");
     expect(bridge).toContain("executeV42ImageGeneration");
     expect(bridge).toContain("uploadV42Files");
-    expect(bridge).toContain("loadV42Resources");
+    expect(bridge).toContain("loadV42Resources(this.projectId)");
     expect(bridge).toContain("setV42Favorite");
     expect(bridge).toContain("applyV42ResultAction");
     expect(bridge).not.toContain("CanvasV42Page");
@@ -40,12 +42,16 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(runtime).toContain("Vídeo precisa de uma fonte.");
   });
 
-  it("removes croqui sample resources and renders only real Library/DNA assets", () => {
-    expect(runtime).toContain('document.getElementById("assetList")?.replaceChildren()');
-    expect(runtime).toContain("renderRealResources(api, mapAssets(state))");
-    expect(runtime).toContain('asset.kind !== "identity"');
-    expect(runtime).toContain("state.resources.dna.identityBoard");
-    expect(runtime).toContain("url: identityBoard.url");
+  it("uses one real resource catalog with multi-category selection and only the active DNA board", () => {
+    expect(runtime).toContain("buildCroquiResourceCatalog(state.resources)");
+    expect(runtime).toContain("api.getSelectedAsset()");
+    expect(catalog).toContain("resources.dna.identityBoard");
+    expect(catalog).toContain('categories.add("uploads")');
+    expect(catalog).toContain('categories.add("resultados")');
+    expect(catalog).toContain('categories.add("referencias")');
+    expect(exposure).toContain("categories.includes(currentCat)");
+    expect(exposure).toContain("paintResourcePreview");
+    expect(exposure).toContain("getSelectedAsset()");
     expect(runtime).not.toContain('name: "DNA MAJU canônico"');
   });
 });
