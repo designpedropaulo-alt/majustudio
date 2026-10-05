@@ -11,10 +11,12 @@ describe("Library video upload buffering", () => {
     expect(route).not.toContain("file.stream()");
   });
 
-  it("keeps video uploads classified as video and preserves metadata", () => {
-    expect(route).toContain('if (kind === "video" && !isVideo)');
+  it("keeps video uploads classified by MIME or extension and preserves metadata", () => {
+    expect(route).toContain("inferLibraryMediaKind(file.name, file.type)");
+    expect(route).toContain('if (kind === "video" && mediaKind !== "video")');
     expect(route).toContain("file.size > 50 * 1024 * 1024");
     expect(route).toContain('contentType: file.type || "application/octet-stream"');
+    expect(route).toContain("duration_seconds");
   });
 
   it("mounts the buffered upload route before the legacy app route", () => {
