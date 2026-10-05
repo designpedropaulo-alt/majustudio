@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 
 const EXPECTED_SHA256 = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e";
 const EXPECTED_BYTES = 129801;
-const RUNTIME_VERSION = "v42-resource-architecture-20261005-1";
+const RUNTIME_VERSION = "v42-resource-selector-20261005-2";
 const root = process.cwd();
 const outputPath = resolve(root, process.argv[2] || "dist/canvas-v42-preview.html");
 const runtimeExposure = readFileSync(resolve(root, "public/v42-approved/runtime-exposure.js.txt"), "utf8");
@@ -72,11 +72,13 @@ if (html.includes("Carregando croqui v42 aprovado…")) throw new Error("v42_boo
 if (html.includes('fetch("/v42-approved/source-')) throw new Error("v42_runtime_source_fetch_leaked_into_production");
 if (!html.includes(sampleAssetsSource)) throw new Error("v42_canonical_init_assets_missing");
 if (!html.includes("assets.splice(0,assets.length);")) throw new Error("v42_demo_assets_not_cleared_after_init");
+if (!html.includes("selected=null;")) throw new Error("v42_demo_selection_not_cleared_after_init");
 if (!html.includes("v42-resource-boot")) throw new Error("v42_connected_resource_guard_missing");
 if (!html.includes("document.documentElement.classList.remove('v42-resource-boot');")) throw new Error("v42_connected_resource_guard_release_missing");
 if (!html.includes("window.__V42_CROQUI_API__")) throw new Error("v42_runtime_api_missing");
 if (!html.includes("getSelectedAsset()")) throw new Error("v42_resource_selection_contract_missing");
 if (!html.includes("categories.includes(currentCat)")) throw new Error("v42_multi_category_filter_missing");
+if (!html.includes("clearResourceSelection")) throw new Error("v42_empty_category_selection_guard_missing");
 if (!html.includes("paintResourcePreview")) throw new Error("v42_real_resource_preview_missing");
 if (!html.includes(`/assets/croqui-runtime.js?v=${RUNTIME_VERSION}`)) throw new Error("v42_connected_runtime_missing");
 
