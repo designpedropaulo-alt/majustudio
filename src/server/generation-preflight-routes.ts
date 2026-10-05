@@ -52,7 +52,7 @@ async function findMedia(db: D1Database, id: string, projectId: string): Promise
   const result = await db.prepare(
     `SELECT id,r2_key,mime_type,size_bytes,
             CASE WHEN mime_type LIKE 'video/%' THEN 'video' ELSE 'image' END AS media_kind,
-            NULL AS duration_seconds
+            CAST(json_extract(metadata_json,'$.outputDurationSeconds') AS REAL) AS duration_seconds
      FROM generation_results WHERE id=?1 AND project_id=?2`,
   ).bind(id, projectId).first<MediaRow>();
   if (result) return result;
