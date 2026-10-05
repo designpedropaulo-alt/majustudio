@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
+const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("Canvas v42 production materialization", () => {
   it("materializes the approved Canvas after the Vite build", () => {
@@ -12,21 +13,24 @@ describe("Canvas v42 production materialization", () => {
     expect(materializer).toContain('b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e');
   });
 
-  it("lets the canonical croqui initialize while hiding and then clearing demo resources", () => {
+  it("lets the canonical croqui initialize while the shared connected contract clears demo resources", () => {
     expect(materializer).toContain('const sampleAssetsSource = `const assets = [');
     expect(materializer).not.toContain('html = html.replace(sampleAssetsSource, "const assets = [];")');
     expect(materializer).toContain('v42-resource-boot');
-    expect(materializer).toContain('assets.splice(0,assets.length);');
-    expect(materializer).toContain("document.documentElement.classList.remove('v42-resource-boot');");
+    expect(materializer).toContain('runtime-exposure.js.txt');
+    expect(exposure).toContain('assets.splice(0,assets.length);');
+    expect(exposure).toContain("document.documentElement.classList.remove('v42-resource-boot');");
     expect(materializer).toContain('v42_canonical_init_assets_missing');
     expect(materializer).toContain('v42_demo_assets_not_cleared_after_init');
     expect(materializer).toContain('v42_connected_resource_guard_missing');
   });
 
-  it("removes browser-time bootstrap work from the production artifact", () => {
+  it("removes browser-time source bootstrap work from production and versions the canonical runtime", () => {
     expect(materializer).toContain('v42_boot_loader_leaked_into_production');
     expect(materializer).toContain('v42_runtime_source_fetch_leaked_into_production');
-    expect(materializer).toContain('window.__V42_CROQUI_API__');
-    expect(materializer).toContain('v42-real-resources-20261005-5');
+    expect(exposure).toContain('window.__V42_CROQUI_API__');
+    expect(materializer).toContain('v42-resource-architecture-20261005-1');
+    expect(materializer).toContain('getSelectedAsset()');
+    expect(materializer).toContain('v42_multi_category_filter_missing');
   });
 });
