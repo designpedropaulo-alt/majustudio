@@ -30,12 +30,13 @@ export async function loadV42Resources(projectId = "", request: ResourceFetch = 
     fetchJson<{ assets?: LibraryAsset[] }>(request, "/api/library", "v42_library_load_failed"),
     fetchJson<{ profile?: DnaProfile }>(request, "/api/dna/maju", "v42_dna_load_failed"),
   ]);
+  if (!dna.profile) throw new Error("v42_dna_invalid_profile");
 
   const normalizedProjectId = projectId.trim();
   if (!normalizedProjectId) {
     return {
       assets: library.assets ?? [],
-      dna: dna.profile ?? null,
+      dna: dna.profile,
       results: [],
       references: [],
     };
@@ -56,7 +57,7 @@ export async function loadV42Resources(projectId = "", request: ResourceFetch = 
 
   return {
     assets: library.assets ?? [],
-    dna: dna.profile ?? null,
+    dna: dna.profile,
     results: results.results ?? [],
     references: references.references ?? [],
   };
