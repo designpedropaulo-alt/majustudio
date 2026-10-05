@@ -39,4 +39,13 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(runtime).not.toContain("Vídeo por prompt ainda não está conectado");
     expect(runtime).toContain("Vídeo precisa de uma fonte.");
   });
+
+  it("removes croqui sample resources and renders only real Library/DNA assets", () => {
+    expect(runtime).toContain('document.getElementById("assetList")?.replaceChildren()');
+    expect(runtime).toContain("renderRealResources(api, mapAssets(state))");
+    expect(runtime).toContain('asset.kind !== "identity"');
+    expect(runtime).toContain("state.resources.dna.identityBoard");
+    expect(runtime).toContain("url: identityBoard.url");
+    expect(runtime).not.toContain('name: "DNA MAJU canônico"');
+  });
 });

@@ -9,36 +9,62 @@ const api = window.__V42_CROQUI_API__ as CroquiApi | undefined;
 const NAVIGATION_KEY = "majustudio-navigation-v1";
 
 function mapAssets(state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>): CroquiAsset[] {
-  const mapped: CroquiAsset[] = state.resources.assets.map((asset) => {
-    const type = asset.kind === "video" ? "video" : asset.sourceType === "upload" ? "upload" : "image";
-    const cat = asset.sourceType === "generated"
-      ? "resultados"
-      : asset.sourceType === "upload"
-        ? "uploads"
-        : asset.kind === "video"
-          ? "videos"
-          : "imagens";
-    return {
-      id: asset.id,
-      assetId: asset.id,
-      name: asset.name,
-      type,
-      cat,
-      origin: asset.sourceType === "generated" ? "Resultado gerado" : asset.sourceType === "upload" ? "Upload" : "Biblioteca",
-      cls: asset.sourceType === "generated" ? "result" : asset.sourceType === "upload" ? "upload" : asset.kind === "video" ? "video" : "",
-      url: asset.url,
-    };
-  });
-  mapped.unshift({
-    id: state.resources.dna.id,
-    assetId: state.resources.dna.id,
-    name: "DNA MAJU canônico",
-    type: "dna",
-    cat: "dna",
-    origin: "Personagem",
-    cls: "dna",
-  });
+  const identityBoard = state.resources.dna.identityBoard;
+  const mapped: CroquiAsset[] = state.resources.assets
+    .filter((asset) => asset.kind !== "identity" && asset.id !== identityBoard?.id)
+    .map((asset) => {
+      const type = asset.kind === "video" ? "video" : asset.sourceType === "upload" ? "upload" : "image";
+      const cat = asset.sourceType === "generated"
+        ? "resultados"
+        : asset.sourceType === "upload"
+          ? "uploads"
+          : asset.kind === "video"
+            ? "videos"
+            : "imagens";
+      return {
+        id: asset.id,
+        assetId: asset.id,
+        name: asset.name,
+        type,
+        cat,
+        origin: asset.sourceType === "generated" ? "Resultado gerado" : asset.sourceType === "upload" ? "Upload" : "Biblioteca",
+        cls: asset.sourceType === "generated" ? "result" : asset.sourceType === "upload" ? "upload" : asset.kind === "video" ? "video" : "",
+        url: asset.url,
+      };
+    });
+
+  if (identityBoard) {
+    mapped.unshift({
+      id: identityBoard.id,
+      assetId: identityBoard.id,
+      name: identityBoard.name || "DNA MAJU",
+      type: "dna",
+      cat: "dna",
+      origin: "DNA MAJU",
+      cls: "dna",
+      url: identityBoard.url,
+    });
+  }
   return mapped;
+}
+
+function clearResourcePanel(message = "Carregando recursos reais…") {
+  document.getElementById("assetList")?.replaceChildren();
+  const visual = document.getElementById("previewVisual");
+  if (visual) {
+    visual.replaceChildren();
+    visual.removeAttribute("style");
+  }
+  const title = document.getElementById("previewTitle");
+  if (title) title.textContent = message;
+  const type = document.getElementById("previewType");
+  if (type) type.textContent = "";
+}
+
+function renderRealResources(croqui: CroquiApi, assets: CroquiAsset[]) {
+  document.getElementById("assetList")?.replaceChildren();
+  croqui.setAssets(assets);
+  if (!assets.length) clearResourcePanel("Nenhum recurso real disponível");
 }
 
 function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | null {
@@ -76,11 +102,12 @@ async function bindProjectChrome() {
 
 async function start() {
   if (!api || !projectId) return;
+  clearResourcePanel();
   const runtime = new V42CroquiRuntimeBridge(projectId);
   let state = await runtime.load();
   const refresh = () => {
     hydrateCroqui(api, state.snapshot);
-    api.setAssets(mapAssets(state));
+    renderRealResources(api, mapAssets(state));
   };
   refresh();
   await bindProjectChrome();
@@ -214,7 +241,7 @@ async function start() {
     try {
       const uploaded = await runtime.upload(files);
       state = runtime.state;
-      api.setAssets(mapAssets(state));
+      renderRealResources(api, mapAssets(state));
       api.showToast(`${uploaded.length} arquivo(s) enviado(s)`);
     } catch (error) {
       console.error("v42 upload", error);
