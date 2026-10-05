@@ -35,13 +35,18 @@ describe("canonical v42 production resource isolation", () => {
     expect(loader).toContain("/v42-approved/runtime-exposure.js.txt");
     expect(loader).toContain("Carregando recursos reais…");
     expect(exposure).toContain("assets.splice(0,assets.length)");
+    expect(exposure).toContain("selected=null");
     expect(exposure).toContain("categories.includes(currentCat)");
+    expect(exposure).toContain("clearResourceSelection");
+    expect(exposure).toContain("visible[0]||null");
+    expect(exposure).not.toContain("visible[0]||assets[0]");
     expect(exposure).toContain("paintResourcePreview");
+    expect(exposure).toContain("if(!selected||!assets.some(item=>item.id===selected.id)||!visible.some(item=>item.id===selected.id)) return null");
   });
 
   it("versions the connected runtime instead of reusing a stale fixed asset URL", () => {
     const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
-    expect(loader).toContain('const runtimeVersion = "v42-resource-architecture-20261005-1"');
+    expect(loader).toContain('const runtimeVersion = "v42-resource-selector-20261005-2"');
     expect(loader).toContain('/assets/croqui-runtime.js?v=${runtimeVersion}');
     expect(loader).toContain('http-equiv="Cache-Control"');
   });
