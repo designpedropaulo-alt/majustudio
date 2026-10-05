@@ -5,8 +5,19 @@ import { gunzipSync } from "node:zlib";
 
 const EXPECTED_SHA256 = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e";
 const EXPECTED_BYTES = 129801;
-const RUNTIME_VERSION = "v42-runtime-handshake-20261005-1";
 const root = process.cwd();
+const builtRuntimePath = resolve(root, "dist/assets/croqui-runtime.js");
+const runtimeVersionInput = existsSync(builtRuntimePath)
+  ? readFileSync(builtRuntimePath)
+  : Buffer.from([
+      "src/client/canvas-v42/croqui/bootstrap.ts",
+      "src/client/canvas-v42/croqui/connected-runtime.ts",
+      "src/client/canvas-v42/croqui/runtime-bridge.ts",
+      "src/client/canvas-v42/canvas-v42-resources.ts",
+      "src/client/canvas-v42/v42-generation-config.ts",
+      "public/v42-approved/runtime-exposure.js.txt",
+    ].map((file) => readFileSync(resolve(root, file), "utf8")).join("\n"));
+const RUNTIME_VERSION = createHash("sha256").update(runtimeVersionInput).digest("hex").slice(0, 16);
 const outputPath = resolve(root, process.argv[2] || "dist/canvas-v42-preview.html");
 const runtimeExposure = readFileSync(resolve(root, "public/v42-approved/runtime-exposure.js.txt"), "utf8");
 

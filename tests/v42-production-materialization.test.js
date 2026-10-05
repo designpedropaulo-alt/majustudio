@@ -37,7 +37,10 @@ describe("Canvas v42 production materialization", () => {
     expect(materializer).toContain('v42_boot_loader_leaked_into_production');
     expect(materializer).toContain('v42_runtime_source_fetch_leaked_into_production');
     expect(exposure).toContain('window.__V42_CROQUI_API__');
-    expect(materializer).toContain('v42-runtime-handshake-20261005-1');
+    expect(materializer).toContain('dist/assets/croqui-runtime.js');
+    expect(materializer).toContain('createHash("sha256").update(runtimeVersionInput)');
+    expect(materializer).toContain('digest("hex").slice(0, 16)');
+    expect(materializer).not.toContain('v42-runtime-handshake-20261005-1');
     expect(materializer).toContain('getSelectedAsset()');
     expect(materializer).toContain('v42_multi_category_filter_missing');
   });
