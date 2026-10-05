@@ -9,14 +9,37 @@ export type V42UploadedAsset = {
 };
 
 type UploadFetch = typeof fetch;
+type VideoDurationProbe = (file: File) => Promise<number | null>;
 
 function libraryKindFor(file: File) {
   return inferLibraryMediaKind(file.name, file.type) === "video" ? "video" : "generated_image";
 }
 
+async function browserVideoDuration(file: File): Promise<number | null> {
+  if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return null;
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise<number | null>((resolve) => {
+      const video = document.createElement("video");
+      const finish = (value: number | null) => {
+        video.removeAttribute("src");
+        video.load();
+        resolve(value);
+      };
+      video.preload = "metadata";
+      video.onloadedmetadata = () => finish(Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null);
+      video.onerror = () => finish(null);
+      video.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function uploadV42Files(
   files: File[],
   request: UploadFetch = fetch,
+  probeVideoDuration: VideoDurationProbe = browserVideoDuration,
 ): Promise<V42UploadedAsset[]> {
   const uploaded: V42UploadedAsset[] = [];
 
@@ -28,6 +51,10 @@ export async function uploadV42Files(
     form.set("file", file);
     form.set("kind", libraryKindFor(file));
     form.set("name", file.name.replace(/\.[^.]+$/, ""));
+    if (mediaKind === "video") {
+      const durationSeconds = await probeVideoDuration(file);
+      if (durationSeconds && Number.isFinite(durationSeconds)) form.set("durationSeconds", String(durationSeconds));
+    }
 
     const response = await request("/api/library", { method: "POST", body: form });
     if (!response.ok) {
