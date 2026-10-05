@@ -26,17 +26,14 @@ async function fetchOptionalJson<T>(request: ResourceFetch, url: string, fallbac
 }
 
 export async function loadV42Resources(projectId = "", request: ResourceFetch = fetch): Promise<V42ResourceBundle> {
-  const [library, dna] = await Promise.all([
-    fetchJson<{ assets?: LibraryAsset[] }>(request, "/api/library", "v42_library_load_failed"),
-    fetchJson<{ profile?: DnaProfile }>(request, "/api/dna/maju", "v42_dna_load_failed"),
-  ]);
-  if (!dna.profile) throw new Error("v42_dna_invalid_profile");
+  const library = await fetchJson<{ assets?: LibraryAsset[] }>(request, "/api/library", "v42_library_load_failed");
+  const dna = await fetchOptionalJson<{ profile?: DnaProfile }>(request, "/api/dna/maju", {});
 
   const normalizedProjectId = projectId.trim();
   if (!normalizedProjectId) {
     return {
       assets: library.assets ?? [],
-      dna: dna.profile,
+      dna: dna.profile ?? null,
       results: [],
       references: [],
     };
@@ -57,7 +54,7 @@ export async function loadV42Resources(projectId = "", request: ResourceFetch = 
 
   return {
     assets: library.assets ?? [],
-    dna: dna.profile,
+    dna: dna.profile ?? null,
     results: results.results ?? [],
     references: references.references ?? [],
   };
