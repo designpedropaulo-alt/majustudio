@@ -169,7 +169,7 @@ function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, ac
       const nodeId = croqui.getActiveManualNodeId();
       if (!nodeId || !select) return;
       croqui.setManualConfig(nodeId, { model: select.value });
-      window.requestAnimationFrame(() => paintCreditEstimates(croqui, state));
+      window.dispatchEvent(new CustomEvent("majustudio:v42-config-change", { detail: { nodeId } }));
     });
   }
 
@@ -262,6 +262,18 @@ function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
     : "Estimativa pelo mesmo cálculo usado no backend. O provider registra o custo real após concluir.";
 }
 
+function hydratePersistedGenerationConfigs(croqui: CroquiApi, state: CroquiRuntimeState) {
+  for (const node of state.board.nodes) {
+    if (node.kind === "image" && node.imageGenerationConfig) {
+      croqui.setManualConfig(node.id, node.imageGenerationConfig as unknown as Record<string, unknown>);
+    } else if (node.kind === "video_animate" && node.imageAnimationConfig) {
+      croqui.setManualConfig(node.id, node.imageAnimationConfig as unknown as Record<string, unknown>);
+    } else if (node.kind === "video_replicate" && node.videoGenerationConfig) {
+      croqui.setManualConfig(node.id, node.videoGenerationConfig as unknown as Record<string, unknown>);
+    }
+  }
+}
+
 async function bindProjectChrome() {
   try {
     const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { cache: "no-store" });
@@ -305,6 +317,7 @@ async function start() {
   }
   const refresh = () => {
     hydrateCroqui(api, state.snapshot);
+    hydratePersistedGenerationConfigs(api, state);
     renderRealResources(api, buildCroquiResourceCatalog(state.resources));
     window.requestAnimationFrame(() => paintCreditEstimates(api, state));
   };
@@ -316,6 +329,17 @@ async function start() {
   document.addEventListener("click", scheduleCreditPaint);
   document.addEventListener("input", scheduleCreditPaint);
   document.addEventListener("change", scheduleCreditPaint);
+  window.addEventListener("majustudio:v42-config-change", async (event) => {
+    const nodeId = (event as CustomEvent<{ nodeId?: string }>).detail?.nodeId;
+    if (!nodeId) return;
+    try {
+      state = await runtime.saveNodeGenerationConfig(nodeId, api.getManualConfig(nodeId) ?? {});
+      scheduleCreditPaint();
+    } catch (error) {
+      console.error("v42 config persistence", error);
+      api.showToast("Não foi possível salvar a configuração do modelo");
+    }
+  });
 
   let timer = 0;
   const scheduleSave = () => {
