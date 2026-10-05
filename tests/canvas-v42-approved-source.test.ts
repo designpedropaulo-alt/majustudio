@@ -47,23 +47,26 @@ describe("Canvas v42 approved canonical source", () => {
     expect(preview).toContain('fetch("/v42-approved/source-00.b64")');
     expect(preview).toContain('new DecompressionStream("gzip")');
     expect(preview).toContain("v42_prompt_drag_patch_target_missing");
+    expect(preview).toContain("v42_sample_assets_patch_target_missing");
     expect(preview).toContain("let patchedHtml = html.replace(promptDragSource, promptDragPatched)");
     expect(preview).toContain("window.__V42_CROQUI_API__");
-    expect(preview).toContain('/assets/croqui-runtime.js');
+    expect(preview).toContain('/assets/croqui-runtime.js?v=${runtimeVersion}');
     expect(preview).toContain("document.write(patchedHtml)");
     expect(preview).not.toContain("CanvasV42Page");
     expect(preview).not.toContain("preview.tsx");
   });
 
-  it("finds runtime injection anchors without depending on whitespace", async () => {
+  it("finds the resource script anchor instead of the last script in the document", async () => {
     const html = new TextDecoder("utf8").decode(await readApprovedSource());
     const lowerHtml = html.toLowerCase();
     const bodyCloseIndex = lowerHtml.lastIndexOf("</body>");
-    const scriptCloseIndex = bodyCloseIndex >= 0
-      ? lowerHtml.lastIndexOf("</script>", bodyCloseIndex)
+    const mainScriptAnchor = lowerHtml.indexOf("let currentcat='recentes';");
+    const scriptCloseIndex = mainScriptAnchor >= 0
+      ? lowerHtml.indexOf("</script>", mainScriptAnchor)
       : -1;
+    expect(mainScriptAnchor).toBeGreaterThan(-1);
     expect(bodyCloseIndex).toBeGreaterThan(-1);
-    expect(scriptCloseIndex).toBeGreaterThan(-1);
+    expect(scriptCloseIndex).toBeGreaterThan(mainScriptAnchor);
     expect(scriptCloseIndex).toBeLessThan(bodyCloseIndex);
   });
 });
