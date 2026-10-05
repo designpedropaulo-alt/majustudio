@@ -93,7 +93,8 @@ describe("v42 generation config and credits", () => {
     expect(runtime).toContain("estimateV42AnimationCredits");
     expect(runtime).toContain("estimateV42MotionCredits");
     expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
-    expect(runtime).toContain("refs incluída");
+    expect(runtime).toContain('ref${references === 1 ? "" : "s"} incluída');
+    expect(runtime).toContain("As referências/DNA fazem parte do pedido");
     expect(bridge).toContain("coerceV42AnimationConfig");
     expect(bridge).toContain("coerceV42MotionConfig");
     expect(bridge).toContain("for (let index = 0; index < quantity; index += 1)");
