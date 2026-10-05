@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 
 const EXPECTED_SHA256 = "b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e";
 const EXPECTED_BYTES = 129801;
-const RUNTIME_VERSION = "v42-connected-bootstrap-20261005-1";
+const RUNTIME_VERSION = "v42-runtime-handshake-20261005-1";
 const root = process.cwd();
 const outputPath = resolve(root, process.argv[2] || "dist/canvas-v42-preview.html");
 const runtimeExposure = readFileSync(resolve(root, "public/v42-approved/runtime-exposure.js.txt"), "utf8");
