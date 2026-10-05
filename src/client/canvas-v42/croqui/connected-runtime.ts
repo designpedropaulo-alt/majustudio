@@ -152,7 +152,7 @@ function ensureGlobalModelControl(croqui: CroquiApi) {
 
 function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, activeNodeId: string, arrow: HTMLElement) {
   const baseNode = state.board.nodes.find((node) => node.id === activeNodeId);
-  let select = document.querySelector<HTMLSelectElement>("[data-v42-model-select]");
+  let select = document.querySelector("[data-v42-model-select]") as HTMLSelectElement | null;
   if (!baseNode || !["image", "video_animate", "video_replicate"].includes(baseNode.kind)) {
     select?.remove();
     return;
