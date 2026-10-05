@@ -1,5 +1,7 @@
 import type { CanvasBoard } from "../../../shared/canvas";
+import { DEFAULT_IMAGE_ANIMATION_CONFIG, parseImageAnimationConfig } from "../../../shared/image-animation-config";
 import type { ImageGenerationConfig } from "../../../shared/image-generation-config";
+import { DEFAULT_MOTION_VIDEO_CONFIG, parseMotionVideoGenerationConfig } from "../../../shared/video-generation-config";
 import { executeCanvasImageAnimation, executeCanvasVideoReplication } from "../../generation-client";
 import { canvasBoardToV42, type V42BoardSnapshot, type V42Result } from "../canvas-v42-adapter";
 import { executeV42ImageGeneration } from "../canvas-v42-generation";
@@ -94,34 +96,62 @@ export class V42CroquiRuntimeBridge {
   async generateVideo(input: {
     sourceNodeId: string;
     snapshot: V42BoardSnapshot;
+    config?: Record<string, unknown> | null;
     onStatus?: (status: CroquiGenerationStatus) => void;
   }): Promise<CroquiRuntimeState> {
     await this.saveSnapshot(input.snapshot);
-    const current = this.state;
-    const source = current.board.nodes.find((node) => node.id === input.sourceNodeId);
+    let current = this.state;
+    let source = current.board.nodes.find((node) => node.id === input.sourceNodeId);
     if (!source) throw new Error("v42_video_node_missing");
 
-    const generated = source.kind === "video_animate"
-      ? await executeCanvasImageAnimation({
-          projectId: this.projectId,
-          sourceNodeId: source.id,
-          board: current.board,
-          config: source.imageAnimationConfig!,
-          onStatus: input.onStatus,
-        })
-      : source.kind === "video_replicate"
-        ? await executeCanvasVideoReplication({
-            projectId: this.projectId,
-            sourceNodeId: source.id,
-            board: current.board,
-            onStatus: input.onStatus,
-          })
-        : null;
+    if (source.kind === "video_animate") {
+      const config = parseImageAnimationConfig(input.config)
+        ?? source.imageAnimationConfig
+        ?? { ...DEFAULT_IMAGE_ANIMATION_CONFIG };
+      const configuredBoard: CanvasBoard = {
+        ...current.board,
+        nodes: current.board.nodes.map((node) => node.id === source!.id ? { ...node, imageAnimationConfig: config } : node),
+      };
+      const board = await saveV42Board(this.projectId, configuredBoard);
+      current = { ...current, board, snapshot: canvasBoardToV42(board) };
+      this.#state = current;
+      source = board.nodes.find((node) => node.id === input.sourceNodeId)!;
+      const generated = await executeCanvasImageAnimation({
+        projectId: this.projectId,
+        sourceNodeId: source.id,
+        board,
+        config,
+        onStatus: input.onStatus,
+      });
+      const resources = await loadV42Resources(this.projectId);
+      this.#state = { ...current, board: generated.board, snapshot: canvasBoardToV42(generated.board), resources };
+      return this.state;
+    }
 
-    if (!generated) throw new Error("v42_video_kind_invalid");
-    const resources = await loadV42Resources(this.projectId);
-    this.#state = { ...current, board: generated.board, snapshot: canvasBoardToV42(generated.board), resources };
-    return this.state;
+    if (source.kind === "video_replicate") {
+      const config = parseMotionVideoGenerationConfig(input.config)
+        ?? source.videoGenerationConfig
+        ?? { ...DEFAULT_MOTION_VIDEO_CONFIG };
+      const configuredBoard: CanvasBoard = {
+        ...current.board,
+        nodes: current.board.nodes.map((node) => node.id === source!.id ? { ...node, videoGenerationConfig: config } : node),
+      };
+      const board = await saveV42Board(this.projectId, configuredBoard);
+      current = { ...current, board, snapshot: canvasBoardToV42(board) };
+      this.#state = current;
+      source = board.nodes.find((node) => node.id === input.sourceNodeId)!;
+      const generated = await executeCanvasVideoReplication({
+        projectId: this.projectId,
+        sourceNodeId: source.id,
+        board,
+        onStatus: input.onStatus,
+      });
+      const resources = await loadV42Resources(this.projectId);
+      this.#state = { ...current, board: generated.board, snapshot: canvasBoardToV42(generated.board), resources };
+      return this.state;
+    }
+
+    throw new Error("v42_video_kind_invalid");
   }
 
   async upload(files: File[]): Promise<V42UploadedAsset[]> {
