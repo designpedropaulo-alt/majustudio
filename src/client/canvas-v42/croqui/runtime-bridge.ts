@@ -1,13 +1,12 @@
 import type { CanvasBoard } from "../../../shared/canvas";
-import { DEFAULT_IMAGE_ANIMATION_CONFIG, parseImageAnimationConfig } from "../../../shared/image-animation-config";
 import type { ImageGenerationConfig } from "../../../shared/image-generation-config";
-import { DEFAULT_MOTION_VIDEO_CONFIG, parseMotionVideoGenerationConfig } from "../../../shared/video-generation-config";
 import { executeCanvasImageAnimation, executeCanvasVideoReplication } from "../../generation-client";
 import { canvasBoardToV42, type V42BoardSnapshot, type V42Result } from "../canvas-v42-adapter";
 import { executeV42ImageGeneration } from "../canvas-v42-generation";
 import { applyV42ResultAction, loadV42Resources, setV42Favorite, type V42ResourceAction } from "../canvas-v42-resources";
 import { loadV42Project, saveV42Board, saveV42Project } from "../canvas-v42-store";
 import { uploadV42Files, type V42UploadedAsset } from "../canvas-v42-upload";
+import { coerceV42AnimationConfig, coerceV42MotionConfig } from "../v42-generation-config";
 import type { V42ResourceBundle } from "./resource-catalog";
 import { V42_APPROVED_SOURCE } from "./canonical-source";
 
@@ -75,7 +74,7 @@ export class V42CroquiRuntimeBridge {
     sourceNodeId: string;
     snapshot: V42BoardSnapshot;
     quantity: 1 | 2 | 3 | 4;
-    config?: ImageGenerationConfig;
+    config?: ImageGenerationConfig | Record<string, unknown>;
     onStatus?: (status: CroquiGenerationStatus) => void;
   }): Promise<CroquiRuntimeState> {
     const current = this.state;
@@ -105,12 +104,10 @@ export class V42CroquiRuntimeBridge {
     if (!source) throw new Error("v42_video_node_missing");
 
     if (source.kind === "video_animate") {
-      const config = parseImageAnimationConfig(input.config)
-        ?? source.imageAnimationConfig
-        ?? { ...DEFAULT_IMAGE_ANIMATION_CONFIG };
+      const config = coerceV42AnimationConfig(input.config ?? source.imageAnimationConfig as unknown as Record<string, unknown> | undefined);
       const configuredBoard: CanvasBoard = {
         ...current.board,
-        nodes: current.board.nodes.map((node) => node.id === source!.id ? { ...node, imageAnimationConfig: config } : node),
+        nodes: current.board.nodes.map((node) => node.id === source!.id ? { ...node, imageAnimationConfig: config, videoDurationSeconds: config.durationSeconds } : node),
       };
       const board = await saveV42Board(this.projectId, configuredBoard);
       current = { ...current, board, snapshot: canvasBoardToV42(board) };
@@ -129,9 +126,7 @@ export class V42CroquiRuntimeBridge {
     }
 
     if (source.kind === "video_replicate") {
-      const config = parseMotionVideoGenerationConfig(input.config)
-        ?? source.videoGenerationConfig
-        ?? { ...DEFAULT_MOTION_VIDEO_CONFIG };
+      const config = coerceV42MotionConfig(input.config ?? source.videoGenerationConfig as unknown as Record<string, unknown> | undefined);
       const configuredBoard: CanvasBoard = {
         ...current.board,
         nodes: current.board.nodes.map((node) => node.id === source!.id ? { ...node, videoGenerationConfig: config } : node),
