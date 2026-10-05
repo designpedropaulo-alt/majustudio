@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   coerceV42AnimationConfig,
@@ -70,5 +71,31 @@ describe("v42 generation config and credits", () => {
     expect(v42GenerationCount({ count: 0 })).toBe(1);
     expect(v42GenerationCount({ count: 3 })).toBe(3);
     expect(v42GenerationCount({ count: 99 })).toBe(4);
+  });
+
+  it("preserves uploaded and generated video duration for Motion preflight", () => {
+    const migration29 = fs.readFileSync("migrations/0029_library_video_duration.sql", "utf8");
+    const migration30 = fs.readFileSync("migrations/0030_generated_video_library_duration.sql", "utf8");
+    const preflight = fs.readFileSync("src/server/generation-preflight-routes.ts", "utf8");
+    const upload = fs.readFileSync("src/client/canvas-v42/canvas-v42-upload.ts", "utf8");
+    expect(migration29).toContain("ADD COLUMN duration_seconds REAL");
+    expect(migration30).toContain("outputDurationSeconds");
+    expect(migration30).toContain("trg_library_generated_video_duration");
+    expect(preflight).toContain("CAST(json_extract(metadata_json,'$.outputDurationSeconds') AS REAL)");
+    expect(preflight).toContain("duration_seconds");
+    expect(upload).toContain('form.set("durationSeconds"');
+  });
+
+  it("wires real credit estimates and selected video config into the connected runtime", () => {
+    const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
+    expect(runtime).toContain("estimateV42ImageCredits");
+    expect(runtime).toContain("estimateV42AnimationCredits");
+    expect(runtime).toContain("estimateV42MotionCredits");
+    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
+    expect(runtime).toContain("refs incluída");
+    expect(bridge).toContain("coerceV42AnimationConfig");
+    expect(bridge).toContain("coerceV42MotionConfig");
+    expect(bridge).toContain("for (let index = 0; index < quantity; index += 1)");
   });
 });
