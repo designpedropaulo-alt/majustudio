@@ -30,11 +30,14 @@ describe("isolated v42 persistence", () => {
     expect(store).toContain('throw new Error("v42_canvas_invalid_board")');
   });
 
-  it("loads one no-store Library/DNA/Results/References bundle and fails closed", () => {
-    expect(resources).toContain('const urls = ["/api/library", "/api/dna/maju"]');
-    expect(resources).toContain('/api/results?projectId=${encodeURIComponent(projectId)}');
+  it("keeps Library and DNA required while Results and References are optional no-store sources", () => {
+    expect(resources).toContain('fetchJson<{ assets?: LibraryAsset[] }>(request, "/api/library", "v42_library_load_failed")');
+    expect(resources).toContain('fetchJson<{ profile?: DnaProfile }>(request, "/api/dna/maju", "v42_dna_load_failed")');
+    expect(resources).toContain("fetchOptionalJson");
+    expect(resources).toContain('/api/results?projectId=${encodeURIComponent(normalizedProjectId)}');
     expect(resources).toContain('"/api/references"');
     expect(resources).toContain('request(url, { cache: "no-store" })');
+    expect(resources).toContain('if (!response.ok) return fallback');
     expect(runtime).toContain('visual.style.display = hasAssets ? "" : "none"');
     expect(runtime).toContain('clearResourcePanel("Falha ao carregar recursos do projeto")');
     expect(runtime).toContain('api.showToast("Falha ao conectar recursos reais")');
