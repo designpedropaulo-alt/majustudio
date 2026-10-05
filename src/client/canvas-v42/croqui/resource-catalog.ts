@@ -28,7 +28,7 @@ export type V42ReferenceResource = {
 
 export type V42ResourceBundle = {
   assets: LibraryAsset[];
-  dna: DnaProfile;
+  dna: DnaProfile | null;
   results: V42GenerationResultResource[];
   references: V42ReferenceResource[];
 };
@@ -149,7 +149,7 @@ export function buildCroquiResourceCatalog(resources: V42ResourceBundle): Croqui
     }
   }
 
-  const identityBoard = resources.dna.identityBoard;
+  const identityBoard = resources.dna?.identityBoard;
   if (identityBoard) {
     items.set(`dna:${identityBoard.id}`, {
       id: `dna:${identityBoard.id}`,
