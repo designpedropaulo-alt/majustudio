@@ -29,7 +29,9 @@ export type CroquiApi = {
   createRuntimeEdge(sourceId: string, targetId: string, id: string): void;
   getEdges(): Array<{ id: string; source: string; target: string }>;
   getCreateState(): { mode: "image" | "video"; prompt: string; config: Record<string, unknown> };
+  setCreateConfig(patch: Record<string, unknown>): void;
   getManualConfig(nodeId: string): Record<string, unknown> | null;
+  setManualConfig(nodeId: string, patch: Record<string, unknown>): void;
   getActiveManualNodeId(): string | null;
   closeManualComposer(): void;
   showToast(message: string): void;
