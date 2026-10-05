@@ -1,12 +1,24 @@
 import fs from "node:fs";
-import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-function canonicalSource() {
-  const parts = [0, 1, 2].map((index) =>
-    fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8").replace(/\s+/g, ""),
+function decodeBase64(encoded: string) {
+  const raw = atob(encoded.replace(/\s+/g, ""));
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+}
+
+async function canonicalSource() {
+  const compressedParts = [0, 1, 2].map((index) =>
+    decodeBase64(fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8")),
   );
-  return zlib.gunzipSync(Buffer.from(parts.join(""), "base64")).toString("utf8");
+  const compressed = new Uint8Array(compressedParts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of compressedParts) {
+    compressed.set(part, offset);
+    offset += part.length;
+  }
+  const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  return new TextDecoder("utf8").decode(bytes);
 }
 
 const SAMPLE_NAMES = [
@@ -21,8 +33,8 @@ const SAMPLE_NAMES = [
 ];
 
 describe("canonical v42 production resource isolation", () => {
-  it("proves the approved source still contains the visual demo resources", () => {
-    const source = canonicalSource();
+  it("proves the approved source still contains the visual demo resources", async () => {
+    const source = await canonicalSource();
     expect(source).toContain("const assets = [");
     for (const name of SAMPLE_NAMES) expect(source).toContain(name);
   });
