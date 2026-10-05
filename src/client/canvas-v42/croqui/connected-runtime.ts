@@ -1,4 +1,6 @@
 import type { V42BoardSnapshot, V42Result } from "../canvas-v42-adapter";
+import { IMAGE_MODELS, type ImageModel } from "../../../shared/image-generation-config";
+import { IMAGE_ANIMATION_MODELS, imageAnimationModelLabel, type ImageAnimationModel } from "../../../shared/image-animation-config";
 import {
   estimateV42AnimationCredits,
   estimateV42ImageCredits,
@@ -90,7 +92,116 @@ function creditSentence(credits: number, count: number, references: number) {
   return `Estimado <strong>${formatV42Credits(credits)} créditos</strong>${qty}${refs}`;
 }
 
+function imageModelLabel(model: ImageModel) {
+  return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
+}
+
+function ensureGlobalModelControl(croqui: CroquiApi) {
+  const button = document.querySelector<HTMLButtonElement>(".createSettings .modelSelectBtn");
+  if (!button) return;
+  const create = croqui.getCreateState();
+  const label = button.querySelector<HTMLElement>("span") ?? button;
+  if (create.mode !== "image") {
+    label.textContent = "Vídeo · use Animar ou Replicar";
+    button.title = "A geração de vídeo precisa de uma imagem/vídeo fonte no Canvas.";
+    if (!button.dataset.v42ModelBound) {
+      button.dataset.v42ModelBound = "1";
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const state = croqui.getCreateState();
+        if (state.mode !== "image") {
+          croqui.showToast("Para vídeo, use Animar em uma imagem ou Replicar com vídeo fonte.");
+          return;
+        }
+        const current = state.config.model as ImageModel | undefined;
+        const index = Math.max(0, IMAGE_MODELS.indexOf(current ?? IMAGE_MODELS[0]));
+        const next = IMAGE_MODELS[(index + 1) % IMAGE_MODELS.length];
+        croqui.setCreateConfig({ model: next });
+        ensureGlobalModelControl(croqui);
+      }, true);
+    }
+    return;
+  }
+
+  const current = IMAGE_MODELS.includes(create.config.model as ImageModel)
+    ? create.config.model as ImageModel
+    : IMAGE_MODELS[0];
+  label.textContent = imageModelLabel(current);
+  button.title = "Clique para alternar o modelo de imagem conectado ao provider.";
+  if (!button.dataset.v42ModelBound) {
+    button.dataset.v42ModelBound = "1";
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const state = croqui.getCreateState();
+      if (state.mode !== "image") {
+        croqui.showToast("Para vídeo, use Animar em uma imagem ou Replicar com vídeo fonte.");
+        return;
+      }
+      const selected = IMAGE_MODELS.includes(state.config.model as ImageModel)
+        ? state.config.model as ImageModel
+        : IMAGE_MODELS[0];
+      const index = IMAGE_MODELS.indexOf(selected);
+      const next = IMAGE_MODELS[(index + 1) % IMAGE_MODELS.length];
+      croqui.setCreateConfig({ model: next });
+      ensureGlobalModelControl(croqui);
+    }, true);
+  }
+}
+
+function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, activeNodeId: string, arrow: HTMLElement) {
+  const baseNode = state.board.nodes.find((node) => node.id === activeNodeId);
+  let select = document.querySelector<HTMLSelectElement>("[data-v42-model-select]");
+  if (!baseNode || !["image", "video_animate", "video_replicate"].includes(baseNode.kind)) {
+    select?.remove();
+    return;
+  }
+
+  if (!select) {
+    select = document.createElement("select");
+    select.dataset.v42ModelSelect = "1";
+    select.className = "nodeSettingsBtn";
+    select.style.maxWidth = "190px";
+    select.style.marginRight = "8px";
+    arrow.insertAdjacentElement("beforebegin", select);
+    select.addEventListener("change", () => {
+      const nodeId = croqui.getActiveManualNodeId();
+      if (!nodeId || !select) return;
+      croqui.setManualConfig(nodeId, { model: select.value });
+      window.requestAnimationFrame(() => paintCreditEstimates(croqui, state));
+    });
+  }
+
+  const config = croqui.getManualConfig(activeNodeId) ?? {};
+  const choices: Array<{ value: string; label: string }> = baseNode.kind === "image"
+    ? IMAGE_MODELS.map((model) => ({ value: model, label: imageModelLabel(model) }))
+    : baseNode.kind === "video_animate"
+      ? IMAGE_ANIMATION_MODELS.map((model) => ({ value: model, label: imageAnimationModelLabel(model) }))
+      : [{ value: "kling-3.0-motion-control", label: "Kling 3.0 · Motion Control" }];
+
+  const signature = choices.map((choice) => choice.value).join("|");
+  if (select.dataset.v42Options !== signature) {
+    select.replaceChildren(...choices.map((choice) => {
+      const option = document.createElement("option");
+      option.value = choice.value;
+      option.textContent = choice.label;
+      return option;
+    }));
+    select.dataset.v42Options = signature;
+  }
+
+  const fallback = choices[0]?.value ?? "";
+  const configured = typeof config.model === "string" && choices.some((choice) => choice.value === config.model)
+    ? config.model
+    : fallback;
+  if (select.value !== configured) select.value = configured;
+  select.disabled = choices.length === 1;
+  select.title = choices.length === 1 ? "Modelo fixo deste node." : "Modelo real enviado ao provider.";
+}
+
 function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
+  ensureGlobalModelControl(croqui);
   const create = croqui.getCreateState();
   const globalCredit = document.querySelector<HTMLElement>(".settingsFooter .creditText");
   if (globalCredit) {
@@ -109,8 +220,10 @@ function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
   let nodeCredit = document.querySelector<HTMLElement>("[data-v42-real-credit]");
   if (!activeNodeId || !arrow) {
     nodeCredit?.remove();
+    document.querySelector("[data-v42-model-select]")?.remove();
     return;
   }
+  ensureNodeModelControl(croqui, state, activeNodeId, arrow);
   if (!nodeCredit) {
     nodeCredit = document.createElement("div");
     nodeCredit.dataset.v42RealCredit = "1";
