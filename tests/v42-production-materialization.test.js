@@ -1,0 +1,22 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
+
+describe("Canvas v42 production materialization", () => {
+  it("materializes the approved Canvas after the Vite build", () => {
+    expect(pkg.scripts.build).toBe("vite build && node scripts/materialize-v42-production.mjs");
+    expect(materializer).toContain('dist/canvas-v42-preview.html');
+    expect(materializer).toContain('gunzipSync');
+    expect(materializer).toContain('b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e');
+  });
+
+  it("removes browser-time bootstrap work from the production artifact", () => {
+    expect(materializer).toContain('v42_boot_loader_leaked_into_production');
+    expect(materializer).toContain('v42_runtime_source_fetch_leaked_into_production');
+    expect(materializer).toContain('const assets = [];');
+    expect(materializer).toContain('window.__V42_CROQUI_API__');
+    expect(materializer).toContain('v42-real-resources-20261005-2');
+  });
+});
