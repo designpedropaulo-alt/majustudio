@@ -114,6 +114,8 @@ describe("v42 generation config and credits", () => {
     expect(bridge).toContain("saveNodeGenerationConfig");
     expect(runtime).toContain("hydratePersistedGenerationConfigs");
     expect(runtime).toContain("majustudio:v42-config-change");
+    expect(runtime).toContain('fetch("/api/provider-account", { cache: "no-store" })');
+    expect(runtime).toContain("Saldo PoYo:");
     expect(bridge).toContain("for (let index = 0; index < quantity; index += 1)");
   });
 });
