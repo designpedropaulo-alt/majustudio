@@ -1,0 +1,65 @@
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import vm from "node:vm";
+import { gunzipSync } from "node:zlib";
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+
+function approvedHtml() {
+  const encoded = [0,1,2]
+    .map((i)=>fs.readFileSync(`public/v42-approved/source-0${i}.b64`,"utf8").replace(/\s+/g,""))
+    .join("");
+  return gunzipSync(Buffer.from(encoded,"base64")).toString("utf8");
+}
+
+describe("v42 bootstrap root-cause diagnostic", () => {
+  it("prints canonical script shape and production injection ordering", () => {
+    const source = approvedHtml();
+    const lower = source.toLowerCase();
+    const anchor = lower.indexOf("let currentcat='recentes';");
+    const open = lower.lastIndexOf("<script", anchor);
+    const openEnd = source.indexOf(">", open) + 1;
+    const close = lower.indexOf("</script>", anchor);
+    const scriptTag = source.slice(open, openEnd);
+    const mainCode = source.slice(openEnd, close);
+    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt","utf8");
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(),"v42-diag-"));
+    const out = path.join(dir,"canvas-v42-preview.html");
+    execFileSync(process.execPath,["scripts/materialize-v42-production.mjs",out],{stdio:"pipe"});
+    const prod = fs.readFileSync(out,"utf8");
+
+    const prodApi = prod.indexOf("window.__V42_CROQUI_API__");
+    const prodRuntime = prod.indexOf("/assets/croqui-runtime.js?v=");
+    const prodMainClose = prod.indexOf("</script>", prod.toLowerCase().indexOf("let currentcat='recentes';"));
+
+    let combinedParse = "ok";
+    try { new vm.Script(mainCode + "\n" + exposure); } catch (e) { combinedParse = String(e); }
+    let separateParse = "ok";
+    try { new vm.Script(exposure); } catch (e) { separateParse = String(e); }
+
+    console.log("V42_DIAG", JSON.stringify({
+      scriptTag,
+      anchor,
+      mainCodeLength: mainCode.length,
+      mainHasAssets: /\b(?:const|let|var)\s+assets\b/.test(mainCode),
+      mainHasSelected: /\b(?:const|let|var)\s+selected\b/.test(mainCode),
+      mainHasList: /\b(?:const|let|var)\s+list\b/.test(mainCode),
+      mainHasPreviewVisual: /\b(?:const|let|var)\s+previewVisual\b/.test(mainCode),
+      exposureStarts: exposure.slice(0,160),
+      combinedParse,
+      separateParse,
+      prodMainClose,
+      prodApi,
+      prodRuntime,
+      apiAfterMainClose: prodApi > prodMainClose,
+      runtimeAfterApi: prodRuntime > prodApi,
+      prodHasBootstrap: prod.includes("__v42_bootstrap__")
+    }));
+
+    fs.rmSync(dir,{recursive:true,force:true});
+    expect(scriptTag).toBeTruthy();
+    expect(prodRuntime).toBeGreaterThan(-1);
+  });
+});
