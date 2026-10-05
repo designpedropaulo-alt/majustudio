@@ -31,24 +31,28 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(bridge).not.toContain("react");
   });
 
-  it("routes persisted v42 video nodes through the real video backends", () => {
+  it("routes persisted v42 video nodes through the real video backends with the selected config", () => {
     expect(bridge).toContain("async generateVideo");
     expect(bridge).toContain('source.kind === "video_animate"');
     expect(bridge).toContain("executeCanvasImageAnimation");
     expect(bridge).toContain('source.kind === "video_replicate"');
     expect(bridge).toContain("executeCanvasVideoReplication");
-    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot })");
+    expect(bridge).toContain("coerceV42AnimationConfig");
+    expect(bridge).toContain("coerceV42MotionConfig");
+    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
     expect(runtime).not.toContain("Vídeo por prompt ainda não está conectado");
     expect(runtime).toContain("Vídeo precisa de uma fonte.");
   });
 
-  it("uses one real resource catalog with multi-category selection and only the active DNA board", () => {
+  it("uses one real resource catalog with API-authoritative categories and only the active DNA board", () => {
     expect(runtime).toContain("buildCroquiResourceCatalog(state.resources)");
     expect(runtime).toContain("api.getSelectedAsset()");
-    expect(catalog).toContain("resources.dna.identityBoard");
+    expect(catalog).toContain("resources.dna?.identityBoard");
     expect(catalog).toContain('categories.add("uploads")');
-    expect(catalog).toContain('categories.add("resultados")');
-    expect(catalog).toContain('categories.add("referencias")');
+    expect(catalog).toContain('"resultados"');
+    expect(catalog).toContain('mergeCategory(item, "referencias"');
+    expect(catalog).not.toContain('categories.add("resultados")');
+    expect(catalog).not.toContain('categories.add("referencias")');
     expect(exposure).toContain("categories.includes(currentCat)");
     expect(exposure).toContain("paintResourcePreview");
     expect(exposure).toContain("getSelectedAsset()");
