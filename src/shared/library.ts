@@ -18,6 +18,19 @@ export type LibraryAsset = {
   sourceRef: string | null;
 };
 
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "avif"]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "mov", "m4v", "webm"]);
+
+export function inferLibraryMediaKind(name: string, mimeType: string): "image" | "video" | null {
+  const normalizedMime = mimeType.trim().toLowerCase();
+  if (normalizedMime.startsWith("image/")) return "image";
+  if (normalizedMime.startsWith("video/")) return "video";
+  const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() ?? "" : "";
+  if (IMAGE_EXTENSIONS.has(extension)) return "image";
+  if (VIDEO_EXTENSIONS.has(extension)) return "video";
+  return null;
+}
+
 export function normalizeLibraryKind(value: unknown): LibraryKind | null {
   return value === "generated_image" || value === "video" || value === "identity" || value === "prepared" ? value : null;
 }
