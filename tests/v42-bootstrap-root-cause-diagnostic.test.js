@@ -55,7 +55,19 @@ describe("v42 bootstrap root-cause diagnostic", () => {
       prodRuntime,
       apiAfterMainClose: prodApi > prodMainClose,
       runtimeAfterApi: prodRuntime > prodApi,
-      prodHasBootstrap: prod.includes("__v42_bootstrap__")
+      prodHasBootstrap: prod.includes("__v42_bootstrap__"),
+      dependencySnippets: ["assets","selected","list","previewVisual","previewTitle","previewType","search","currentCat","selectAsset","render","createNode","canvas","edges","edgeLayer","manualConfigs","nodeVariants","selectedNodes","nodeCounter","edgeCounter","currentCreateMode","prompt","createConfig","activeManualNode","showToast","send","isGenerating","buildMediaToolbarHTML","buildVariantPanelHTML","bindVariantPanel","bindQuickActions","closeManualComposer","updateEdges","svgEl"].map((name)=>{
+        const declaration = new RegExp(`(?:const|let|var|function)\\s+${name}\\b`);
+        const match = declaration.exec(mainCode);
+        const any = mainCode.indexOf(name);
+        return {
+          name,
+          declared: Boolean(match),
+          firstOccurrence: any,
+          context: any >= 0 ? mainCode.slice(Math.max(0, any-90), any+180).replace(/\\s+/g," ") : null,
+          htmlId: source.includes(`id="${name}"`) || source.includes(`id='${name}'`)
+        };
+      })
     }));
 
     fs.rmSync(dir,{recursive:true,force:true});
