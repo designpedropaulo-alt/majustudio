@@ -54,7 +54,7 @@ export function nodeDef(node: V42NodeSnapshot) {
     prompt: node.prompt,
     refs: node.refs,
     refCount: node.refs.length,
-    generated: Boolean(result && (node.kind === "image" || node.kind === "video")),
+    generated: Boolean(result && (node.kind === "image" || node.kind === "video" || node.kind === "dna")),
     assetId: result?.assetId,
     url: result?.assetUrl,
     mediaKind: result?.mediaKind,
