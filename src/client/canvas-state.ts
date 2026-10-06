@@ -13,6 +13,7 @@ import {
   type WorkspaceEdge,
   type WorkspaceGenerationNode,
   type WorkspaceFrameNode,
+  type WorkspaceUpscaleNode,
   type WorkspaceReferenceGroupNode,
   type WorkspaceTextNode,
   type WorkspaceUploadNode,
@@ -62,6 +63,8 @@ export type CanvasWorkspaceAction =
   | { type: "addDnaNode"; value: WorkspaceDnaNode }
   | { type: "addFrameNode"; value: WorkspaceFrameNode }
   | { type: "patchFrameNode"; id: string; patch: Partial<Pick<WorkspaceFrameNode, "sourceAssetId" | "frameAssetId" | "sourceName" | "name" | "timestampSeconds" | "status">> }
+  | { type: "addUpscaleNode"; value: WorkspaceUpscaleNode }
+  | { type: "patchUpscaleNode"; id: string; patch: Partial<Pick<WorkspaceUpscaleNode, "sourceAssetId" | "outputAssetId" | "name" | "scale" | "sourceWidth" | "sourceHeight" | "outputWidth" | "outputHeight" | "status">> }
   | { type: "addEdge"; value: WorkspaceEdge }
   | { type: "removeEdge"; id: string }
   | { type: "addGenerationNode"; value: WorkspaceGenerationNode; edges: WorkspaceEdge[] }
@@ -167,7 +170,7 @@ export function canvasWorkspaceReducer(
   if (action.type === "resetViewport") {
     return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
   }
-  if (action.type === "addAssetNode" || action.type === "addUploadNode" || action.type === "addTextNode" || action.type === "addReferenceGroupNode" || action.type === "addDnaNode" || action.type === "addFrameNode") {
+  if (action.type === "addAssetNode" || action.type === "addUploadNode" || action.type === "addTextNode" || action.type === "addReferenceGroupNode" || action.type === "addDnaNode" || action.type === "addFrameNode" || action.type === "addUpscaleNode") {
     return { ...state, nodes: [...state.nodes, action.value] };
   }
   if (action.type === "patchUploadNode") {
@@ -199,6 +202,14 @@ export function canvasWorkspaceReducer(
       ...state,
       nodes: state.nodes.map((node): WorkspaceNode =>
         node.id === action.id && node.type === "frame" ? { ...node, ...action.patch } : node
+      ),
+    };
+  }
+  if (action.type === "patchUpscaleNode") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "upscale" ? { ...node, ...action.patch } : node
       ),
     };
   }
