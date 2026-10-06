@@ -21,7 +21,7 @@ export function generationReadiness(env: Bindings) {
     image: {
       enabled: imageEnabled,
       ready: imageEnabled && hasCredential,
-      fallback: imageEnabled && hasCredential ? null : "mock-image-v1",
+      fallback: null,
       models: [...IMAGE_MODELS],
       defaultModel: DEFAULT_IMAGE_GENERATION_CONFIG.model,
     },

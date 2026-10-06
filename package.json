@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build && node scripts/materialize-v42-production.mjs",
     "audit:dead-files": "node scripts/dead-files-audit.mjs",
-    "audit": "node scripts/audit.mjs && npm run audit:dead-files && npm run test && npm run typecheck && npm run build",
+    "audit:architecture": "node scripts/architecture-cleanup-audit.mjs",
+    "audit": "node scripts/audit.mjs && npm run audit:architecture && npm run audit:dead-files && npm run test && npm run typecheck && npm run build",
     "deploy": "wrangler deploy"
   },
   "dependencies": {

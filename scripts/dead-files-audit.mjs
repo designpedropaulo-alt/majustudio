@@ -9,7 +9,6 @@ const sourceRoots = ["src"];
 const entrypoints = [
   "src/client/main.tsx",
   "src/client/canvas-image-viewer.ts",
-  "src/client/canvas-v42/preview.tsx",
   "src/client/canvas-v42/croqui/bootstrap.ts",
   "src/server/entry.ts",
 ];
@@ -120,7 +119,11 @@ if (deadCss.length) {
 const publicCandidates = new Set();
 walk(join(root, "public"), (full) => publicCandidates.add(relPath(full)));
 const publicReachable = new Set();
-const referenceTexts = [indexHtml, previewHtml];
+const referenceTexts = [
+  indexHtml,
+  previewHtml,
+  readFileSync(join(root, "scripts/materialize-v42-production.mjs"), "utf8"),
+];
 for (const file of sourceReachable) referenceTexts.push(readFileSync(join(root, file), "utf8"));
 for (const file of cssReachable) referenceTexts.push(readFileSync(join(root, file), "utf8"));
 
@@ -131,7 +134,7 @@ while (changed) {
   for (const file of publicCandidates) {
     if (publicReachable.has(file)) continue;
     const publicUrl = `/${file.replace(/^public\//, "")}`;
-    if (!haystack.includes(publicUrl)) continue;
+    if (!haystack.includes(publicUrl) && !haystack.includes(file)) continue;
     publicReachable.add(file);
     changed = true;
     const extension = extname(file);

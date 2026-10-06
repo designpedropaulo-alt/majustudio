@@ -84,14 +84,8 @@ describe("Canvas v42 real image generation", () => {
   });
 
   it("keeps real image and video generation isolated behind the croqui bridge", () => {
-    const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
-    const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
     const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
-    expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
-    expect(preview).toContain("bridge.generateImage({");
-    expect(preview).toContain("generationBusyRef.current");
-    expect(page).toContain('target?.kind === "image" && onGenerateImage');
     expect(bridge).toContain("executeV42ImageGeneration");
     expect(bridge).toContain("executeCanvasVideoReplication");
     expect(bridge).toContain("executeCanvasImageAnimation");

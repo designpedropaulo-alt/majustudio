@@ -8,7 +8,7 @@ function decodeBase64(encoded: string) {
 
 async function canonicalSource() {
   const compressedParts = [0, 1, 2].map((index) =>
-    decodeBase64(fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8")),
+    decodeBase64(fs.readFileSync(`canonical/v42-approved/source-0${index}.b64`, "utf8")),
   );
   const compressed = new Uint8Array(compressedParts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
@@ -28,12 +28,10 @@ describe("canonical v42 production resource isolation", () => {
   });
 
   it("loads one shared connected resource contract instead of duplicating runtime patch logic", () => {
-    const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
-    const publicLoader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
-    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
-    expect(publicLoader).toBe(loader);
-    expect(loader).toContain("/v42-approved/runtime-exposure.js.txt");
-    expect(loader).toContain("Carregando recursos reais…");
+    const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
+    const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
+    expect(materializer).toContain("runtime-exposure.js.txt");
+    expect(materializer).toContain("Carregando recursos reais…");
     expect(exposure).toContain("assets.splice(0,assets.length)");
     expect(exposure).toContain("selected=null");
     expect(exposure).toContain("const catOk=categories.includes(currentCat);");
@@ -45,10 +43,10 @@ describe("canonical v42 production resource isolation", () => {
     expect(exposure).toContain("if(!selected||!assets.some(item=>item.id===selected.id)||!visible.some(item=>item.id===selected.id)) return null");
   });
 
-  it("versions the connected runtime instead of reusing a stale fixed asset URL", () => {
-    const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
-    expect(loader).toContain('const runtimeVersion = "v42-resource-selector-20261005-2"');
-    expect(loader).toContain('/assets/croqui-runtime.js?v=${runtimeVersion}');
-    expect(loader).toContain('http-equiv="Cache-Control"');
+  it("versions the connected runtime from the built runtime bytes", () => {
+    const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
+    expect(materializer).toContain('createHash("sha256").update(runtimeVersionInput)');
+    expect(materializer).toContain('/assets/croqui-runtime.js?v=${RUNTIME_VERSION}');
+    expect(materializer).not.toContain("v42-resource-selector-20261005-2");
   });
 });

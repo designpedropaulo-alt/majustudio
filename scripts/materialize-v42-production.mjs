@@ -15,14 +15,14 @@ const runtimeVersionInput = existsSync(builtRuntimePath)
       "src/client/canvas-v42/croqui/runtime-bridge.ts",
       "src/client/canvas-v42/canvas-v42-resources.ts",
       "src/client/canvas-v42/v42-generation-config.ts",
-      "public/v42-approved/runtime-exposure.js.txt",
+      "canonical/v42-approved/runtime-exposure.js.txt",
     ].map((file) => readFileSync(resolve(root, file), "utf8")).join("\n"));
 const RUNTIME_VERSION = createHash("sha256").update(runtimeVersionInput).digest("hex").slice(0, 16);
 const outputPath = resolve(root, process.argv[2] || "dist/canvas-v42-preview.html");
-const runtimeExposure = readFileSync(resolve(root, "public/v42-approved/runtime-exposure.js.txt"), "utf8");
+const runtimeExposure = readFileSync(resolve(root, "canonical/v42-approved/runtime-exposure.js.txt"), "utf8");
 
 const encoded = [0, 1, 2]
-  .map((index) => readFileSync(resolve(root, `public/v42-approved/source-0${index}.b64`), "utf8").replace(/\s+/g, ""))
+  .map((index) => readFileSync(resolve(root, `canonical/v42-approved/source-0${index}.b64`), "utf8").replace(/\s+/g, ""))
   .join("");
 const sourceBytes = gunzipSync(Buffer.from(encoded, "base64"));
 const actualSha256 = createHash("sha256").update(sourceBytes).digest("hex");

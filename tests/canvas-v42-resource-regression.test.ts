@@ -70,7 +70,7 @@ describe("Canvas v42 resource selector regressions from browser recordings", () 
   });
 
   it("forbids the old demo fallback when a selected category is empty", () => {
-    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+    const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
     expect(exposure).toContain("selected=visible[0]||null");
     expect(exposure).not.toContain("visible[0]||assets[0]");
     expect(exposure).toContain("clearResourceSelection");

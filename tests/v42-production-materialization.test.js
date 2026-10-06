@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
-const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("Canvas v42 production materialization", () => {
   it("materializes the approved Canvas after the Vite build", () => {
