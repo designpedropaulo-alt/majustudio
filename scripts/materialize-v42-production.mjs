@@ -72,16 +72,15 @@ const runtimeOwnedClickTargets = [
   "nodeSettingsBtn",
 ];
 for (const target of runtimeOwnedClickTargets) {
-  const pattern = new RegExp(`\\b${target}\\.addEventListener\\((['"])click\\1,`, "g");
-  const matches = html.match(pattern) ?? [];
-  if (!matches.length) {
-    const index = html.indexOf(target);
-    const context = index >= 0
-      ? html.slice(Math.max(0, index - 220), Math.min(html.length, index + 420)).replace(/\s+/g, " ")
-      : "target-name-not-found";
-    throw new Error(`v42_runtime_owned_click_target_missing:${target}:${context}`);
+  const listenerPattern = new RegExp(`\\b${target}\\.addEventListener\\((['"])click\\1,`, "g");
+  const onclickPattern = new RegExp(`\\b${target}\\.onclick\\s*=`, "g");
+  const listenerMatches = html.match(listenerPattern) ?? [];
+  const onclickMatches = html.match(onclickPattern) ?? [];
+  if (!listenerMatches.length && !onclickMatches.length) {
+    throw new Error(`v42_runtime_owned_click_target_missing:${target}`);
   }
-  html = html.replace(pattern, (match) => `if(false) ${match}`);
+  html = html.replace(listenerPattern, (match) => `if(false) ${match}`);
+  html = html.replace(onclickPattern, (match) => `if(false) ${match}`);
 }
 html = html.replace("    let refs=[];", "    let refs=Array.isArray(def.refs)?[...def.refs]:[];");
 
