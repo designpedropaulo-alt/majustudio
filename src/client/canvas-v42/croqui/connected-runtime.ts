@@ -962,21 +962,52 @@ async function start() {
   document.body.appendChild(nodePicker);
   let nodeUploadTarget: { id: string; mode: "upload" | "refs" } | null = null;
 
-  document.addEventListener("click", (event) => {
+  document.addEventListener("click", async (event) => {
     const target = event.target as Element | null;
     const node = target?.closest<HTMLElement>(".node");
     if (!node) return;
     const type = node.dataset.type;
-    const isRefTrigger = type === "multiref" && Boolean(target?.closest(".nodePreview,.multiRefFloatingAdd,.multiRefAddSolo"));
+
+    if (type === "multiref") {
+      const remove = target?.closest<HTMLButtonElement>(".multiRefGroupRemove");
+      if (remove) {
+        event.preventDefault();
+        const index = Number(remove.dataset.index);
+        if (!Number.isInteger(index) || index < 0) return;
+        try {
+          const current = readCroquiSnapshot(api, state.snapshot);
+          const next = {
+            ...current,
+            nodes: current.nodes.map((boardNode) => boardNode.id === node.id
+              ? { ...boardNode, refs: boardNode.refs.filter((_, refIndex) => refIndex !== index) }
+              : boardNode),
+          };
+          state = await runtime.saveSnapshot(next);
+          refresh();
+          api.showToast("Referência removida");
+        } catch (error) {
+          console.error("v42 remove reference", error);
+          api.showToast("Não foi possível remover a referência");
+        }
+        return;
+      }
+    }
+
+    const isEmptyRefPreview = type === "multiref"
+      && !node.classList.contains("hasRefsGroup")
+      && Boolean(target?.closest(".nodePreview"));
+    const isRefAddTrigger = type === "multiref"
+      && Boolean(target?.closest(".multiRefGroupAddCard,.multiRefFloatingAdd,.multiRefAddSolo"));
+    const isRefTrigger = isEmptyRefPreview || isRefAddTrigger;
     const isUploadTrigger = type === "upload" && Boolean(target?.closest(".nodePreview"));
     if (!isRefTrigger && !isUploadTrigger) return;
+
     event.preventDefault();
-    event.stopImmediatePropagation();
     nodeUploadTarget = { id: node.id, mode: isRefTrigger ? "refs" : "upload" };
     nodePicker.accept = isRefTrigger ? "image/*" : "image/*,video/*";
     nodePicker.multiple = isRefTrigger;
     nodePicker.click();
-  }, true);
+  });
 
   nodePicker.addEventListener("change", async () => {
     const target = nodeUploadTarget;
@@ -1028,7 +1059,7 @@ async function start() {
     const result = activeResult(state.snapshot, node.id);
     if (!result) return;
     event.preventDefault();
-    event.stopImmediatePropagation();
+
     try {
       if (action === "favorite") {
         if (result.assetId) state = await runtime.favorite(result.assetId, true);
@@ -1056,7 +1087,7 @@ async function start() {
       console.error("v42 result action", error);
       api.showToast("Ação não concluída");
     }
-  }, true);
+  });
 }
 
 void start();

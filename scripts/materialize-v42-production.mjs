@@ -78,6 +78,78 @@ for (const target of runtimeOwnedOnclickTargets) {
   html = html.replace(pattern, (match) => `if(false) ${match}`);
 }
 
+
+const canonicalQuickActionsStart = "function bindQuickActions(node){";
+const canonicalQuickActionsEnd = "\n\nfunction openSelectorFor";
+const quickStart = html.indexOf(canonicalQuickActionsStart);
+const quickEnd = quickStart >= 0 ? html.indexOf(canonicalQuickActionsEnd, quickStart) : -1;
+if (quickStart < 0 || quickEnd < 0) throw new Error("v42_quick_actions_block_missing");
+const productionQuickActions = `function bindQuickActions(node){
+  const toolbar=node.querySelector('.mediaToolbar');
+  const menu=node.querySelector('.mediaMenu');
+  if(!toolbar || !menu) return;
+
+  toolbar.addEventListener('pointerdown',e=>e.stopPropagation());
+  menu.addEventListener('pointerdown',e=>e.stopPropagation());
+
+  toolbar.querySelectorAll('.mediaToolBtn').forEach(btn=>{
+    btn.addEventListener('click',e=>{
+      const tool=btn.dataset.tool;
+      if(tool==='menu'){
+        e.stopPropagation();
+        document.querySelectorAll('.node.menuOpen').forEach(n=>{
+          if(n!==node) n.classList.remove('menuOpen');
+        });
+        node.classList.toggle('menuOpen');
+      }
+    });
+  });
+
+  menu.querySelectorAll('.mediaMenuItem').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      node.classList.remove('menuOpen');
+    });
+  });
+}`;
+html = html.slice(0, quickStart) + productionQuickActions + html.slice(quickEnd);
+
+const simulatedUploadPreview = `      e.stopPropagation();
+      if(type==='upload'){
+        showToast('Upload simulado');
+        return;
+      }
+      openManualComposer(node);`;
+const productionUploadPreview = `      if(type==='upload'){
+        return;
+      }
+      e.stopPropagation();
+      openManualComposer(node);`;
+if (!html.includes(simulatedUploadPreview)) throw new Error("v42_simulated_upload_preview_missing");
+html = html.replace(simulatedUploadPreview, productionUploadPreview);
+
+const multiRefFakeControlsStart = "        preview.querySelectorAll('.multiRefGroupRemove').forEach(btn=>{";
+const multiRefFakeControlsEnd = "      node.dataset.refCount=String(refs.length);";
+const multiRefControlsStart = html.indexOf(multiRefFakeControlsStart);
+const multiRefControlsEnd = multiRefControlsStart >= 0 ? html.indexOf(multiRefFakeControlsEnd, multiRefControlsStart) : -1;
+if (multiRefControlsStart < 0 || multiRefControlsEnd < 0) throw new Error("v42_multiref_fake_controls_missing");
+const productionMultiRefControls = `        preview.querySelectorAll('.multiRefGroupRemove').forEach(btn=>{
+          btn.addEventListener('pointerdown',e=>e.stopPropagation());
+        });
+
+        const addCard=preview.querySelector('.multiRefGroupAddCard');
+        addCard?.addEventListener('pointerdown',e=>e.stopPropagation());
+      }
+
+`;
+html = html.slice(0, multiRefControlsStart) + productionMultiRefControls + html.slice(multiRefControlsEnd);
+
+const multiRefFakePreviewStart = "    node.querySelector('.nodePreview')?.addEventListener('click',e=>{\n      if(node.classList.contains('dragging') || node.dataset.justDragged==='1') return;";
+const multiRefFakePreviewEnd = "    renderRefs();";
+const multiRefPreviewStart = html.indexOf(multiRefFakePreviewStart);
+const multiRefPreviewEnd = multiRefPreviewStart >= 0 ? html.indexOf(multiRefFakePreviewEnd, multiRefPreviewStart) : -1;
+if (multiRefPreviewStart < 0 || multiRefPreviewEnd < 0) throw new Error("v42_multiref_fake_preview_handler_missing");
+html = html.slice(0, multiRefPreviewStart) + html.slice(multiRefPreviewEnd);
+
 html = html.replace("    let refs=[];", "    let refs=Array.isArray(def.refs)?[...def.refs]:[];");
 
 const lowerHtml = html.toLowerCase();
