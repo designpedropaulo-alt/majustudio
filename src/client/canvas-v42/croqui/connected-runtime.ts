@@ -1,6 +1,21 @@
 import type { V42BoardSnapshot, V42Result } from "../canvas-v42-adapter";
-import { IMAGE_MODELS, type ImageModel } from "../../../shared/image-generation-config";
-import { IMAGE_ANIMATION_MODELS, imageAnimationModelLabel, type ImageAnimationModel } from "../../../shared/image-animation-config";
+import {
+  IMAGE_ASPECT_RATIOS,
+  IMAGE_MODELS,
+  IMAGE_QUALITIES,
+  IMAGE_RESOLUTIONS,
+  type ImageModel,
+} from "../../../shared/image-generation-config";
+import {
+  IMAGE_ANIMATION_ASPECT_RATIOS,
+  IMAGE_ANIMATION_MODELS,
+  defaultAnimationResolution,
+  imageAnimationModelLabel,
+  maxAnimationDuration,
+  supportedAnimationResolutions,
+  type ImageAnimationModel,
+} from "../../../shared/image-animation-config";
+import { MOTION_CHARACTER_ORIENTATIONS, MOTION_VIDEO_RESOLUTIONS } from "../../../shared/video-generation-config";
 import {
   estimateV42AnimationCredits,
   estimateV42ImageCredits,
@@ -119,6 +134,66 @@ function imageModelLabel(model: ImageModel) {
   return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
 }
 
+function installResponsiveRuntimeStyles() {
+  if (document.getElementById("v42-responsive-runtime-style")) return;
+  const style = document.createElement("style");
+  style.id = "v42-responsive-runtime-style";
+  style.textContent = `
+    *{box-sizing:border-box}
+    .node,.asset,.assetCard,.promptBox,.nodeComposerBox{min-width:0!important}
+    .node *,.asset *,.assetCard *,.promptBox *,.nodeComposerBox *{min-width:0}
+    .node strong,.node span,.node p,.asset strong,.asset span,.asset p,.assetCard strong,.assetCard span,.assetCard p{
+      overflow-wrap:anywhere;word-break:break-word;white-space:normal
+    }
+    .nodeHead,.nodeTitle,.assetMeta,.assetTitle,.project,.promptRight,.nodeComposerRight{min-width:0}
+    .nodeTitle,.assetTitle,.project strong{overflow:hidden;text-overflow:ellipsis}
+    select,input,textarea,button{max-width:100%}
+    [data-v42-real-settings]{
+      position:fixed;z-index:2147483000;width:min(440px,calc(100vw - 24px));
+      max-height:min(620px,calc(100vh - 24px));overflow:auto;
+      background:#111214;border:1px solid rgba(255,255,255,.12);border-radius:18px;
+      box-shadow:0 24px 80px rgba(0,0,0,.55);padding:16px;color:#fff
+    }
+    [data-v42-real-settings] .v42SettingsHead{
+      display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px
+    }
+    [data-v42-real-settings] .v42SettingsTitle{font-size:14px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+    [data-v42-real-settings] .v42SettingsClose{
+      flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.12);
+      background:#1a1b1e;color:#fff;font-size:18px;cursor:pointer
+    }
+    [data-v42-real-settings] .v42SettingsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    [data-v42-real-settings] .v42Field{display:flex;flex-direction:column;gap:6px;min-width:0}
+    [data-v42-real-settings] .v42Field.full{grid-column:1/-1}
+    [data-v42-real-settings] .v42Field label{font-size:11px;color:#9ba0a8;font-weight:600}
+    [data-v42-real-settings] select,[data-v42-real-settings] input{
+      width:100%;min-width:0;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.12);
+      background:#1a1b1e;color:#fff;padding:0 11px;font:inherit;text-overflow:ellipsis;outline:none
+    }
+    [data-v42-real-settings] select:focus,[data-v42-real-settings] input:focus{border-color:rgba(255,255,255,.35)}
+    [data-v42-real-settings] .v42SettingsHint{
+      grid-column:1/-1;font-size:11px;line-height:1.45;color:#8f949b;overflow-wrap:anywhere
+    }
+    [data-v42-model-select]{display:none!important}
+    .settingsPanel{display:none!important}
+    @media (max-width:760px){
+      [data-v42-real-settings]{left:12px!important;right:12px!important;top:auto!important;bottom:12px!important;width:auto!important;max-height:72vh}
+      [data-v42-real-settings] .v42SettingsGrid{grid-template-columns:1fr}
+      [data-v42-real-settings] .v42Field.full{grid-column:auto}
+      .promptBox,.nodeComposerBox{width:min(100%,calc(100vw - 20px))!important;max-width:none!important}
+      .promptBottom,.nodeComposerBottom{gap:8px;flex-wrap:wrap}
+      .promptLeft,.promptRight,.nodeComposerLeft,.nodeComposerRight{max-width:100%;flex-wrap:wrap}
+      .modeBtn,.nodeSettingsBtn{max-width:100%!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    }
+    @media (max-width:520px){
+      .node{max-width:calc(100vw - 24px)!important}
+      .asset,.assetCard{max-width:100%!important}
+      .topbar,.toolbar{max-width:100vw;overflow-x:auto}
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 function ensureGlobalModelControl(croqui: CroquiApi) {
   const button = document.querySelector<HTMLButtonElement>(".createSettings .modelSelectBtn");
   if (!button) return;
@@ -127,117 +202,208 @@ function ensureGlobalModelControl(croqui: CroquiApi) {
   if (create.mode !== "image") {
     label.textContent = "Vídeo · use Animar ou Replicar";
     button.title = "A geração de vídeo precisa de uma imagem/vídeo fonte no Canvas.";
-    if (!button.dataset.v42ModelBound) {
-      button.dataset.v42ModelBound = "1";
-      button.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const state = croqui.getCreateState();
-        if (state.mode !== "image") {
-          croqui.showToast("Para vídeo, use Animar em uma imagem ou Replicar com vídeo fonte.");
-          return;
-        }
-        const current = state.config.model as ImageModel | undefined;
-        const index = Math.max(0, IMAGE_MODELS.indexOf(current ?? IMAGE_MODELS[0]));
-        const next = IMAGE_MODELS[(index + 1) % IMAGE_MODELS.length];
-        croqui.setCreateConfig({ model: next });
-        ensureGlobalModelControl(croqui);
-      }, true);
-    }
     return;
   }
-
   const current = IMAGE_MODELS.includes(create.config.model as ImageModel)
     ? create.config.model as ImageModel
     : IMAGE_MODELS[0];
   label.textContent = imageModelLabel(current);
-  button.title = "Clique para alternar o modelo de imagem conectado ao provider.";
-  if (!button.dataset.v42ModelBound) {
-    button.dataset.v42ModelBound = "1";
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const state = croqui.getCreateState();
-      if (state.mode !== "image") {
-        croqui.showToast("Para vídeo, use Animar em uma imagem ou Replicar com vídeo fonte.");
-        return;
-      }
-      const selected = IMAGE_MODELS.includes(state.config.model as ImageModel)
-        ? state.config.model as ImageModel
-        : IMAGE_MODELS[0];
-      const index = IMAGE_MODELS.indexOf(selected);
-      const next = IMAGE_MODELS[(index + 1) % IMAGE_MODELS.length];
-      croqui.setCreateConfig({ model: next });
-      ensureGlobalModelControl(croqui);
-    }, true);
-  }
+  button.title = "Modelo real conectado ao provider.";
 }
 
-function hideLegacyVideoModelUi(arrow: HTMLElement, kind: "image" | "video_animate" | "video_replicate") {
-  const scope = arrow.closest(".nodeManualComposer,.nodeComposer,.manualComposer,.nodeSettings,.composer") ?? arrow.parentElement?.parentElement ?? document.body;
-  const legacyLabels = new Set(["Kling", "Runway", "Fast"]);
-  for (const button of scope.querySelectorAll<HTMLButtonElement>("button")) {
-    const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    if (legacyLabels.has(label)) {
-      button.style.display = "none";
-      button.setAttribute("aria-hidden", "true");
-      button.tabIndex = -1;
-    }
-  }
-  if (kind === "video_animate") {
-    for (const popup of scope.querySelectorAll<HTMLElement>(".modelPopup,.modelMenu,.settingsPopup,.nodeSettingsPopup")) {
-      const text = popup.textContent?.replace(/\s+/g, " ").trim() ?? "";
-      if (text.includes("Runway") || (text.includes("Kling") && text.includes("Fast"))) popup.style.display = "none";
-    }
-  }
+function closeRealSettings() {
+  document.querySelector("[data-v42-real-settings]")?.remove();
 }
 
-function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, activeNodeId: string, arrow: HTMLElement) {
-  const baseNode = state.board.nodes.find((node) => node.id === activeNodeId);
-  let select = document.querySelector("[data-v42-model-select]") as HTMLSelectElement | null;
-  if (!baseNode || !["image", "video_animate", "video_replicate"].includes(baseNode.kind)) {
-    select?.remove();
+function selectField(
+  label: string,
+  values: Array<{ value: string; label: string }>,
+  current: string,
+  onChange: (value: string) => void,
+  full = false,
+) {
+  const field = document.createElement("div");
+  field.className = `v42Field${full ? " full" : ""}`;
+  const caption = document.createElement("label");
+  caption.textContent = label;
+  const select = document.createElement("select");
+  for (const item of values) {
+    const option = document.createElement("option");
+    option.value = item.value;
+    option.textContent = item.label;
+    select.appendChild(option);
+  }
+  if (values.some((item) => item.value === current)) select.value = current;
+  select.addEventListener("change", () => onChange(select.value));
+  field.appendChild(caption);
+  field.appendChild(select);
+  return field;
+}
+
+function numberField(
+  label: string,
+  current: number,
+  min: number,
+  max: number,
+  onChange: (value: number) => void,
+) {
+  const field = document.createElement("div");
+  field.className = "v42Field";
+  const caption = document.createElement("label");
+  caption.textContent = label;
+  const input = document.createElement("input");
+  input.type = "number";
+  input.min = String(min);
+  input.max = String(max);
+  input.step = "1";
+  input.value = String(current);
+  input.addEventListener("change", () => {
+    const value = Math.max(min, Math.min(max, Math.round(Number(input.value) || current)));
+    input.value = String(value);
+    onChange(value);
+  });
+  field.appendChild(caption);
+  field.appendChild(input);
+  return field;
+}
+
+function positionRealSettings(panel: HTMLElement, trigger: HTMLElement) {
+  if (window.innerWidth <= 760) return;
+  const rect = trigger.getBoundingClientRect();
+  const width = Math.min(440, window.innerWidth - 24);
+  panel.style.width = `${width}px`;
+  panel.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.right - width))}px`;
+  panel.style.top = "12px";
+  requestAnimationFrame(() => {
+    const height = Math.min(panel.scrollHeight, window.innerHeight - 24);
+    const above = rect.top - height - 8;
+    const below = rect.bottom + 8;
+    panel.style.top = `${above >= 12 ? above : Math.min(window.innerHeight - height - 12, below)}px`;
+  });
+}
+
+function openRealSettings(
+  croqui: CroquiApi,
+  state: CroquiRuntimeState,
+  trigger: HTMLElement,
+  nodeId: string | null,
+) {
+  closeRealSettings();
+  const node = nodeId ? state.board.nodes.find((item) => item.id === nodeId) : null;
+  const create = croqui.getCreateState();
+  if (!node && create.mode !== "image") {
+    croqui.showToast("Para vídeo, use Animar ou Replicar.");
     return;
   }
+  const kind = node?.kind ?? "image";
+  if (!["image", "video_animate", "video_replicate"].includes(kind)) return;
 
-  if (!select) {
-    arrow.insertAdjacentHTML("beforebegin", '<select data-v42-model-select="1" class="nodeSettingsBtn" style="max-width:280px;margin-right:8px"></select>');
-    select = document.querySelector("[data-v42-model-select]") as HTMLSelectElement | null;
-    if (!select) return;
-    select.addEventListener("change", () => {
-      const nodeId = croqui.getActiveManualNodeId();
-      if (!nodeId || !select) return;
-      croqui.setManualConfig(nodeId, { model: select.value });
+  const panel = document.createElement("div");
+  panel.dataset.v42RealSettings = "1";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "false");
+  const head = document.createElement("div");
+  head.className = "v42SettingsHead";
+  const title = document.createElement("div");
+  title.className = "v42SettingsTitle";
+  title.textContent = kind === "image" ? "Configurações · Imagem"
+    : kind === "video_animate" ? "Configurações · Animar"
+      : "Configurações · Replicar movimento";
+  const close = document.createElement("button");
+  close.className = "v42SettingsClose";
+  close.type = "button";
+  close.textContent = "×";
+  close.addEventListener("click", closeRealSettings);
+  head.appendChild(title);
+  head.appendChild(close);
+  const grid = document.createElement("div");
+  grid.className = "v42SettingsGrid";
+  panel.appendChild(head);
+  panel.appendChild(grid);
+
+  const read = () => nodeId ? (croqui.getManualConfig(nodeId) ?? {}) : croqui.getCreateState().config;
+  const write = (patch: Record<string, unknown>) => {
+    if (nodeId) {
+      croqui.setManualConfig(nodeId, patch);
       window.dispatchEvent(new CustomEvent("majustudio:v42-config-change", { detail: { nodeId } }));
-    });
+    } else {
+      croqui.setCreateConfig(patch);
+      ensureGlobalModelControl(croqui);
+    }
+  };
+  const rerender = () => openRealSettings(croqui, state, trigger, nodeId);
+
+  if (kind === "image") {
+    const cfg = read();
+    const model = IMAGE_MODELS.includes(cfg.model as ImageModel) ? cfg.model as ImageModel : IMAGE_MODELS[0];
+    [
+      selectField("Modelo", IMAGE_MODELS.map((value) => ({ value, label: imageModelLabel(value) })), model, (value) => write({ model: value }), true),
+      selectField("Qualidade", IMAGE_QUALITIES.map((value) => ({ value, label: value === "xhigh" ? "XHigh" : value === "max" ? "Max" : value.charAt(0).toUpperCase() + value.slice(1) })), String(cfg.quality ?? "medium"), (value) => write({ quality: value })),
+      selectField("Resolução", IMAGE_RESOLUTIONS.map((value) => ({ value, label: value })), String(cfg.resolution ?? cfg.imageRes ?? "2K"), (value) => write({ resolution: value, imageRes: value })),
+      selectField("Proporção", IMAGE_ASPECT_RATIOS.map((value) => ({ value, label: value })), String(cfg.aspectRatio ?? cfg.imageRatio ?? "4:5"), (value) => write({ aspectRatio: value, imageRatio: value })),
+      selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
+    ].forEach((field) => grid.appendChild(field));
+  } else if (kind === "video_animate") {
+    const cfg = read();
+    const model = IMAGE_ANIMATION_MODELS.includes(cfg.model as ImageAnimationModel) ? cfg.model as ImageAnimationModel : IMAGE_ANIMATION_MODELS[0];
+    const resolution = String(cfg.resolution ?? cfg.videoRes ?? defaultAnimationResolution(model));
+    [
+      selectField("Modelo", IMAGE_ANIMATION_MODELS.map((value) => ({ value, label: imageAnimationModelLabel(value) })), model, (value) => {
+        const next = value as ImageAnimationModel;
+        write({ model: next, resolution: defaultAnimationResolution(next), videoRes: defaultAnimationResolution(next) });
+        rerender();
+      }, true),
+      selectField("Resolução", supportedAnimationResolutions(model).map((value) => ({ value, label: value })), resolution, (value) => write({ resolution: value, videoRes: value })),
+      numberField("Duração (s)", Number(cfg.durationSeconds ?? 5), model.startsWith("seedance-") ? 4 : 3, maxAnimationDuration(model), (value) => write({ durationSeconds: value, videoDuration: value })),
+      selectField("Movimento", ["subtle","natural","dynamic"].map((value) => ({ value, label: value === "subtle" ? "Suave" : value === "natural" ? "Natural" : "Dinâmico" })), String(cfg.movement ?? "natural"), (value) => write({ movement: value })),
+      selectField("Proporção", IMAGE_ANIMATION_ASPECT_RATIOS.map((value) => ({ value, label: value })), String(cfg.aspectRatio ?? cfg.videoRatio ?? "auto"), (value) => write({ aspectRatio: value, videoRatio: value })),
+      selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
+    ].forEach((field) => grid.appendChild(field));
+  } else {
+    const cfg = read();
+    const duration = nodeId ? motionSourceDuration(state, nodeId) : null;
+    [
+      selectField("Modelo", [{ value: "kling-3.0-motion-control", label: "Kling 3.0 · Motion Control" }], "kling-3.0-motion-control", () => {}, true),
+      selectField("Resolução", MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value })), String(cfg.resolution ?? cfg.videoRes ?? "720p"), (value) => write({ resolution: value, videoRes: value })),
+      selectField("Orientação do personagem", MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "image" ? "Seguir imagem" : "Seguir vídeo" })), String(cfg.characterOrientation ?? cfg.orientation ?? "image"), (value) => write({ characterOrientation: value, orientation: value })),
+      selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
+    ].forEach((field) => grid.appendChild(field));
+    const hint = document.createElement("div");
+    hint.className = "v42SettingsHint";
+    hint.textContent = duration ? `Duração do vídeo-fonte: ${duration.toFixed(1)}s. O custo do Motion usa essa duração.` : "Conecte um vídeo-fonte para calcular duração e créditos do Motion.";
+    grid.appendChild(hint);
   }
 
-  hideLegacyVideoModelUi(arrow, baseNode.kind as "image" | "video_animate" | "video_replicate");
-  const config = croqui.getManualConfig(activeNodeId) ?? {};
-  const choices: Array<{ value: string; label: string }> = baseNode.kind === "image"
-    ? IMAGE_MODELS.map((model) => ({ value: model, label: imageModelLabel(model) }))
-    : baseNode.kind === "video_animate"
-      ? IMAGE_ANIMATION_MODELS.map((model) => ({ value: model, label: imageAnimationModelLabel(model) }))
-      : [{ value: "kling-3.0-motion-control", label: "Kling 3.0 · Motion Control" }];
+  const hint = document.createElement("div");
+  hint.className = "v42SettingsHint";
+  hint.textContent = "Somente configurações realmente conectadas ao provider são exibidas aqui.";
+  grid.appendChild(hint);
+  document.body.appendChild(panel);
+  positionRealSettings(panel, trigger);
+}
 
-  const signature = choices.map((choice) => choice.value).join("|");
-  if (select.dataset.v42Options !== signature) {
-    select.replaceChildren(...choices.map((choice) => {
-      const option = document.createElement("option");
-      option.value = choice.value;
-      option.textContent = choice.label;
-      return option;
-    }));
-    select.dataset.v42Options = signature;
-  }
-
-  const fallback = choices[0]?.value ?? "";
-  const configured = typeof config.model === "string" && choices.some((choice) => choice.value === config.model)
-    ? config.model
-    : fallback;
-  if (select.value !== configured) select.value = configured;
-  select.disabled = choices.length === 1;
-  select.title = choices.length === 1 ? "Modelo fixo deste node." : "Modelo real enviado ao provider.";
+function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRuntimeState) {
+  installResponsiveRuntimeStyles();
+  document.addEventListener("click", (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>("button");
+    if (!button || button.closest("[data-v42-real-settings]")) return;
+    const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    const isNodeSettings = label === "Configurações" && Boolean(button.closest(".nodeComposer,.nodeComposerBox,.manualComposer"));
+    const isGlobalSettings = button.matches(".modeBtn") && Boolean(button.closest(".promptBox"));
+    if (!isNodeSettings && !isGlobalSettings) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openRealSettings(croqui, getState(), button, isNodeSettings ? croqui.getActiveManualNodeId() : null);
+  }, true);
+  window.addEventListener("resize", () => closeRealSettings());
+  document.addEventListener("pointerdown", (event) => {
+    const panel = document.querySelector<HTMLElement>("[data-v42-real-settings]");
+    if (!panel) return;
+    const target = event.target as Node | null;
+    if (target && panel.contains(target)) return;
+    if ((event.target as Element | null)?.closest?.(".modeBtn,.nodeSettingsBtn")) return;
+    closeRealSettings();
+  }, true);
 }
 
 function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
@@ -260,10 +426,8 @@ function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
   let nodeCredit = document.querySelector<HTMLElement>("[data-v42-real-credit]");
   if (!activeNodeId || !arrow) {
     nodeCredit?.remove();
-    document.querySelector("[data-v42-model-select]")?.remove();
     return;
   }
-  ensureNodeModelControl(croqui, state, activeNodeId, arrow);
   if (!nodeCredit) {
     nodeCredit = document.createElement("div");
     nodeCredit.dataset.v42RealCredit = "1";
@@ -402,6 +566,7 @@ async function start() {
     window.requestAnimationFrame(() => paintCreditEstimates(api, state));
   };
   refresh();
+  bindRealSettingsControls(api, () => state);
   await bindProjectChrome();
   await bindProviderCredits(api);
   api.showToast("Projeto conectado");

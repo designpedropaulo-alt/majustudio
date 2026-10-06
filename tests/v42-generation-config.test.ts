@@ -108,8 +108,14 @@ describe("v42 generation config and credits", () => {
     expect(runtime).toContain("GPT Image 2.5 · Sunburst");
     expect(runtime).toContain("Kling 3.0 · Motion Control");
     expect(runtime).toContain("IMAGE_ANIMATION_MODELS");
-    expect(runtime).toContain('const legacyLabels = new Set(["Kling", "Runway", "Fast"])');
-    expect(runtime).toContain("hideLegacyVideoModelUi");
+    expect(runtime).toContain("bindRealSettingsControls");
+    expect(runtime).toContain("openRealSettings");
+    expect(runtime).toContain("data-v42-real-settings");
+    expect(runtime).toContain("Configurações · Animar");
+    expect(runtime).toContain("Configurações · Replicar movimento");
+    expect(runtime).toContain("Somente configurações realmente conectadas ao provider são exibidas aqui.");
+    expect(runtime).not.toContain('const legacyLabels = new Set(["Kling", "Runway", "Fast"])');
+    expect(runtime).not.toContain("hideLegacyVideoModelUi");
     expect(bridge).toContain("coerceV42AnimationConfig");
     expect(bridge).toContain("coerceV42ImageConfig");
     expect(bridge).toContain("coerceV42MotionConfig");
