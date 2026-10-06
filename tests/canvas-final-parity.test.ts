@@ -24,6 +24,14 @@ describe("clean Canvas final parity", () => {
     expect(page).toContain("Kling 3.0 · Motion Control");
   });
 
+  it("scopes video mode and cost to the generation node's explicit connections", () => {
+    expect(page).toContain("generationVideoSource(targetId)");
+    expect(page).toContain("generationHasVideoSource(node.id)");
+    expect(page).toContain("generationCost(node.generationKind, node.id)");
+    expect(page).toContain("const explicitVideo = targetId ? generationVideoSource(targetId) : composerVideoSource");
+    expect(page).not.toContain('media.find((node) => node.mediaKind === "video"),');
+  });
+
   it("uses the same shared credit functions as providers", () => {
     expect(page).toContain("estimatedImageCredits");
     expect(page).toContain("estimatedImageAnimationCredits");
