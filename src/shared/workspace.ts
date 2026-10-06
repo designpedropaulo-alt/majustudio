@@ -341,7 +341,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
 
     if (nodeSource.type === "references") {
       const name = cleanName(nodeSource.name) ?? "Várias Referências";
-      if (!Array.isArray(nodeSource.memberNodeIds) || nodeSource.memberNodeIds.length > 32) return null;
+      if (!Array.isArray(nodeSource.memberNodeIds) || nodeSource.memberNodeIds.length > 10) return null;
       const memberNodeIds: string[] = [];
       for (const rawMemberId of nodeSource.memberNodeIds) {
         const memberId = cleanId(rawMemberId);
