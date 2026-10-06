@@ -54,7 +54,16 @@ function setResourceActionState(enabled){
   if(promptButton) promptButton.disabled=!enabled;
 }
 
-function clearResourceSelection(message='Nenhum recurso nesta categoria'){
+function setResourcePreviewVisible(visible){
+  const pane=pVisual.closest('.previewPane');
+  if(!pane) return;
+  [...pane.children].forEach((child)=>{
+    if(child instanceof HTMLElement) child.style.visibility=visible?'':'hidden';
+  });
+  pane.setAttribute('aria-hidden',visible?'false':'true');
+}
+
+function clearResourceSelection(message=''){
   selected=null;
   pVisual.replaceChildren();
   pVisual.removeAttribute('style');
@@ -62,9 +71,11 @@ function clearResourceSelection(message='Nenhum recurso nesta categoria'){
   pTitle.textContent=message;
   pType.textContent='';
   setResourceActionState(false);
+  setResourcePreviewVisible(false);
 }
 
 function paintResourcePreview(asset){
+  setResourcePreviewVisible(true);
   pVisual.replaceChildren();
   pVisual.removeAttribute('style');
   resetResourcePreviewSizing();
@@ -163,7 +174,7 @@ window.__V42_CROQUI_API__ = {
     assets.splice(0,assets.length,...next);
     selected=null;
     render();
-    if(!filtered().length) clearResourceSelection(assets.length?'Nenhum recurso nesta categoria':'Nenhum recurso real disponível');
+    if(!filtered().length) clearResourceSelection();
     document.documentElement.classList.remove('v42-resource-boot');
   },
   getSelectedAsset(){
