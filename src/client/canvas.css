@@ -769,7 +769,7 @@
 
 .canvasEdge.identity {
   stroke: rgba(255,255,255,.32);
-  stroke-dasharray: 5 5;
+  stroke-dasharray: none;
 }
 
 .canvasEdge.result {
@@ -2103,7 +2103,7 @@ html[data-theme="light"] .canvasNodeInlineRatios button.active {
 .canvasEdgePreview {
   stroke: rgba(255,255,255,.72) !important;
   stroke-width: 1.6;
-  stroke-dasharray: 4 4;
+  stroke-dasharray: none !important;
   opacity: .95;
 }
 
@@ -2473,4 +2473,105 @@ html:not([data-theme="light"]) .canvasReferencesBody,
 html:not([data-theme="light"]) .canvasUploadDropzone,
 html:not([data-theme="light"]) .canvasTextNodeInput {
   background-color: #0b0b0c;
+}
+
+
+/* 2026-10-06 generation cost, quantity and simplified image controls */
+.canvasNodeGeneration .canvasNodeInlineQuality {
+  grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+}
+
+.canvasNodeGeneration .canvasNodeInlineFormat {
+  grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+}
+
+.canvasNodeGeneration .canvasNodeInlineQuantity {
+  grid-template-columns: repeat(4,minmax(0,1fr)) !important;
+}
+
+.canvasNodeGeneration .canvasNodeInlineFormat button {
+  padding-inline: 5px !important;
+  font-size: 9px !important;
+}
+
+.canvasNodeCost {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 10px 11px;
+  border: 1px solid rgba(255,255,255,.075);
+  border-radius: 11px;
+  background: #0f0f11;
+}
+
+.canvasNodeCost > div:first-child {
+  min-width: 0;
+}
+
+.canvasNodeCost > div:last-child {
+  min-width: 0;
+  text-align: right;
+}
+
+.canvasNodeCost span,
+.canvasNodeCost small {
+  display: block;
+  color: #838893;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.canvasNodeCost span {
+  margin-bottom: 3px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.canvasNodeCost strong {
+  display: block;
+  color: #f2f3f5;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.canvasNodeCost > div:first-child strong {
+  font-size: 13px;
+}
+
+.canvasNodeCost small {
+  margin-top: 2px;
+  max-width: 118px;
+}
+
+html:not([data-theme="light"]) .canvasNodeGeneration,
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasGenerationBody,
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeApprovedControls {
+  background: #0b0b0c !important;
+}
+
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeModelSelectButton,
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeInlineSegments button,
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeInlineRatios button {
+  background: #111216 !important;
+}
+
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeInlineSegments button.active,
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeInlineRatios button.active {
+  background: #292b31 !important;
+}
+
+html[data-theme="light"] .canvasNodeCost {
+  border-color: rgba(0,0,0,.08);
+  background: #f3f4f6;
+}
+
+html[data-theme="light"] .canvasNodeCost span,
+html[data-theme="light"] .canvasNodeCost small {
+  color: #747984;
+}
+
+html[data-theme="light"] .canvasNodeCost strong {
+  color: #17181b;
 }
