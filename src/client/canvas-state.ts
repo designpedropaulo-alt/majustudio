@@ -277,8 +277,9 @@ export function canvasWorkspaceReducer(
   return state;
 }
 
-export function canvasSettingsSummary(settings: CanvasSettings) {
+export function canvasSettingsSummary(settings: CanvasSettings, hasVideoSource = false) {
   if (settings.mode === "video") {
+    if (hasVideoSource) return `Motion · ${settings.video.motionResolution} · x${settings.quantity}`;
     const movement = settings.video.movement === "subtle"
       ? "Suave"
       : settings.video.movement === "dynamic"
