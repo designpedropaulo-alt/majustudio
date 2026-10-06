@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import type { DnaAuthorityGroup } from "../shared/dna";
-import type { GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
+import type { GenerationKind, GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
 import type { GenerationJobStatus, GenerationRequest } from "../shared/generation-execution";
 import { DEFAULT_IMAGE_GENERATION_CONFIG, parseImageGenerationConfig, type ImageGenerationConfig } from "../shared/image-generation-config";
+import { DEFAULT_MOTION_VIDEO_CONFIG } from "../shared/video-generation-config";
 import {
   normalizeWorkspaceSnapshot,
   type WorkspaceGenerationNode,
@@ -16,6 +17,13 @@ import {
   type WorkspaceImageReference,
   type WorkspaceImageOutput,
 } from "./workspace-image-provider";
+import {
+  pollWorkspaceVideo,
+  submitWorkspaceVideo,
+  type WorkspaceVideoConfig,
+  type WorkspaceVideoInput,
+  type WorkspaceVideoOutput,
+} from "./workspace-video-provider";
 
 type Bindings = {
   DB: D1Database;
@@ -23,6 +31,7 @@ type Bindings = {
   POYO_API_KEY?: string;
   POYO_BASE_URL?: string;
   ENABLE_PAID_IMAGE_PROVIDER?: string;
+  ENABLE_PAID_VIDEO_PROVIDER?: string;
 };
 
 type WorkspaceRow = { snapshot_json: string };
@@ -31,7 +40,7 @@ type JobRow = {
   project_id: string;
   preflight_id: string;
   source_node_id: string;
-  kind: "image";
+  kind: GenerationKind;
   status: GenerationJobStatus;
   request_json: string;
   provider_key: string | null;
@@ -54,7 +63,14 @@ type ResultRow = {
   height: number | null;
   created_at: string;
 };
-type LibraryRow = { id: string; name: string; r2_key: string; mime_type: string; size_bytes: number };
+type LibraryRow = {
+  id: string;
+  name: string;
+  r2_key: string;
+  mime_type: string;
+  size_bytes: number;
+  duration_seconds: number | null;
+};
 type DnaRow = { traits_json: string; rules_json: string; identity_board_asset_id: string | null };
 type AuthorityRow = { group_key: DnaAuthorityGroup; asset_id: string };
 
@@ -83,7 +99,8 @@ function resultDto(row: ResultRow & { library_asset_id?: string | null }) {
     resultNodeId: row.result_node_id,
     libraryAssetId: row.library_asset_id ?? null,
     mimeType: row.mime_type,
-    mediaKind: "image" as const,
+    mediaKind: row.mime_type.startsWith("video/") ? "video" as const : "image" as const,
+    durationSeconds: null,
     sizeBytes: row.size_bytes,
     width: row.width,
     height: row.height,
@@ -105,7 +122,7 @@ async function saveWorkspace(db: D1Database, projectId: string, snapshot: Worksp
 }
 
 async function loadLibraryAsset(db: D1Database, assetId: string) {
-  return db.prepare("SELECT id,name,r2_key,mime_type,size_bytes FROM library_assets WHERE id=?1")
+  return db.prepare("SELECT id,name,r2_key,mime_type,size_bytes,duration_seconds FROM library_assets WHERE id=?1")
     .bind(assetId).first<LibraryRow>();
 }
 
