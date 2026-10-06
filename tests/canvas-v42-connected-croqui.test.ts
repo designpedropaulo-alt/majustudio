@@ -1,23 +1,20 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const html = fs.readFileSync("canvas-v42-preview.html", "utf8");
-const publicHtml = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 const bootstrap = fs.readFileSync("src/client/canvas-v42/croqui/bootstrap.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const dom = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
 const vite = fs.readFileSync("vite.config.ts", "utf8");
+const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
 
 describe("Canvas v42 approved croqui connected runtime", () => {
-  it("keeps the canonical HTML loader and injects one shared runtime contract without a redraw", () => {
-    expect(html).toBe(publicHtml);
-    expect(html).toContain("b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e");
-    expect(html).toContain("/v42-approved/runtime-exposure.js.txt");
-    expect(html).toContain('/assets/croqui-runtime.js?v=${runtimeVersion}');
+  it("materializes the canonical HTML with one shared runtime contract", () => {
+    expect(materializer).toContain("b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e");
+    expect(materializer).toContain("runtime-exposure.js.txt");
+    expect(materializer).toContain('/assets/croqui-runtime.js?v=${RUNTIME_VERSION}');
     expect(exposure).toContain("window.__V42_CROQUI_API__");
     expect(exposure).toContain("getActiveManualNodeId");
-    expect(html).not.toContain("CanvasV42Page");
   });
 
   it("hard-clears built-in sample resources and stale selection through the shared connected exposure", () => {
