@@ -534,10 +534,13 @@ async function finalizeResult(env: Bindings, row: JobRow, request: GenerationReq
   const libraryAssetId = `generation-${row.id}`;
   const finishedAt = new Date().toISOString();
   const name = request.preflight.prompt.trim().replace(/\s+/g, " ").slice(0, 120) || "Imagem gerada";
-  const r2Key = `generation-results/${row.project_id}/${row.id}/${resultId}.png`;
+  const extension = output.mimeType === "image/jpeg" ? "jpg" : output.mimeType === "image/webp" ? "webp" : "png";
+  const r2Key = `generation-results/${row.project_id}/${row.id}/${resultId}.${extension}`;
+  const providerModel = typeof output.metadata.providerModel === "string" ? output.metadata.providerModel : config.model;
+  const providerKey = `poyo-${providerModel}`;
 
   await env.MEDIA.put(r2Key, output.bytes, { httpMetadata: { contentType: output.mimeType } });
-  const metadata = { ...output.metadata, providerKey: "poyo-gpt-image-2.5", imageGenerationConfig: config };
+  const metadata = { ...output.metadata, providerKey, imageGenerationConfig: config };
 
   await env.DB.batch([
     env.DB.prepare(
@@ -553,12 +556,13 @@ async function finalizeResult(env: Bindings, row: JobRow, request: GenerationReq
     env.DB.prepare(
       `INSERT OR IGNORE INTO generation_provenance(
         result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at
-      ) VALUES(?1,?2,?3,?4,?5,'poyo-gpt-image-2.5',?6,?7,?8)`,
+      ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
     ).bind(
       resultId,JSON.stringify(request),JSON.stringify(request.preflight),
       request.preflight.dna ? JSON.stringify(request.preflight.dna) : null,
       JSON.stringify(request.preflight.references),
-      typeof output.metadata.providerModel === "string" ? output.metadata.providerModel : config.model,
+      providerKey,
+      providerModel,
       JSON.stringify(config),finishedAt,
     ),
     env.DB.prepare(
@@ -922,8 +926,8 @@ workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) 
     try {
       const submitted = await submitWorkspaceImage(c.env,prompt,config,referenceUrls);
       await c.env.DB.prepare(
-        "UPDATE generation_jobs SET status='running',provider_key='poyo-gpt-image-2.5',provider_task_id=?2,started_at=?3 WHERE id=?1",
-      ).bind(jobId,submitted.taskId,new Date().toISOString()).run();
+        "UPDATE generation_jobs SET status='running',provider_key=?2,provider_task_id=?3,started_at=?4 WHERE id=?1",
+      ).bind(jobId,`poyo-${submitted.providerModel}`,submitted.taskId,new Date().toISOString()).run();
     } catch (error) {
       const code = error instanceof Error ? error.message.slice(0,300) : "generation_submit_failed";
       await c.env.DB.prepare(
