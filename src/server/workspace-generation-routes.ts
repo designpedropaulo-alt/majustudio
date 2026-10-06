@@ -242,6 +242,8 @@ async function buildInputs(env: Bindings, snapshot: WorkspaceSnapshot, sourceNod
 function imageConfig(snapshot: WorkspaceSnapshot): ImageGenerationConfig {
   return {
     ...DEFAULT_IMAGE_GENERATION_CONFIG,
+    model: snapshot.settings.image.model,
+    quality: snapshot.settings.image.quality,
     resolution: snapshot.settings.resolution,
     aspectRatio: snapshot.settings.ratio,
   };
@@ -249,9 +251,13 @@ function imageConfig(snapshot: WorkspaceSnapshot): ImageGenerationConfig {
 
 function videoConfig(snapshot: WorkspaceSnapshot): WorkspaceVideoConfig {
   return {
+    model: snapshot.settings.video.model,
     resolution: snapshot.settings.video.resolution,
     durationSeconds: snapshot.settings.video.durationSeconds,
     movement: snapshot.settings.video.movement,
+    aspectRatio: snapshot.settings.video.aspectRatio,
+    motionResolution: snapshot.settings.video.motionResolution,
+    characterOrientation: snapshot.settings.video.characterOrientation,
   };
 }
 
@@ -651,8 +657,8 @@ async function startVideoGeneration(
     videoGenerationConfig: kind === "video_replicate"
       ? {
           ...DEFAULT_MOTION_VIDEO_CONFIG,
-          resolution: config.resolution,
-          characterOrientation: "video",
+          resolution: config.motionResolution,
+          characterOrientation: config.characterOrientation,
         }
       : undefined,
     references: context.references,
