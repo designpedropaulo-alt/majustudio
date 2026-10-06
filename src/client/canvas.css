@@ -1142,3 +1142,29 @@
     grid-template-columns: minmax(0,1fr) auto;
   }
 }
+
+
+.canvasGenerationCancel,
+.canvasGenerationRetry {
+  align-self: flex-start;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  padding: 5px 9px;
+  background: transparent;
+  color: rgba(255,255,255,.58);
+  font: inherit;
+  font-size: 8px;
+  cursor: pointer;
+}
+
+.canvasGenerationRetry {
+  background: rgba(255,255,255,.055);
+  color: rgba(255,255,255,.78);
+}
+
+.canvasGenerationCancel:hover,
+.canvasGenerationRetry:hover {
+  border-color: rgba(255,255,255,.28);
+  background: rgba(255,255,255,.09);
+  color: #fff;
+}
