@@ -99,6 +99,8 @@ describe("v42 generation config and credits", () => {
     const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
     const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
     const runtimeSurface = `${runtime}\n${settings}`;
+    const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-runtime.ts", "utf8");
+    const chrome = fs.readFileSync("src/client/canvas-v42/croqui/project-chrome.ts", "utf8");
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
     expect(runtimeSurface).toContain("estimateV42ImageCredits");
     expect(runtimeSurface).toContain("estimateV42AnimationCredits");
@@ -123,9 +125,9 @@ describe("v42 generation config and credits", () => {
     expect(bridge).toContain("coerceV42MotionConfig");
     expect(bridge).toContain("saveNodeGenerationConfig");
     expect(runtimeSurface).toContain("hydratePersistedGenerationConfigs");
-    expect(runtime).toContain("majustudio:v42-config-change");
-    expect(runtime).toContain('fetch("/api/provider-account", { cache: "no-store" })');
-    expect(runtime).toContain("Saldo PoYo:");
+    expect(persistence).toContain("majustudio:v42-config-change");
+    expect(chrome).toContain('fetch("/api/provider-account", { cache: "no-store" })');
+    expect(chrome).toContain("Saldo PoYo:");
     expect(bridge).toContain("for (let index = 0; index < quantity; index += 1)");
   });
 });
