@@ -52,15 +52,15 @@ function renderRealResources(croqui: CroquiApi, assets: CroquiAsset[]) {
 }
 
 function configureProjectResourcePicker() {
-  const allowed = ["DNA Maju", "Resultados"];
+  const hiddenCollections = ["Recentes", "Imagens", "Vídeos", "Referências"];
   let resultsButton: HTMLButtonElement | null = null;
   for (const button of document.querySelectorAll<HTMLButtonElement>(".catBtn")) {
     const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    const visible = allowed.some((item) => label.includes(item));
+    const hidden = hiddenCollections.some((item) => label.includes(item));
     if (label.includes("Resultados")) resultsButton = button;
     const wrapper = button.parentElement;
-    if (wrapper) wrapper.style.display = visible ? "" : "none";
-    else button.style.display = visible ? "" : "none";
+    if (wrapper) wrapper.style.display = hidden ? "none" : "";
+    else button.style.display = hidden ? "none" : "";
   }
   document.querySelectorAll<HTMLElement>(".catDivider").forEach((divider) => {
     divider.style.display = "none";
