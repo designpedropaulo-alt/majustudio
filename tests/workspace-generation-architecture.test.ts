@@ -5,6 +5,7 @@ describe("workspace generation architecture", () => {
   const routes = fs.readFileSync("src/server/workspace-generation-routes.ts", "utf8");
   const provider = fs.readFileSync("src/server/workspace-image-provider.ts", "utf8");
   const videoProvider = fs.readFileSync("src/server/workspace-video-provider.ts", "utf8");
+  const canvasPage = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
 
   it("uses provider task ids and request-driven polling instead of long waitUntil work", () => {
     expect(routes).toContain("provider_task_id");
@@ -30,6 +31,13 @@ describe("workspace generation architecture", () => {
     const imageBlock = routes.slice(imageStart, imageEnd);
     expect(imageBlock.indexOf("cancel_requested")).toBeGreaterThan(-1);
     expect(imageBlock.indexOf("cancel_requested")).toBeLessThan(imageBlock.indexOf("pollWorkspaceImage"));
+  });
+
+  it("exposes cancel and retry controls without mutating the failed generation node", () => {
+    expect(canvasPage).toContain("/generation-jobs/");
+    expect(canvasPage).toContain("/cancel");
+    expect(canvasPage).toContain("Tentar novamente");
+    expect(canvasPage).toContain("inheritedFromNodeId");
   });
 
   it("writes generated output to results, Library and workspace result nodes", () => {
