@@ -1,4 +1,4 @@
-import { V42CroquiRuntimeBridge } from "./runtime-bridge";
+import { V42CroquiRuntimeBridge, type CroquiRuntimeState } from "./runtime-bridge";
 import { bindProviderCredits, bindProjectChrome } from "./project-chrome";
 import { bindRuntimePersistence } from "./persistence-runtime";
 import { bindRealSettingsControls, hydratePersistedGenerationConfigs, paintCreditEstimates } from "./settings-runtime";
