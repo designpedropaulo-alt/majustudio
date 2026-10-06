@@ -617,15 +617,136 @@ async function refreshJob(env: Bindings, row: JobRow) {
   return null;
 }
 
+async function startVideoGeneration(
+  env: Bindings,
+  projectId: string,
+  snapshot: WorkspaceSnapshot,
+  sourceNode: WorkspaceGenerationNode,
+) {
+  if (env.ENABLE_PAID_VIDEO_PROVIDER !== "true" || !env.POYO_API_KEY?.trim()) {
+    throw new Error("video_provider_not_ready");
+  }
+
+  const context = await buildVideoInputs(env,snapshot,sourceNode.id);
+  const config = videoConfig(snapshot);
+  const prompt = `${sourceNode.prompt.trim()}${context.identityPrompt}`;
+  const hasSourceVideo = context.inputs.some((item) => item.mediaKind === "video");
+  const kind: GenerationKind = hasSourceVideo ? "video_replicate" : "video_animate";
+  const preflightId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const preflight: GenerationPreflightSnapshot = {
+    version: 1,
+    id: preflightId,
+    projectId,
+    sourceNodeId: sourceNode.id,
+    kind,
+    prompt,
+    controls: {
+      composition: "preserve",
+      clothes: "preserve",
+      scene: "preserve",
+      identity: context.dna ? "maju" : "free",
+    },
+    videoGenerationConfig: kind === "video_replicate"
+      ? {
+          ...DEFAULT_MOTION_VIDEO_CONFIG,
+          resolution: config.resolution,
+          characterOrientation: "video",
+        }
+      : undefined,
+    references: context.references,
+    dna: context.dna,
+    ready: true,
+    issues: [],
+    provider: null,
+    createdAt: now,
+  };
+
+  await env.DB.prepare(
+    "INSERT INTO generation_preflights(id,project_id,source_node_id,kind,ready,snapshot_json,created_at) VALUES(?1,?2,?3,?4,1,?5,?6)",
+  ).bind(preflightId,projectId,sourceNode.id,kind,JSON.stringify(preflight),now).run();
+
+  const jobIds: string[] = [];
+  for (let index = 0; index < snapshot.settings.quantity; index += 1) {
+    const jobId = crypto.randomUUID();
+    const baseRequest: GenerationRequest = {
+      version: 1,
+      projectId,
+      preflightId,
+      sourceNodeId: sourceNode.id,
+      kind,
+      prompt,
+      preflight,
+      videoGenerationConfig: preflight.videoGenerationConfig,
+    };
+
+    await env.DB.prepare(
+      `INSERT INTO generation_jobs(
+        id,project_id,preflight_id,source_node_id,kind,status,idempotency_key,request_json,provider_key,error_code,created_at
+      ) VALUES(?1,?2,?3,?4,?5,'queued',?6,?7,NULL,NULL,?8)`,
+    ).bind(
+      jobId,
+      projectId,
+      preflightId,
+      sourceNode.id,
+      kind,
+      `workspace:${sourceNode.id}:${index}`,
+      JSON.stringify(baseRequest),
+      now,
+    ).run();
+    jobIds.push(jobId);
+
+    try {
+      const submitted = await submitWorkspaceVideo(env,prompt,config,context.inputs);
+      const request: WorkspaceVideoRequest = {
+        ...baseRequest,
+        kind: submitted.generationKind,
+        workspaceVideoConfig: config,
+        workspaceVideoProvider: {
+          providerKey: submitted.providerKey,
+          providerModel: submitted.providerModel,
+          estimatedCredits: submitted.estimatedCredits,
+          durationSeconds: context.sourceVideoDurationSeconds ?? config.durationSeconds,
+        },
+      };
+      await env.DB.prepare(
+        `UPDATE generation_jobs
+         SET kind=?2,status='running',provider_key=?3,provider_task_id=?4,request_json=?5,started_at=?6
+         WHERE id=?1`,
+      ).bind(
+        jobId,
+        submitted.generationKind,
+        submitted.providerKey,
+        submitted.taskId,
+        JSON.stringify(request),
+        new Date().toISOString(),
+      ).run();
+    } catch (error) {
+      const code = error instanceof Error ? error.message.slice(0,300) : "video_generation_submit_failed";
+      await env.DB.prepare(
+        "UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1",
+      ).bind(jobId,code,new Date().toISOString()).run();
+    }
+  }
+
+  await patchGenerationNode(env.DB,projectId,sourceNode.id,{ status: "running",jobIds,errorCode: null });
+  await updateAggregateStatus(env.DB,projectId,sourceNode.id);
+
+  return (await env.DB.prepare(
+    `SELECT id,project_id,preflight_id,source_node_id,kind,status,request_json,provider_key,provider_task_id,error_code,created_at,started_at,finished_at,cancel_requested
+     FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 ORDER BY created_at ASC`,
+  ).bind(projectId,sourceNode.id).all<JobRow>()).results ?? [];
+}
+
 workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) => {
   const projectId = c.req.param("id");
   const body: { sourceNodeId?: unknown } = await c.req.json().catch(() => ({}));
-  if (typeof body.sourceNodeId !== "string" || !body.sourceNodeId.trim()) return c.json({ error: "source_node_id_required" },400);
-  if (c.env.ENABLE_PAID_IMAGE_PROVIDER !== "true" || !c.env.POYO_API_KEY?.trim()) return c.json({ error: "image_provider_not_ready" },503);
+  if (typeof body.sourceNodeId !== "string" || !body.sourceNodeId.trim()) {
+    return c.json({ error: "source_node_id_required" },400);
+  }
 
   const snapshot = await loadWorkspace(c.env.DB,projectId);
   if (!snapshot) return c.json({ error: "workspace_not_found" },404);
-  if (snapshot.settings.mode !== "image") return c.json({ error: "video_generation_not_ready" },409);
 
   const sourceNode = snapshot.nodes.find(
     (node): node is WorkspaceGenerationNode => node.id === body.sourceNodeId && node.type === "generation",
@@ -633,6 +754,21 @@ workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) 
   if (!sourceNode) return c.json({ error: "generation_node_not_found" },404);
   if (!sourceNode.prompt.trim()) return c.json({ error: "prompt_required" },400);
   if (sourceNode.jobIds.length) return c.json({ error: "generation_node_already_started" },409);
+
+  if (sourceNode.generationKind === "video") {
+    try {
+      const rows = await startVideoGeneration(c.env,projectId,snapshot,sourceNode);
+      return c.json({ sourceNodeId: sourceNode.id,jobs: rows.map(jobDto) },202);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "video_generation_failed";
+      const status = code === "video_provider_not_ready" ? 503 : 400;
+      return c.json({ error: code },status);
+    }
+  }
+
+  if (c.env.ENABLE_PAID_IMAGE_PROVIDER !== "true" || !c.env.POYO_API_KEY?.trim()) {
+    return c.json({ error: "image_provider_not_ready" },503);
+  }
 
   const { references,providerReferences,dna,identityPrompt } = await buildInputs(c.env,snapshot,sourceNode.id);
   const referenceUrls = await prepareWorkspaceImageReferences(c.env,providerReferences);
