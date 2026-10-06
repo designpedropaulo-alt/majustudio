@@ -361,7 +361,7 @@ async function buildVideoInputs(
   const imageAssetId = imageNode
     ? imageNode.type === "asset" ? imageNode.assetId : imageNode.type === "result" ? imageNode.libraryAssetId : imageNode.type === "frame" ? imageNode.frameAssetId : imageNode.assetId
     : null;
-  const videoAssetId = videoNode
+  const videoAssetId = videoNode && videoNode.type !== "frame"
     ? videoNode.type === "asset" ? videoNode.assetId : videoNode.type === "result" ? videoNode.libraryAssetId : videoNode.assetId
     : null;
   let anchor: WorkspaceVideoInput | null = imageAssetId
