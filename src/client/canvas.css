@@ -1768,3 +1768,173 @@ html[data-theme="light"] .canvasDraftGenerate {
     height: min(52vh, 400px);
   }
 }
+
+
+/* 2026-10-06 alignment, inline controls and connection routing */
+.canvasNodeHead,
+.canvasNodeLabel,
+.canvasGenerationBody,
+.canvasReferencesBody,
+.canvasUploadDropzone {
+  box-sizing: border-box;
+}
+
+.canvasNodeLabel {
+  text-align: center;
+}
+
+.canvasUploadDropzone {
+  width: calc(100% - 14px);
+  margin-inline: 7px;
+  text-align: center;
+}
+
+.canvasUploadDropzone span {
+  width: 100%;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.canvasGenerationBody {
+  align-items: stretch;
+}
+
+.canvasGenerationBody > p,
+.canvasGenerationBody > small {
+  text-align: center;
+}
+
+.canvasGenerationStatus,
+.canvasGenerationCancel,
+.canvasGenerationRetry {
+  align-self: center;
+}
+
+.canvasReferencesBody {
+  min-height: 148px;
+  padding: 10px;
+}
+
+.canvasReferenceAttachCard {
+  width: 100%;
+  min-height: 118px;
+  display: grid;
+  grid-template-rows: auto auto auto;
+  place-items: center;
+  align-content: center;
+  gap: 7px;
+  border: 1px dashed rgba(255,255,255,.14) !important;
+  border-radius: 11px !important;
+  background: rgba(255,255,255,.018) !important;
+  color: rgba(255,255,255,.58) !important;
+  cursor: pointer;
+}
+
+.canvasReferenceAttachCard:hover:not(:disabled) {
+  border-color: rgba(255,255,255,.28) !important;
+  background: rgba(255,255,255,.04) !important;
+  color: #fff !important;
+}
+
+.canvasReferenceAttachCard:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.canvasReferenceAttachCard b {
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.canvasReferenceAttachCard span {
+  font-size: 9px;
+}
+
+.canvasReferenceAttachCard small {
+  font-size: 8px;
+  opacity: .55;
+}
+
+.canvasNodeInlineSettings {
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 10px;
+  background: rgba(0,0,0,.16);
+  animation: canvasPopoverIn 140ms cubic-bezier(.2,.8,.2,1);
+}
+
+.canvasNodeInlineSegments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(28px,1fr));
+  gap: 4px;
+}
+
+.canvasNodeInlineRatios {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  gap: 4px;
+  max-height: 72px;
+  overflow-y: auto;
+}
+
+.canvasNodeInlineSegments button,
+.canvasNodeInlineRatios button {
+  min-width: 0;
+  min-height: 27px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 7px;
+  padding: 4px;
+  background: rgba(255,255,255,.025);
+  color: rgba(255,255,255,.48);
+  font: inherit;
+  font-size: 7px;
+  cursor: pointer;
+}
+
+.canvasNodeInlineSegments button.active,
+.canvasNodeInlineRatios button.active {
+  border-color: rgba(255,255,255,.34);
+  background: rgba(255,255,255,.09);
+  color: #fff;
+}
+
+.canvasEdge {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.canvasPortOut {
+  right: -18px !important;
+}
+
+.canvasPortIn {
+  left: -8px !important;
+}
+
+html[data-theme="light"] .canvasReferenceAttachCard {
+  border-color: rgba(0,0,0,.14) !important;
+  background: rgba(0,0,0,.018) !important;
+  color: rgba(0,0,0,.55) !important;
+}
+
+html[data-theme="light"] .canvasNodeInlineSettings {
+  border-color: rgba(0,0,0,.09);
+  background: rgba(0,0,0,.025);
+}
+
+html[data-theme="light"] .canvasNodeInlineSegments button,
+html[data-theme="light"] .canvasNodeInlineRatios button {
+  border-color: rgba(0,0,0,.09);
+  background: rgba(0,0,0,.025);
+  color: rgba(0,0,0,.5);
+}
+
+html[data-theme="light"] .canvasNodeInlineSegments button.active,
+html[data-theme="light"] .canvasNodeInlineRatios button.active {
+  border-color: rgba(0,0,0,.28);
+  background: rgba(0,0,0,.08);
+  color: #111;
+}
