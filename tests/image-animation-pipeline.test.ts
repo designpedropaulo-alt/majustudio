@@ -20,6 +20,9 @@ describe("Image animation pipeline", () => {
     expect(config).toContain('model === "seedance-2.5-preview" ? "seedance-2.5" : model');
     expect(provider).toContain("providerModelForImageAnimation");
     expect(provider).toContain("resolution: config.resolution");
+    const routes = fs.readFileSync("src/server/image-animation-routes.ts", "utf8");
+    expect(routes).toContain('videoEngine: config.model.startsWith("seedance-") ? "seed" : "kling"');
+    expect(routes).toContain("imageAnimationModelLabel(config.model)");
     expect(provider).toContain("aspect_ratio: config.aspectRatio");
   });
   it("estimates Kling and Seedance credits before generation", () => {
