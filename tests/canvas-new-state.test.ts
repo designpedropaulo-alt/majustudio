@@ -27,10 +27,33 @@ describe("new Canvas workspace state", () => {
     expect(state.settings.resolution).toBe("2K");
   });
 
+  it("restores provider-backed image settings and auto ratio constraints", () => {
+    let state = canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, { type: "imageModel", value: "gpt-image-2.5-sunburst" });
+    state = canvasWorkspaceReducer(state, { type: "imageQuality", value: "high" });
+    state = canvasWorkspaceReducer(state, { type: "ratio", value: "auto" });
+    expect(state.settings.image).toEqual({ model: "gpt-image-2.5-sunburst", quality: "high" });
+    expect(state.settings.resolution).toBe("1K");
+
+    state = canvasWorkspaceReducer(state, { type: "resolution", value: "2K" });
+    expect(state.settings.ratio).toBe("1:1");
+  });
+
+  it("switches animation models to supported resolution and duration ranges", () => {
+    let state = canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, { type: "mode", value: "video" });
+    state = canvasWorkspaceReducer(state, { type: "videoModel", value: "seedance-2.5-preview" });
+    expect(state.settings.video.resolution).toBe("480p");
+    state = canvasWorkspaceReducer(state, { type: "videoDuration", value: 30 });
+    expect(state.settings.video.durationSeconds).toBe(30);
+    state = canvasWorkspaceReducer(state, { type: "motionResolution", value: "1080p" });
+    state = canvasWorkspaceReducer(state, { type: "motionOrientation", value: "image" });
+    expect(state.settings.video.motionResolution).toBe("1080p");
+    expect(state.settings.video.characterOrientation).toBe("image");
+  });
+
   it("adds, moves and removes a real resource node", () => {
     let state = canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, {
       type: "addAssetNode",
-      value: { id: "node-1", type: "asset", x: 20, y: 30, assetId: "asset-1", name: "Foto", mediaKind: "image" },
+      value: { id: "node-1", type: "asset", x: 20, y: 30, assetId: "asset-1", name: "Foto", mediaKind: "image", durationSeconds: null },
     });
     expect(state.nodes).toHaveLength(1);
 
@@ -44,7 +67,7 @@ describe("new Canvas workspace state", () => {
   it("creates generation edges, appends a result and removes connected edges with a node", () => {
     let state = canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, {
       type: "addAssetNode",
-      value: { id: "ref-1", type: "asset", x: 0, y: 0, assetId: "asset-1", name: "Foto", mediaKind: "image" },
+      value: { id: "ref-1", type: "asset", x: 0, y: 0, assetId: "asset-1", name: "Foto", mediaKind: "image", durationSeconds: null },
     });
     state = canvasWorkspaceReducer(state, {
       type: "addGenerationNode",
