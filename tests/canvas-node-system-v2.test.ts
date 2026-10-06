@@ -48,6 +48,21 @@ describe("Canvas node system v2", () => {
     expect(css).toContain("@keyframes canvasPopoverIn");
   });
 
+
+  it("keeps node controls inline, references simple and edges anchored to real ports", () => {
+    expect(page).toContain("canvasNodeInlineSettings");
+    expect(page).toContain("setNodeSettingsOpenId");
+    expect(page).toContain("canvasReferenceAttachCard");
+    expect(page).not.toContain("Atualizar do Canvas");
+    expect(page).not.toContain("Carregando recursos reais");
+    expect(page).toContain('querySelector<HTMLElement>(".canvasPortIn")');
+    expect(page).toContain('querySelector<HTMLElement>(".canvasPortOut")');
+    expect(page).toContain("nodeConnectionPoint(source, \"out\", nodeGeometries[source.id])");
+    expect(page).toContain("nodeConnectionPoint(target, \"in\", nodeGeometries[target.id])");
+    expect(css).toContain("overflow: visible !important");
+    expect(css).toContain("right: -18px !important");
+  });
+
   it("throttles drag/pan and keeps loaded content visible", () => {
     expect(page).toContain("requestAnimationFrame");
     expect(page).toContain("activeJobsKey");
