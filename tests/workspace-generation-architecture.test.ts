@@ -6,6 +6,7 @@ describe("workspace generation architecture", () => {
   const provider = fs.readFileSync("src/server/workspace-image-provider.ts", "utf8");
   const videoProvider = fs.readFileSync("src/server/workspace-video-provider.ts", "utf8");
   const canvasPage = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+  const canvasCss = fs.readFileSync("src/client/canvas.css", "utf8");
   const providerMedia = fs.readFileSync("src/server/provider-media-routes.ts", "utf8");
   const entry = fs.readFileSync("src/server/entry.ts", "utf8");
   const providerMediaMigration = fs.readFileSync("migrations/0036_provider_media_tokens.sql", "utf8");
