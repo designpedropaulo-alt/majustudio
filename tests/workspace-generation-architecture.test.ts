@@ -18,6 +18,20 @@ describe("workspace generation architecture", () => {
     expect(routes).toContain("video_replicate");
   });
 
+  it("checks cancellation before polling image and video providers", () => {
+    const videoStart = routes.indexOf("async function refreshVideoJob");
+    const videoEnd = routes.indexOf("async function refreshJob", videoStart);
+    const videoBlock = routes.slice(videoStart, videoEnd);
+    expect(videoBlock.indexOf("cancel_requested")).toBeGreaterThan(-1);
+    expect(videoBlock.indexOf("cancel_requested")).toBeLessThan(videoBlock.indexOf("pollWorkspaceVideo"));
+
+    const imageStart = routes.indexOf("async function refreshJob");
+    const imageEnd = routes.indexOf("async function startVideoGeneration", imageStart);
+    const imageBlock = routes.slice(imageStart, imageEnd);
+    expect(imageBlock.indexOf("cancel_requested")).toBeGreaterThan(-1);
+    expect(imageBlock.indexOf("cancel_requested")).toBeLessThan(imageBlock.indexOf("pollWorkspaceImage"));
+  });
+
   it("writes generated output to results, Library and workspace result nodes", () => {
     expect(routes).toContain("generation_results");
     expect(routes).toContain("library_assets");
