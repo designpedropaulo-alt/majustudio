@@ -848,7 +848,18 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         </div>
       </header>
 
-      <section className="canvasStage" onPointerDown={beginCanvasPan} onPointerMove={moveCanvas} onPointerUp={endCanvasPan} onPointerCancel={endCanvasPan}>
+      <section
+        ref={stageRef}
+        className="canvasStage"
+        onPointerDown={beginCanvasPan}
+        onPointerMove={moveCanvas}
+        onPointerUp={endCanvasPan}
+        onPointerCancel={endCanvasPan}
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes("application/x-majustudio-resource")) event.preventDefault();
+        }}
+        onDrop={handleCanvasDrop}
+      >
         <div className="canvasWorld" style={worldStyle}>
           <div className="canvasGrid" aria-hidden="true" />
           <svg className="canvasEdges" aria-hidden="true">
@@ -862,94 +873,212 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             })}
           </svg>
 
-          {state.nodes.map((node) => (
-            <article
-              key={node.id}
-              className={`canvasNode canvasNode${node.type[0].toUpperCase() + node.type.slice(1)} ${selectedNodeId === node.id ? "selected" : ""}`}
-              style={{ left: node.x, top: node.y }}
-              onPointerDown={(event) => beginNodeDrag(event, node)}
-              onPointerMove={moveNode}
-              onPointerUp={endNodeDrag}
-              onPointerCancel={endNodeDrag}
-            >
-              <div className="canvasNodeHead">
-                <span>
-                  {node.type === "dna" ? "DNA"
-                    : node.type === "asset" ? (node.mediaKind === "video" ? "VÍDEO" : "IMAGEM")
-                    : node.type === "generation" ? (node.generationKind === "video" ? "GERAÇÃO · VÍDEO" : "GERAÇÃO · IMAGEM")
-                    : (node.mediaKind === "video" ? "RESULTADO · VÍDEO" : "RESULTADO · IMAGEM")}
-                </span>
-                {(node.type !== "generation" || !["queued", "running"].includes(node.status)) && (
-                  <button type="button" aria-label="Remover node" onClick={() => {
-                    dispatch({ type: "removeNode", id: node.id });
-                    if (selectedNodeId === node.id) setSelectedNodeId(null);
-                  }}>×</button>
+          {state.nodes.map((node) => {
+            const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind));
+            const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId));
+            const memberNodes = node.type === "references"
+              ? node.memberNodeIds.map((id) => state.nodes.find((item) => item.id === id)).filter(Boolean)
+              : [];
+
+            return (
+              <article
+                key={node.id}
+                className={`canvasNode canvasNode${node.type[0].toUpperCase() + node.type.slice(1)} ${selectedNodeId === node.id ? "selected" : ""} ${expandedNodeId === node.id ? "expanded" : ""}`}
+                style={{ left: node.x, top: node.y }}
+                onPointerDown={(event) => beginNodeDrag(event, node)}
+                onPointerMove={moveNode}
+                onPointerUp={endNodeDrag}
+                onPointerCancel={endNodeDrag}
+              >
+                {node.type === "generation" && (
+                  <button
+                    className={`canvasPort canvasPortIn ${pendingConnectionSourceId ? "ready" : ""}`}
+                    type="button"
+                    aria-label="Conectar entrada"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      connectTo(node.id);
+                    }}
+                  />
                 )}
-              </div>
+                {canConnectOut && (
+                  <button
+                    className={`canvasPort canvasPortOut ${pendingConnectionSourceId === node.id ? "active" : ""}`}
+                    type="button"
+                    aria-label="Iniciar conexão"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      connectFrom(node.id);
+                    }}
+                  />
+                )}
 
-              {node.type === "asset" && (
-                <div className="canvasNodeMedia">
-                  {node.mediaKind === "video"
-                    ? <video src={`/api/library/${node.assetId}/content`} muted preload="metadata" />
-                    : <img src={`/api/library/${node.assetId}/content`} alt="" draggable={false} />}
+                <div className="canvasNodeHead">
+                  <span>
+                    {node.type === "dna" ? "DNA"
+                      : node.type === "asset" ? (node.mediaKind === "video" ? "VÍDEO" : "IMAGEM")
+                      : node.type === "upload" ? "UPLOAD"
+                      : node.type === "text" ? "TEXTO"
+                      : node.type === "references" ? "VÁRIAS REFERÊNCIAS"
+                      : node.type === "generation" ? (node.generationKind === "video" ? "GERAÇÃO · VÍDEO" : "GERAÇÃO · IMAGEM")
+                      : (node.mediaKind === "video" ? "RESULTADO · VÍDEO" : "RESULTADO · IMAGEM")}
+                  </span>
+                  <div className="canvasNodeHeadActions">
+                    {isMediaNode && (
+                      <button
+                        type="button"
+                        aria-label={expandedNodeId === node.id ? "Reduzir mídia" : "Ampliar mídia"}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setExpandedNodeId((current) => current === node.id ? null : node.id);
+                        }}
+                      >{expandedNodeId === node.id ? "↙" : "↗"}</button>
+                    )}
+                    {(node.type !== "generation" || !["queued", "running"].includes(node.status)) && (
+                      <button type="button" aria-label="Remover node" onClick={(event) => {
+                        event.stopPropagation();
+                        dispatch({ type: "removeNode", id: node.id });
+                        if (selectedNodeId === node.id) setSelectedNodeId(null);
+                        if (expandedNodeId === node.id) setExpandedNodeId(null);
+                      }}>×</button>
+                    )}
+                  </div>
                 </div>
-              )}
-              {node.type === "dna" && (
-                <div className="canvasNodeMedia canvasNodeDnaMedia">
-                  {node.identityBoardAssetId
-                    ? <img src={`/api/library/${node.identityBoardAssetId}/content`} alt="" draggable={false} />
-                    : <span>◎</span>}
-                </div>
-              )}
-              {node.type === "generation" && (
-                <div className="canvasGenerationBody">
-                  <p>{node.prompt}</p>
-                  <span className={`canvasGenerationStatus ${node.status}`}>{generationLabel(node.status)}</span>
-                  {(node.status === "queued" || node.status === "running") && node.jobIds.length > 0 && (
-                    <button className="canvasGenerationCancel" type="button" onClick={() => void cancelGeneration(node)}>Cancelar</button>
-                  )}
-                  {node.status === "failed" && (
+
+                {node.type === "asset" && (
+                  <div className="canvasNodeMedia" onDoubleClick={() => setExpandedNodeId((current) => current === node.id ? null : node.id)}>
+                    {node.mediaKind === "video"
+                      ? <video src={`/api/library/${node.assetId}/content`} controls={expandedNodeId === node.id} muted={expandedNodeId !== node.id} preload="metadata" playsInline />
+                      : <img src={`/api/library/${node.assetId}/content`} alt="" draggable={false} />}
+                  </div>
+                )}
+
+                {node.type === "upload" && (
+                  node.assetId && node.mediaKind ? (
+                    <div className="canvasNodeMedia" onDoubleClick={() => setExpandedNodeId((current) => current === node.id ? null : node.id)}>
+                      {node.mediaKind === "video"
+                        ? <video src={`/api/library/${node.assetId}/content`} controls={expandedNodeId === node.id} muted={expandedNodeId !== node.id} preload="metadata" playsInline />
+                        : <img src={`/api/library/${node.assetId}/content`} alt="" draggable={false} />}
+                    </div>
+                  ) : (
                     <button
-                      className="canvasGenerationRetry"
+                      className="canvasUploadDropzone"
                       type="button"
-                      onClick={() => void startGeneration({
-                        prompt: node.prompt,
-                        kind: node.generationKind,
-                        inheritedFromNodeId: node.id,
-                      })}
-                    >Tentar novamente</button>
-                  )}
-                  {node.errorCode && <small>{node.errorCode}</small>}
-                </div>
-              )}
-              {node.type === "result" && (
-                <div className="canvasNodeMedia">
-                  {node.mediaKind === "video"
-                    ? <video src={`/api/generation-results/${node.resultId}/media`} controls preload="metadata" playsInline />
-                    : <img src={`/api/generation-results/${node.resultId}/media`} alt="" draggable={false} />}
-                </div>
-              )}
+                      onClick={() => {
+                        setUploadTargetNodeId(node.id);
+                        uploadInputRef.current?.click();
+                      }}
+                    >
+                      <b>＋</b>
+                      <span>Escolher imagem ou vídeo</span>
+                    </button>
+                  )
+                )}
 
-              <div className="canvasNodeLabel">
-                <strong>{node.type === "generation" ? "Criação" : node.type === "dna" ? node.name : node.name}</strong>
-                <small>
-                  {node.type === "dna" ? "Identidade canônica"
-                    : node.type === "asset" ? "Referência do Canvas"
-                    : node.type === "generation" ? `${node.jobIds.length || state.settings.quantity} saída(s)`
-                    : node.mediaKind === "video" && node.durationSeconds
-                      ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
-                      : "Resultado salvo na Biblioteca"}
-                </small>
-              </div>
-            </article>
-          ))}
+                {node.type === "text" && (
+                  <textarea
+                    className="canvasTextNodeInput"
+                    value={node.text}
+                    maxLength={12000}
+                    placeholder="Escreva uma instrução, descrição ou contexto…"
+                    onChange={(event) => dispatch({ type: "patchTextNode", id: node.id, text: event.target.value })}
+                  />
+                )}
+
+                {node.type === "references" && (
+                  <div className="canvasReferencesBody">
+                    <div className="canvasReferencesStack">
+                      {memberNodes.slice(0, 6).map((member, index) => (
+                        <span key={member!.id} style={{ zIndex: 10 - index }}>
+                          {member!.type === "asset" && member!.mediaKind === "image"
+                            ? <img src={`/api/library/${member!.assetId}/content`} alt="" />
+                            : member!.type === "result" && member!.mediaKind === "image"
+                              ? <img src={`/api/generation-results/${member!.resultId}/media`} alt="" />
+                              : "◫"}
+                        </span>
+                      ))}
+                    </div>
+                    <strong>{memberNodes.length} referência(s)</strong>
+                    <button
+                      type="button"
+                      onClick={() => dispatch({
+                        type: "patchReferenceGroupNode",
+                        id: node.id,
+                        memberNodeIds: state.nodes.filter(isReusableMediaNode).map((item) => item.id).slice(0, 32),
+                      })}
+                    >Atualizar com mídias do Canvas</button>
+                  </div>
+                )}
+
+                {node.type === "dna" && (
+                  <div className="canvasNodeMedia canvasNodeDnaMedia">
+                    {node.identityBoardAssetId
+                      ? <img src={`/api/library/${node.identityBoardAssetId}/content`} alt="" draggable={false} />
+                      : <span>◎</span>}
+                  </div>
+                )}
+
+                {node.type === "generation" && (
+                  <div className="canvasGenerationBody">
+                    <p>{node.prompt}</p>
+                    <span className={`canvasGenerationStatus ${node.status}`}>{generationLabel(node.status)}</span>
+                    {(node.status === "queued" || node.status === "running") && node.jobIds.length > 0 && (
+                      <button className="canvasGenerationCancel" type="button" onClick={() => void cancelGeneration(node)}>Cancelar</button>
+                    )}
+                    {node.status === "failed" && (
+                      <button
+                        className="canvasGenerationRetry"
+                        type="button"
+                        onClick={() => void startGeneration({
+                          prompt: node.prompt,
+                          kind: node.generationKind,
+                          inheritedFromNodeId: node.id,
+                        })}
+                      >Tentar novamente</button>
+                    )}
+                    {node.errorCode && <small>{node.errorCode}</small>}
+                  </div>
+                )}
+
+                {node.type === "result" && (
+                  <div className="canvasNodeMedia" onDoubleClick={() => setExpandedNodeId((current) => current === node.id ? null : node.id)}>
+                    {node.mediaKind === "video"
+                      ? <video src={`/api/generation-results/${node.resultId}/media`} controls preload="metadata" playsInline />
+                      : <img src={`/api/generation-results/${node.resultId}/media`} alt="" draggable={false} />}
+                  </div>
+                )}
+
+                <div className="canvasNodeLabel">
+                  <strong>
+                    {node.type === "generation" ? "Criação"
+                      : node.type === "dna" ? node.name
+                      : node.type === "text" ? "Texto"
+                      : node.type === "references" ? node.name
+                      : node.type === "upload" ? node.name
+                      : node.name}
+                  </strong>
+                  <small>
+                    {node.type === "dna" ? "Identidade canônica"
+                      : node.type === "asset" ? (node.mediaKind === "video" ? "Vídeo · Biblioteca" : "Imagem · Biblioteca")
+                      : node.type === "upload" ? (node.assetId ? "Upload conectado à Biblioteca" : "Aguardando arquivo")
+                      : node.type === "text" ? "Contexto textual"
+                      : node.type === "references" ? "Grupo de referências"
+                      : node.type === "generation" ? `${node.jobIds.length || state.settings.quantity} saída(s)`
+                      : node.mediaKind === "video" && node.durationSeconds
+                        ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
+                        : "Resultado salvo na Biblioteca"}
+                  </small>
+                </div>
+              </article>
+            );
+          })}
         </div>
 
         {state.nodes.length === 0 && (
           <div className="canvasEmptyState">
             <span className="canvasEmptyDot" />
             <strong>Canvas pronto.</strong>
-            <small>Adicione uma referência ou escreva o que você quer criar.</small>
+            <small>Adicione um node ou arraste Biblioteca/DNA para começar.</small>
           </div>
         )}
       </section>
