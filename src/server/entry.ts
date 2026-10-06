@@ -11,6 +11,7 @@ import { resultsRoutes } from "./results-routes";
 import { referenceRoutes } from "./reference-routes";
 import { dnaHistoryRoutes } from "./dna-history-routes";
 import { operationsRoutes } from "./operations-routes";
+import { workspaceRoutes } from "./workspace-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -35,6 +36,7 @@ root.route("/api", resultsRoutes);
 root.route("/api", referenceRoutes);
 root.route("/api", dnaHistoryRoutes);
 root.route("/api", operationsRoutes);
+root.route("/api", workspaceRoutes);
 root.route("/", app);
 root.route("/api", generationHistoryRoutes);
 root.route("/api", providerAccountRoutes);
