@@ -71,8 +71,17 @@ function mediaKind(asset: LibraryAsset): "image" | "video" {
   return asset.kind === "video" || asset.mimeType.startsWith("video/") ? "video" : "image";
 }
 
-function nodeCenter(node: WorkspaceNode) {
-  return { x: node.x + 105, y: node.y + 120 };
+function nodeConnectionPoint(
+  node: WorkspaceNode,
+  side: "in" | "out",
+  size?: { width: number; height: number },
+) {
+  const width = size?.width ?? 210;
+  const height = size?.height ?? 240;
+  return {
+    x: side === "out" ? node.x + width + 8 : node.x - 2,
+    y: node.y + height / 2,
+  };
 }
 
 function generationLabel(status: WorkspaceGenerationNode["status"]) {
@@ -161,13 +170,14 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [modelMenuOpen, setModelMenuOpen] = useState<ModelMenu>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
+  const [nodeSettingsOpenId, setNodeSettingsOpenId] = useState<string | null>(null);
   const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
   const [uploadReferenceGroupId, setUploadReferenceGroupId] = useState<string | null>(null);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [dna, setDna] = useState<DnaProfile | null>(null);
-  const [resourceLoading, setResourceLoading] = useState(false);
-  const [resourceError, setResourceError] = useState("");
+  const [, setResourceLoading] = useState(false);
+  const [, setResourceError] = useState("");
   const [generationSubmitting, setGenerationSubmitting] = useState(false);
   const [generationError, setGenerationError] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -183,6 +193,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const stateRef = useRef(state);
+  const [nodeSizes, setNodeSizes] = useState<Record<string, { width: number; height: number }>>({});
 
   useEffect(() => {
     stateRef.current = state;
@@ -308,7 +319,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   }, [hydrated, project.id, state]);
 
   useEffect(() => {
-    if (!resourcesOpen) return;
     const controller = new AbortController();
     setResourceLoading(true);
     setResourceError("");
@@ -333,7 +343,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     });
 
     return () => controller.abort();
-  }, [resourcesOpen]);
+  }, []);
 
   useEffect(() => {
     if (!activeJobsKey) return;
@@ -957,6 +967,32 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     panRef.current = null;
   }
 
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const update = () => {
+      const next: Record<string, { width: number; height: number }> = {};
+      stage.querySelectorAll<HTMLElement>(".canvasNode[data-node-id]").forEach((element) => {
+        const id = element.dataset.nodeId;
+        if (!id) return;
+        next[id] = { width: element.offsetWidth, height: element.offsetHeight };
+      });
+      setNodeSizes((current) => {
+        const currentKeys = Object.keys(current);
+        const nextKeys = Object.keys(next);
+        if (
+          currentKeys.length === nextKeys.length &&
+          nextKeys.every((key) => current[key]?.width === next[key]?.width && current[key]?.height === next[key]?.height)
+        ) return current;
+        return next;
+      });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    stage.querySelectorAll<HTMLElement>(".canvasNode[data-node-id]").forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [state.nodes, expandedNodeId, nodeSettingsOpenId]);
+
   const animationResolutions = supportedAnimationResolutions(state.settings.video.model);
   const minAnimationDuration = state.settings.video.model.startsWith("seedance-") ? 4 : 3;
   const animationDurations = Array.from(
@@ -1028,22 +1064,27 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
               const source = state.nodes.find((node) => node.id === edge.source);
               const target = state.nodes.find((node) => node.id === edge.target);
               if (!source || !target) return null;
-              const from = nodeCenter(source);
-              const to = nodeCenter(target);
-              return <line key={edge.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className={`canvasEdge ${edge.role}`} />;
+              const from = nodeConnectionPoint(source, "out", nodeSizes[source.id]);
+              const to = nodeConnectionPoint(target, "in", nodeSizes[target.id]);
+              const bend = Math.max(34, Math.abs(to.x - from.x) * .42);
+              return (
+                <path
+                  key={edge.id}
+                  d={`M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`}
+                  className={`canvasEdge ${edge.role}`}
+                  fill="none"
+                />
+              );
             })}
           </svg>
 
           {state.nodes.map((node) => {
             const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind));
             const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId));
-            const memberNodes = node.type === "references"
-              ? node.memberNodeIds.map((id) => state.nodes.find((item) => item.id === id)).filter(Boolean)
-              : [];
-
             return (
               <article
                 key={node.id}
+                data-node-id={node.id}
                 className={`canvasNode canvasNode${node.type[0].toUpperCase() + node.type.slice(1)} ${selectedNodeId === node.id ? "selected" : ""} ${expandedNodeId === node.id ? "expanded" : ""}`}
                 style={{ left: node.x, top: node.y }}
                 onPointerDown={(event) => beginNodeDrag(event, node)}
@@ -1101,6 +1142,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         dispatch({ type: "removeNode", id: node.id });
                         if (selectedNodeId === node.id) setSelectedNodeId(null);
                         if (expandedNodeId === node.id) setExpandedNodeId(null);
+                        if (nodeSettingsOpenId === node.id) setNodeSettingsOpenId(null);
                       }}>×</button>
                     )}
                   </div>
@@ -1148,38 +1190,20 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
                 {node.type === "references" && (
                   <div className="canvasReferencesBody">
-                    <div className="canvasReferencesStack">
-                      {memberNodes.slice(0, 6).map((member, index) => (
-                        <span key={member!.id} style={{ zIndex: 10 - index }}>
-                          {member!.type === "asset" && member!.mediaKind === "image"
-                            ? <img src={`/api/library/${member!.assetId}/content`} alt="" />
-                            : member!.type === "result" && member!.mediaKind === "image"
-                              ? <img src={`/api/generation-results/${member!.resultId}/media`} alt="" />
-                              : "◫"}
-                        </span>
-                      ))}
-                    </div>
-                    <strong>{memberNodes.length} referência(s)</strong>
-                    <div className="canvasReferencesActions">
-                      <button
-                        type="button"
-                        onClick={() => dispatch({
-                          type: "patchReferenceGroupNode",
-                          id: node.id,
-                          memberNodeIds: state.nodes.filter(isReusableMediaNode).map((item) => item.id).slice(0, 10),
-                        })}
-                      >Atualizar do Canvas</button>
-                      <button
-                        type="button"
-                        disabled={node.memberNodeIds.length >= 10}
-                        onClick={() => {
-                          setUploadReferenceGroupId(node.id);
-                          setUploadTargetNodeId(null);
-                          uploadInputRef.current?.click();
-                        }}
-                      >＋ Anexar</button>
-                    </div>
-                    <small className="canvasReferencesLimit">{Math.min(node.memberNodeIds.length, 10)}/10 referências</small>
+                    <button
+                      className="canvasReferenceAttachCard"
+                      type="button"
+                      disabled={node.memberNodeIds.length >= 10}
+                      onClick={() => {
+                        setUploadReferenceGroupId(node.id);
+                        setUploadTargetNodeId(null);
+                        uploadInputRef.current?.click();
+                      }}
+                    >
+                      <b>＋</b>
+                      <span>Anexar referências</span>
+                      <small>{Math.min(node.memberNodeIds.length, 10)}/10</small>
+                    </button>
                   </div>
                 )}
 
@@ -1212,7 +1236,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           onClick={(event) => {
                             event.stopPropagation();
                             dispatch({ type: "mode", value: node.generationKind });
-                            setSettingsOpen(true);
+                            setNodeSettingsOpenId((current) => current === node.id ? null : node.id);
+                            setSettingsOpen(false);
                             setResourcesOpen(false);
                             setModelMenuOpen(null);
                           }}
@@ -1220,8 +1245,41 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           <span>{node.generationKind === "image"
                             ? `${imageModelLabel(state.settings.image.model)} · ${state.settings.image.quality} · ${state.settings.ratio}`
                             : `${imageAnimationModelLabel(state.settings.video.model)} · ${state.settings.video.resolution} · ${state.settings.video.durationSeconds}s`}</span>
-                          <b>⚙</b>
+                          <b>{nodeSettingsOpenId === node.id ? "⌃" : "⚙"}</b>
                         </button>
+                        {nodeSettingsOpenId === node.id && (
+                          <div className="canvasNodeInlineSettings" onPointerDown={(event) => event.stopPropagation()}>
+                            {node.generationKind === "image" ? (
+                              <>
+                                <div className="canvasNodeInlineSegments">
+                                  {IMAGE_QUALITIES.map((quality) => (
+                                    <button key={quality} type="button" className={state.settings.image.quality === quality ? "active" : ""} onClick={() => dispatch({ type: "imageQuality", value: quality })}>
+                                      {quality === "xhigh" ? "XH" : quality === "max" ? "Max" : quality[0].toUpperCase()}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="canvasNodeInlineRatios">
+                                  {IMAGE_ASPECT_RATIOS.map((ratio) => (
+                                    <button key={ratio} type="button" className={state.settings.ratio === ratio ? "active" : ""} onClick={() => dispatch({ type: "ratio", value: ratio })}>{ratio}</button>
+                                  ))}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="canvasNodeInlineSegments">
+                                  {animationResolutions.map((resolution) => (
+                                    <button key={resolution} type="button" className={state.settings.video.resolution === resolution ? "active" : ""} onClick={() => dispatch({ type: "videoResolution", value: resolution })}>{resolution}</button>
+                                  ))}
+                                </div>
+                                <div className="canvasNodeInlineSegments">
+                                  {animationDurations.slice(0, 6).map((duration) => (
+                                    <button key={duration} type="button" className={state.settings.video.durationSeconds === duration ? "active" : ""} onClick={() => dispatch({ type: "videoDuration", value: duration })}>{duration}s</button>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
                         <button
                           className="canvasDraftGenerate"
                           type="button"
@@ -1316,8 +1374,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   <strong>Adicionar node</strong>
                   <button className="canvasResourceClose" type="button" onClick={() => setResourcesOpen(false)}>×</button>
                 </div>
-                {resourceLoading && <div className="canvasResourceState">Carregando recursos reais…</div>}
-                {resourceError && <div className="canvasResourceState error">{resourceError}</div>}
                 <div className="canvasNodePalette">
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upload" })} onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "image" })} onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
