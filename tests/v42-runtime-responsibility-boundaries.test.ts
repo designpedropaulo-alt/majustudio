@@ -7,6 +7,7 @@ const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-ru
 const chrome = fs.readFileSync("src/client/canvas-v42/croqui/project-chrome.ts", "utf8");
 const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
 const generation = fs.readFileSync("src/client/canvas-v42/croqui/generation-runtime.ts", "utf8");
+const resourceState = fs.readFileSync("src/client/canvas-v42/croqui/resource-runtime-state.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("v42 runtime responsibility boundaries", () => {
@@ -54,6 +55,15 @@ describe("v42 runtime responsibility boundaries", () => {
     expect(generation).toContain('document.querySelector(".nodeGenerateArrow")?.addEventListener');
     expect(generation).toContain("runtime.generateImage");
     expect(generation).toContain("runtime.generateVideo");
+  });
+
+  it("keeps connected runtime as orchestration only", () => {
+    expect(runtime).toContain('from "./resource-runtime-state"');
+    expect(runtime).toContain("async function start()");
+    expect(runtime).not.toContain("function setResourcePanelAvailability");
+    expect(runtime).not.toContain("function withCanonicalDnaMedia");
+    expect(resourceState).toContain("function setResourcePanelAvailability");
+    expect(resourceState).toContain("function withCanonicalDnaMedia");
   });
 
   it("limits runtime exposure to canonical adapter overrides, not business click handlers", () => {
