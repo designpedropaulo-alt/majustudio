@@ -1081,10 +1081,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           {state.nodes.map((node) => {
             const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind));
             const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId));
-            const memberNodes = node.type === "references"
-              ? node.memberNodeIds.map((id) => state.nodes.find((item) => item.id === id)).filter(Boolean)
-              : [];
-
             return (
               <article
                 key={node.id}
@@ -1193,38 +1189,20 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
                 {node.type === "references" && (
                   <div className="canvasReferencesBody">
-                    <div className="canvasReferencesStack">
-                      {memberNodes.slice(0, 6).map((member, index) => (
-                        <span key={member!.id} style={{ zIndex: 10 - index }}>
-                          {member!.type === "asset" && member!.mediaKind === "image"
-                            ? <img src={`/api/library/${member!.assetId}/content`} alt="" />
-                            : member!.type === "result" && member!.mediaKind === "image"
-                              ? <img src={`/api/generation-results/${member!.resultId}/media`} alt="" />
-                              : "◫"}
-                        </span>
-                      ))}
-                    </div>
-                    <strong>{memberNodes.length} referência(s)</strong>
-                    <div className="canvasReferencesActions">
-                      <button
-                        type="button"
-                        onClick={() => dispatch({
-                          type: "patchReferenceGroupNode",
-                          id: node.id,
-                          memberNodeIds: state.nodes.filter(isReusableMediaNode).map((item) => item.id).slice(0, 10),
-                        })}
-                      >Atualizar do Canvas</button>
-                      <button
-                        type="button"
-                        disabled={node.memberNodeIds.length >= 10}
-                        onClick={() => {
-                          setUploadReferenceGroupId(node.id);
-                          setUploadTargetNodeId(null);
-                          uploadInputRef.current?.click();
-                        }}
-                      >＋ Anexar</button>
-                    </div>
-                    <small className="canvasReferencesLimit">{Math.min(node.memberNodeIds.length, 10)}/10 referências</small>
+                    <button
+                      className="canvasReferenceAttachCard"
+                      type="button"
+                      disabled={node.memberNodeIds.length >= 10}
+                      onClick={() => {
+                        setUploadReferenceGroupId(node.id);
+                        setUploadTargetNodeId(null);
+                        uploadInputRef.current?.click();
+                      }}
+                    >
+                      <b>＋</b>
+                      <span>Anexar referências</span>
+                      <small>{Math.min(node.memberNodeIds.length, 10)}/10</small>
+                    </button>
                   </div>
                 )}
 
