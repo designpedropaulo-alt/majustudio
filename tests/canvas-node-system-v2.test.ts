@@ -156,6 +156,26 @@ describe("Canvas node system v2", () => {
     expect(generationRoutes).toContain('node.type === "upscale"');
   });
 
+  it("supports TikTok download nodes with selectable audio and Frame output", () => {
+    const route=fs.readFileSync("src/server/tiktok-download-routes.ts","utf8");
+    const entry=fs.readFileSync("src/server/entry.ts","utf8");
+    expect(page).toContain("addTikTokNode");
+    expect(page).toContain("runTikTokDownload");
+    expect(page).toContain("Com áudio");
+    expect(page).toContain("Sem áudio");
+    expect(page).toContain("stripAudioTrack");
+    expect(page).toContain("Sem marca d’água");
+    expect(page).toContain('payload.type === "tiktok"');
+    expect(page).toContain('target.type !== "frame"');
+    expect(css).toContain(".canvasNodeTiktok");
+    expect(css).toContain(".canvasTikTokAudio");
+    expect(workspace).toContain('type: "tiktok"');
+    expect(generationRoutes).toContain('"tiktok"');
+    expect(route).toContain("https://www.tikwm.com/api/");
+    expect(route).toContain('post("/tiktok/video"');
+    expect(entry).toContain('root.route("/api", tiktokDownloadRoutes)');
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
