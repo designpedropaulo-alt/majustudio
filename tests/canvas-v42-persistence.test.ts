@@ -6,7 +6,7 @@ const adapter = fs.readFileSync("src/client/canvas-v42/canvas-v42-adapter.ts", "
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const resources = fs.readFileSync("src/client/canvas-v42/canvas-v42-resources.ts", "utf8");
-const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("isolated v42 persistence", () => {
   it("requires explicit projectId before using real persistence", () => {
