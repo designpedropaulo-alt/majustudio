@@ -182,6 +182,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [nodeSettingsOpenId, setNodeSettingsOpenId] = useState<string | null>(null);
+  const [nodeModelMenuOpenId, setNodeModelMenuOpenId] = useState<string | null>(null);
   const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
   const [connectionPreview, setConnectionPreview] = useState<{ sourceId: string; x: number; y: number } | null>(null);
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
@@ -1228,6 +1229,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         if (selectedNodeId === node.id) setSelectedNodeId(null);
                         if (expandedNodeId === node.id) setExpandedNodeId(null);
                         if (nodeSettingsOpenId === node.id) setNodeSettingsOpenId(null);
+                        if (nodeModelMenuOpenId === node.id) setNodeModelMenuOpenId(null);
                       }}>×</button>
                     )}
                   </div>
@@ -1322,6 +1324,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                             event.stopPropagation();
                             dispatch({ type: "mode", value: node.generationKind });
                             setNodeSettingsOpenId((current) => current === node.id ? null : node.id);
+                            setNodeModelMenuOpenId(null);
                             setSettingsOpen(false);
                             setResourcesOpen(false);
                             setModelMenuOpen(null);
@@ -1336,15 +1339,43 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           <div className="canvasNodeInlineSettings" onPointerDown={(event) => event.stopPropagation()}>
                             {node.generationKind === "image" ? (
                               <>
-                                <label className="canvasNodeInlineModel">
+                                <div className="canvasNodeInlineModel">
                                   <span>Modelo</span>
-                                  <select
-                                    value={state.settings.image.model}
-                                    onChange={(event) => dispatch({ type: "imageModel", value: event.target.value as ImageModel })}
-                                  >
-                                    {IMAGE_MODELS.map((model) => <option key={model} value={model}>{imageModelLabel(model)}</option>)}
-                                  </select>
-                                </label>
+                                  <div className="canvasNodeModelSelect">
+                                    <button
+                                      className="canvasNodeModelSelectButton"
+                                      type="button"
+                                      aria-expanded={nodeModelMenuOpenId === node.id}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        setNodeModelMenuOpenId((current) => current === node.id ? null : node.id);
+                                      }}
+                                    >
+                                      <span>{imageModelLabel(state.settings.image.model)}</span>
+                                      <svg viewBox="0 0 12 12" aria-hidden="true">
+                                        <path d="M2.25 4.25 6 8l3.75-3.75" />
+                                      </svg>
+                                    </button>
+                                    {nodeModelMenuOpenId === node.id && (
+                                      <div className="canvasNodeModelMenu" onPointerDown={(event) => event.stopPropagation()}>
+                                        {IMAGE_MODELS.map((model) => (
+                                          <button
+                                            key={model}
+                                            type="button"
+                                            className={state.settings.image.model === model ? "active" : ""}
+                                            onClick={() => {
+                                              dispatch({ type: "imageModel", value: model });
+                                              setNodeModelMenuOpenId(null);
+                                            }}
+                                          >
+                                            <span>{imageModelLabel(model)}</span>
+                                            {state.settings.image.model === model && <small>Atual</small>}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
                                 <div className="canvasNodeInlineRow">
                                   <span>Qualidade</span>
                                   <div className="canvasNodeInlineSegments">
@@ -1366,15 +1397,43 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                               </>
                             ) : (
                               <>
-                                <label className="canvasNodeInlineModel">
+                                <div className="canvasNodeInlineModel">
                                   <span>Modelo</span>
-                                  <select
-                                    value={state.settings.video.model}
-                                    onChange={(event) => dispatch({ type: "videoModel", value: event.target.value as ImageAnimationModel })}
-                                  >
-                                    {IMAGE_ANIMATION_MODELS.map((model) => <option key={model} value={model}>{imageAnimationModelLabel(model)}</option>)}
-                                  </select>
-                                </label>
+                                  <div className="canvasNodeModelSelect">
+                                    <button
+                                      className="canvasNodeModelSelectButton"
+                                      type="button"
+                                      aria-expanded={nodeModelMenuOpenId === node.id}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        setNodeModelMenuOpenId((current) => current === node.id ? null : node.id);
+                                      }}
+                                    >
+                                      <span>{imageAnimationModelLabel(state.settings.video.model)}</span>
+                                      <svg viewBox="0 0 12 12" aria-hidden="true">
+                                        <path d="M2.25 4.25 6 8l3.75-3.75" />
+                                      </svg>
+                                    </button>
+                                    {nodeModelMenuOpenId === node.id && (
+                                      <div className="canvasNodeModelMenu" onPointerDown={(event) => event.stopPropagation()}>
+                                        {IMAGE_ANIMATION_MODELS.map((model) => (
+                                          <button
+                                            key={model}
+                                            type="button"
+                                            className={state.settings.video.model === model ? "active" : ""}
+                                            onClick={() => {
+                                              dispatch({ type: "videoModel", value: model });
+                                              setNodeModelMenuOpenId(null);
+                                            }}
+                                          >
+                                            <span>{imageAnimationModelLabel(model)}</span>
+                                            {state.settings.video.model === model && <small>Atual</small>}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
                                 <div className="canvasNodeInlineRow">
                                   <span>Resolução</span>
                                   <div className="canvasNodeInlineSegments">

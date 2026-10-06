@@ -63,6 +63,16 @@ describe("Canvas node system v2", () => {
     expect(css).toContain("right: -18px !important");
   });
 
+  it("uses the approved custom model dropdown inside generation nodes", () => {
+    expect(page).toContain("canvasNodeModelSelect");
+    expect(page).toContain("canvasNodeModelSelectButton");
+    expect(page).toContain("canvasNodeModelMenu");
+    expect(page).toContain('path d="M2.25 4.25 6 8l3.75-3.75"');
+    expect(page).not.toContain('<select\n                                    value={state.settings.video.model}');
+    expect(css).toContain(".canvasNodeModelSelectButton");
+    expect(css).toContain(".canvasNodeModelMenu");
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
