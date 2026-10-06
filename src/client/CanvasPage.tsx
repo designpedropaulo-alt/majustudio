@@ -50,7 +50,8 @@ type JobResponse = {
     jobId: string;
     resultNodeId: string;
     libraryAssetId: string | null;
-    mediaKind: "image";
+    mediaKind: "image" | "video";
+    durationSeconds: number | null;
   } | null;
 };
 
@@ -209,8 +210,9 @@ export function CanvasPage({ project, onBack }: Props) {
             y: (source?.y ?? 120) + resultIndex * 36,
             resultId: payload.result.id,
             libraryAssetId: payload.result.libraryAssetId,
-            name: generation.prompt.trim().slice(0, 120) || "Imagem gerada",
-            mediaKind: "image",
+            name: generation.prompt.trim().slice(0, 120) || (payload.result.mediaKind === "video" ? "Vídeo gerado" : "Imagem gerada"),
+            mediaKind: payload.result.mediaKind,
+            durationSeconds: payload.result.durationSeconds,
             jobId: payload.job.id,
           };
           dispatch({
@@ -288,7 +290,7 @@ export function CanvasPage({ project, onBack }: Props) {
   }
 
   async function startGeneration() {
-    if (!hydrated || generationSubmitting || state.settings.mode !== "image" || !state.prompt.trim()) return;
+    if (!hydrated || generationSubmitting || !state.prompt.trim()) return;
     setGenerationSubmitting(true);
     setGenerationError("");
     setSettingsOpen(false);
@@ -302,13 +304,17 @@ export function CanvasPage({ project, onBack }: Props) {
       x: position.x,
       y: position.y,
       prompt: state.prompt.trim(),
+      generationKind: state.settings.mode,
       status: "queued",
       jobIds: [],
       errorCode: null,
     };
     const edges: WorkspaceEdge[] = [
       ...state.nodes
-        .filter((node) => node.type === "asset" && node.mediaKind === "image")
+        .filter((node) =>
+          node.type === "asset" &&
+          (state.settings.mode === "video" || node.mediaKind === "image")
+        )
         .map((node) => ({
           id: crypto.randomUUID(),
           source: node.id,
@@ -358,9 +364,15 @@ export function CanvasPage({ project, onBack }: Props) {
     } catch (error) {
       const code = error instanceof Error ? error.message : "generation_start_failed";
       dispatch({ type: "patchGenerationNode", id: generationId, patch: { status: "failed", errorCode: code } });
-      setGenerationError(code === "image_provider_not_ready"
-        ? "O provedor de imagem não está disponível em produção."
-        : "Não foi possível iniciar a geração.");
+      setGenerationError(
+        code === "image_provider_not_ready"
+          ? "O provedor de imagem não está disponível em produção."
+          : code === "video_provider_not_ready"
+            ? "O provedor de vídeo não está disponível em produção."
+            : code === "video_anchor_image_required"
+              ? "Adicione uma imagem ou o DNA MAJU antes de gerar vídeo."
+              : "Não foi possível iniciar a geração."
+      );
     } finally {
       setGenerationSubmitting(false);
     }
@@ -481,8 +493,8 @@ export function CanvasPage({ project, onBack }: Props) {
                 <span>
                   {node.type === "dna" ? "DNA"
                     : node.type === "asset" ? (node.mediaKind === "video" ? "VÍDEO" : "IMAGEM")
-                    : node.type === "generation" ? "GERAÇÃO"
-                    : "RESULTADO"}
+                    : node.type === "generation" ? (node.generationKind === "video" ? "GERAÇÃO · VÍDEO" : "GERAÇÃO · IMAGEM")
+                    : (node.mediaKind === "video" ? "RESULTADO · VÍDEO" : "RESULTADO · IMAGEM")}
                 </span>
                 {(node.type !== "generation" || !["queued", "running"].includes(node.status)) && (
                   <button
@@ -519,7 +531,9 @@ export function CanvasPage({ project, onBack }: Props) {
 
               {node.type === "result" && (
                 <div className="canvasNodeMedia">
-                  <img src={`/api/generation-results/${node.resultId}/media`} alt="" draggable={false} />
+                  {node.mediaKind === "video"
+                    ? <video src={`/api/generation-results/${node.resultId}/media`} controls preload="metadata" playsInline />
+                    : <img src={`/api/generation-results/${node.resultId}/media`} alt="" draggable={false} />}
                 </div>
               )}
 
@@ -534,7 +548,9 @@ export function CanvasPage({ project, onBack }: Props) {
                   {node.type === "dna" ? "Identidade canônica"
                     : node.type === "asset" ? "Referência do Canvas"
                     : node.type === "generation" ? `${node.jobIds.length || state.settings.quantity} saída(s)`
-                    : "Resultado salvo na Biblioteca"}
+                    : node.mediaKind === "video" && node.durationSeconds
+                      ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
+                      : "Resultado salvo na Biblioteca"}
                 </small>
               </div>
             </article>
@@ -629,8 +645,8 @@ export function CanvasPage({ project, onBack }: Props) {
           <button
             className="canvasSendButton"
             type="button"
-            disabled={!hydrated || generationSubmitting || state.settings.mode !== "image" || !state.prompt.trim()}
-            aria-label={state.settings.mode === "video" ? "Geração de vídeo ainda não conectada" : "Gerar"}
+            disabled={!hydrated || generationSubmitting || !state.prompt.trim()}
+            aria-label={state.settings.mode === "video" ? "Gerar vídeo" : "Gerar imagem"}
             onClick={() => void startGeneration()}
           >{generationSubmitting ? "…" : "↑"}</button>
         </div>
@@ -664,37 +680,89 @@ export function CanvasPage({ project, onBack }: Props) {
                   <button type="button" onClick={() => setSettingsOpen(false)} aria-label="Fechar configurações">×</button>
                 </div>
 
-                <div className="canvasSettingGroup">
-                  <span>Proporção</span>
-                  <div className="canvasRatioGrid">
-                    {RATIOS.map((ratio) => (
-                      <button
-                        key={ratio.value}
-                        className={state.settings.ratio === ratio.value ? "active" : ""}
-                        type="button"
-                        onClick={() => dispatch({ type: "ratio", value: ratio.value })}
-                      >
-                        <i style={{ width: ratio.width, height: ratio.height }} />
-                        <b>{ratio.value}</b>
-                        <small>{ratio.label}</small>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {state.settings.mode === "image" ? (
+                  <>
+                    <div className="canvasSettingGroup">
+                      <span>Proporção</span>
+                      <div className="canvasRatioGrid">
+                        {RATIOS.map((ratio) => (
+                          <button
+                            key={ratio.value}
+                            className={state.settings.ratio === ratio.value ? "active" : ""}
+                            type="button"
+                            onClick={() => dispatch({ type: "ratio", value: ratio.value })}
+                          >
+                            <i style={{ width: ratio.width, height: ratio.height }} />
+                            <b>{ratio.value}</b>
+                            <small>{ratio.label}</small>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                <div className="canvasSettingGroup">
-                  <span>Resolução</span>
-                  <div className="canvasSegmented canvasSegmentedThree">
-                    {RESOLUTIONS.map((resolution) => (
-                      <button
-                        key={resolution}
-                        className={state.settings.resolution === resolution ? "active" : ""}
-                        type="button"
-                        onClick={() => dispatch({ type: "resolution", value: resolution })}
-                      >{resolution}</button>
-                    ))}
-                  </div>
-                </div>
+                    <div className="canvasSettingGroup">
+                      <span>Resolução</span>
+                      <div className="canvasSegmented canvasSegmentedThree">
+                        {RESOLUTIONS.map((resolution) => (
+                          <button
+                            key={resolution}
+                            className={state.settings.resolution === resolution ? "active" : ""}
+                            type="button"
+                            onClick={() => dispatch({ type: "resolution", value: resolution })}
+                          >{resolution}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="canvasSettingGroup">
+                      <span>Resolução do vídeo</span>
+                      <div className="canvasSegmented canvasSegmentedTwo">
+                        {(["720p", "1080p"] as const).map((resolution) => (
+                          <button
+                            key={resolution}
+                            className={state.settings.video.resolution === resolution ? "active" : ""}
+                            type="button"
+                            onClick={() => dispatch({ type: "videoResolution", value: resolution })}
+                          >{resolution}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="canvasSettingGroup">
+                      <span>Duração</span>
+                      <div className="canvasSegmented canvasSegmentedTwo">
+                        {([5, 10] as const).map((duration) => (
+                          <button
+                            key={duration}
+                            className={state.settings.video.durationSeconds === duration ? "active" : ""}
+                            type="button"
+                            onClick={() => dispatch({ type: "videoDuration", value: duration })}
+                          >{duration}s</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="canvasSettingGroup">
+                      <span>Movimento</span>
+                      <div className="canvasSegmented canvasSegmentedThree">
+                        {([
+                          ["subtle", "Suave"],
+                          ["natural", "Natural"],
+                          ["dynamic", "Dinâmico"],
+                        ] as const).map(([movement, label]) => (
+                          <button
+                            key={movement}
+                            className={state.settings.video.movement === movement ? "active" : ""}
+                            type="button"
+                            onClick={() => dispatch({ type: "videoMovement", value: movement })}
+                          >{label}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <div className="canvasSettingGroup">
                   <span>Quantidade</span>
