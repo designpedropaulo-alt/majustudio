@@ -122,3 +122,161 @@
   padding-top:12px;
   border-top:1px solid var(--line);
 }
+
+
+/* 2026-10-06 categorized compact reference grid */
+.referenceCategoryList{
+  display:grid;
+  gap:28px;
+}
+
+.referenceCategorySection{
+  display:grid;
+  gap:12px;
+}
+
+.referenceCategoryHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:0 2px;
+}
+
+.referenceCategoryHead > div{
+  display:flex;
+  align-items:baseline;
+  gap:9px;
+}
+
+.referenceCategoryHead h3{
+  margin:0;
+  color:var(--text);
+  font-size:18px;
+  letter-spacing:-.02em;
+}
+
+.referenceCategoryHead span{
+  color:var(--muted);
+  font-size:10px;
+}
+
+.referencesPage .referenceGrid{
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:12px;
+}
+
+.referencesPage .referenceCard{
+  min-width:0;
+  padding:10px;
+  border-radius:16px;
+}
+
+.referencesPage .referenceTopLink{
+  align-items:center;
+  gap:10px;
+  min-height:92px;
+  padding:7px;
+}
+
+.referencesPage .referenceProfileAvatar{
+  width:62px;
+  height:62px;
+  border-radius:50%;
+  font-size:13px;
+}
+
+.referencesPage .referenceProfileCopy{
+  min-width:0;
+}
+
+.referencesPage .referenceProfileCopy strong{
+  display:block;
+  overflow:hidden;
+  color:var(--text);
+  font-size:15px;
+  line-height:1.2;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.referencesPage .referenceProfileCopy > span{
+  display:block;
+  overflow:hidden;
+  margin-top:4px;
+  font-size:10.5px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.referencesPage .referenceTopLink em{
+  margin-top:4px;
+  font-size:10px;
+}
+
+.referenceCategoryTags{
+  display:flex;
+  gap:4px;
+  flex-wrap:wrap;
+  margin-top:7px;
+}
+
+.referenceCategoryTags i{
+  max-width:100%;
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:3px 6px;
+  background:var(--chip);
+  color:var(--muted);
+  font-size:8px;
+  font-style:normal;
+  line-height:1;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.referencesPage .referenceTopLink small{
+  margin-top:7px;
+  font-size:9.5px;
+}
+
+.referencesPage .referenceActionsCompact{
+  justify-content:flex-start;
+  margin-top:8px;
+  padding-top:8px;
+}
+
+.referencesPage .referenceActionsCompact button{
+  padding:5px 8px;
+  font-size:9px;
+}
+
+@media(max-width:1400px){
+  .referencesPage .referenceGrid{
+    grid-template-columns:repeat(4,minmax(0,1fr));
+  }
+}
+
+@media(max-width:1080px){
+  .referencesPage .referenceGrid{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+
+@media(max-width:820px){
+  .referencesPage .referenceGrid{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+
+@media(max-width:560px){
+  .referencesPage .referenceGrid{
+    grid-template-columns:1fr;
+  }
+
+  .referencesPage .referenceProfileAvatar{
+    width:58px;
+    height:58px;
+  }
+}
