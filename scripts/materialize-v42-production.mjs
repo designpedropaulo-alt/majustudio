@@ -17,6 +17,7 @@ const runtimeVersionInput = existsSync(builtRuntimePath)
       "src/client/canvas-v42/croqui/persistence-runtime.ts",
       "src/client/canvas-v42/croqui/project-chrome.ts",
       "src/client/canvas-v42/croqui/resource-interactions.ts",
+      "src/client/canvas-v42/croqui/resource-runtime-state.ts",
       "src/client/canvas-v42/croqui/runtime-bridge.ts",
       "src/client/canvas-v42/canvas-v42-resources.ts",
       "src/client/canvas-v42/v42-generation-config.ts",
