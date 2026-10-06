@@ -6,6 +6,7 @@ const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", 
 const bootstrap = fs.readFileSync("src/client/canvas-v42/croqui/bootstrap.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
+const generation = fs.readFileSync("src/client/canvas-v42/croqui/generation-runtime.ts", "utf8");
 const dom = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
 const vite = fs.readFileSync("vite.config.ts", "utf8");
 
@@ -30,7 +31,7 @@ describe("Canvas v42 approved croqui connected runtime", () => {
     expect(runtime).toContain("new V42CroquiRuntimeBridge(projectId)");
     expect(runtime).toContain("runtime.load()");
     expect(runtime).toContain("runtime.saveSnapshot");
-    expect(runtime).toContain("runtime.generateImage");
+    expect(generation).toContain("runtime.generateImage");
     expect(interactions).toContain("runtime.upload");
     expect(dom).toContain("hydrateCroqui");
     expect(dom).toContain("readCroquiSnapshot");
