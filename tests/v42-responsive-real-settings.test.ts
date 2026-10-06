@@ -19,7 +19,7 @@ describe("v42 responsive real settings", () => {
   });
 
   it("keeps settings usable on narrow viewports and long labels", () => {
-    expect(runtime).toContain("width:min(440px,calc(100vw - 24px))");
+    expect(runtime).toContain("width:min(430px,calc(100vw - 24px))");
     expect(runtime).toContain("max-height:min(620px,calc(100vh - 24px))");
     expect(runtime).toContain("overflow:auto");
     expect(runtime).toContain("overflow-wrap:anywhere");
@@ -30,9 +30,12 @@ describe("v42 responsive real settings", () => {
     expect(runtime).toContain(".node{max-width:calc(100vw - 24px)!important}");
   });
 
-  it("uses native selects for every real dropdown", () => {
-    expect(runtime).toContain('const select = document.createElement("select")');
-    expect(runtime).toContain('select.addEventListener("change"');
+  it("uses MAJUSTUDIO-styled custom dropdowns for every real field", () => {
+    expect(runtime).toContain("v42SelectButton");
+    expect(runtime).toContain("data-v42-choice-menu");
+    expect(runtime).toContain("v42ChoiceCheck");
+    expect(runtime).toContain("Space Grotesk");
+    expect(runtime).toContain("--v42-studio-surface:#17181b");
     expect(runtime).toContain('selectField("Modelo"');
     expect(runtime).toContain('selectField("Qualidade"');
     expect(runtime).toContain('selectField("Resolução"');

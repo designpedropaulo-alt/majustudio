@@ -9,7 +9,7 @@ pType.textContent='';
 if(!document.getElementById('v42-real-preview-style')){
   const style=document.createElement('style');
   style.id='v42-real-preview-style';
-  style.textContent='.previewVisual.v42-real-preview::before,.previewVisual.v42-real-preview::after{content:none!important;display:none!important}.previewVisual.v42-real-preview{background:#111!important;box-shadow:none!important;max-width:100%!important;max-height:100%!important}';
+  style.textContent='#overlay{z-index:2147482000!important}#selector{position:relative;z-index:2147482001!important}.previewVisual.v42-real-preview::before,.previewVisual.v42-real-preview::after{content:none!important;display:none!important}.previewVisual.v42-real-preview{background:transparent!important;box-shadow:none!important;max-width:100%!important;max-height:100%!important}';
   document.head.appendChild(style);
 }
 
@@ -41,7 +41,7 @@ filtered=function(){
   const q=(search.value||'').trim().toLowerCase();
   return assets.filter(a=>{
     const categories=Array.isArray(a.cats)&&a.cats.length?a.cats:[a.cat];
-    const catOk=currentCat==='recentes'||categories.includes(currentCat);
+    const catOk=categories.includes(currentCat);
     const qOk=!q||(a.name+' '+a.type+' '+a.origin).toLowerCase().includes(q);
     return catOk&&qOk;
   });

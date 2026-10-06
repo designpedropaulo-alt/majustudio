@@ -22,7 +22,7 @@ function resourceNode(asset: CroquiAsset, x: number, y: number): V42NodeSnapshot
       title: "DNA Maju",
       prompt: "",
       refs: [],
-      results: [],
+      results: [resourceResult(asset)],
       activeResultIndex: 0,
     };
   }
