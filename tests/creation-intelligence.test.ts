@@ -86,8 +86,20 @@ describe("creation intelligence workspace", () => {
     expect(page).toContain('["Outros"]');
     expect(page).toContain("fallbackUrl");
     expect(css).toContain("repeat(5,minmax(0,1fr))");
-    expect(css).toContain("width:62px");
+    expect(css).toContain("width:88px");
     expect(css).toContain(".referenceCategoryHead");
+  });
+
+  it("filters reference cards by any category tag", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    const css=fs.readFileSync("src/client/intelligence.css","utf8");
+    expect(page).toContain("selectedCategory");
+    expect(page).toContain("referenceCategoryFilter");
+    expect(page).toContain("Filtrar referências por categoria");
+    expect(page).toContain('selectedCategory==="Todas"');
+    expect(page).toContain("normalizedParts.includes(selectedCategory)");
+    expect(css).toContain(".referenceCategoryFilter");
+    expect(css).toContain("width:88px");
   });
 
   it("protects new mutations with Studio Access", () => {
