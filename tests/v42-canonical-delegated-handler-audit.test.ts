@@ -1,50 +1,41 @@
 import fs from "node:fs";
-import { gunzipSync } from "node:zlib";
-import { describe, it } from "vitest";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
 
-function canonicalHtml() {
-  const b64 = ["source-00.b64", "source-01.b64", "source-02.b64"]
-    .map((name) => fs.readFileSync(`public/v42-approved/${name}`, "utf8").replace(/\s+/g, ""))
-    .join("");
-  return gunzipSync(Buffer.from(b64, "base64")).toString("utf8");
-}
+const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 
-function contexts(html: string, term: string, radius = 700, max = 10) {
-  const out: string[] = [];
-  let from = 0;
-  while (out.length < max) {
-    const index = html.indexOf(term, from);
-    if (index < 0) break;
-    out.push(
-      html
-        .slice(Math.max(0, index - radius), Math.min(html.length, index + term.length + radius))
-        .replace(/\s+/g, " "),
-    );
-    from = index + term.length;
-  }
-  return out;
-}
+describe("v42 delegated handler authority", () => {
+  it("materializes canonical UI without legacy fake delegated actions", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "v42-handler-authority-"));
+    const output = path.join(dir, "canvas-v42-preview.html");
+    try {
+      execFileSync(process.execPath, ["scripts/materialize-v42-production.mjs", output], { stdio: "pipe" });
+      const html = fs.readFileSync(output, "utf8");
 
-describe("v42 canonical delegated handler audit", () => {
-  it("prints canonical binding contexts for runtime-owned delegated controls", () => {
-    const html = canonicalHtml();
-    const report = [
-      "V42_CANONICAL_HANDLER_AUDIT",
-      ...[
-        ".multiRefFloatingAdd",
-        ".multiRefAddSolo",
-        ".nodePreview",
-        "[data-menu]",
-        "[data-tool]",
-        "dataset.menu",
-        "dataset.tool",
-        "addEventListener('click'",
-        'addEventListener("click"',
-      ].flatMap((term) => [
-        `TERM ${term}`,
-        ...contexts(html, term).map((ctx, i) => `[${i + 1}] ${ctx}`),
-      ]),
-    ].join("\n");
-    throw new Error(report);
+      expect(html).toContain("if(type==='upload') return;");
+      expect(html).toContain("btn.addEventListener('click',()=>{ node.classList.remove('menuOpen'); });");
+      expect(html).toContain("btn.addEventListener('click',()=>{});");
+      expect(html).toContain("addCard?.addEventListener('click',()=>{});");
+      expect(html).toContain("node.querySelector('.nodePreview')?.addEventListener('click',()=>{});");
+
+      expect(html).not.toContain("if(type==='upload'){ showToast('Upload simulado'); return; }");
+      expect(html).not.toContain("if(tool==='favorite') showToast('Favoritado'); if(tool==='reuse') showToast('Comando reutilizado');");
+      expect(html).not.toContain("if(action==='download') showToast('Download simulado');");
+      expect(html).not.toContain("refs.splice(idx,1); renderRefs(); showToast(\`Referência removida");
+      expect(html).not.toContain("refs.push({id:\`ref_\${Date.now()}_\${refs.length}\`}); renderRefs(); showToast(\`Referência adicionada");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps delegated actions under connected runtime without propagation interception", () => {
+    expect(runtime).not.toContain("stopImmediatePropagation()");
+    expect(runtime).toContain('target?.closest<HTMLButtonElement>(".multiRefGroupRemove")');
+    expect(runtime).toContain('target?.closest(".multiRefGroupAddCard,.multiRefFloatingAdd,.multiRefAddSolo")');
+    expect(runtime).toContain("const emptyRefPreview = !hasRefs");
+    expect(runtime).toContain('api.showToast("Referência removida")');
+    expect(runtime).toContain('closest<HTMLButtonElement>("[data-menu],[data-tool]")');
   });
 });
