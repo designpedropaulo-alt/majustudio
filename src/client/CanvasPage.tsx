@@ -1100,33 +1100,60 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             {resourcesOpen && (
               <div className="canvasResourcePanel" role="dialog">
                 <div className="canvasResourceTabs">
+                  <button className={resourceTab === "nodes" ? "active" : ""} type="button" onClick={() => setResourceTab("nodes")}>Nodes</button>
                   <button className={resourceTab === "library" ? "active" : ""} type="button" onClick={() => setResourceTab("library")}>Biblioteca</button>
                   <button className={resourceTab === "dna" ? "active" : ""} type="button" onClick={() => setResourceTab("dna")}>DNA</button>
                   <button className="canvasResourceClose" type="button" onClick={() => setResourcesOpen(false)}>×</button>
                 </div>
-                {resourceLoading && <div className="canvasResourceState">Carregando recursos reais…</div>}
-                {resourceError && <div className="canvasResourceState error">{resourceError}</div>}
+
+                {resourceTab === "nodes" && (
+                  <div className="canvasNodePalette">
+                    <button type="button" onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
+                    <button type="button" onClick={() => setResourceTab("library")}><b>▧</b><span><strong>Imagem</strong><small>Escolher imagem da Biblioteca</small></span></button>
+                    <button type="button" onClick={() => setResourceTab("library")}><b>▶</b><span><strong>Vídeo</strong><small>Escolher vídeo da Biblioteca</small></span></button>
+                    <button type="button" onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>
+                    <button type="button" onClick={() => addReferenceGroupNode()}><b>▦</b><span><strong>Várias Referências</strong><small>Agrupar mídias do Canvas</small></span></button>
+                  </div>
+                )}
+
+                {resourceTab !== "nodes" && resourceLoading && <div className="canvasResourceState">Carregando recursos reais…</div>}
+                {resourceTab !== "nodes" && resourceError && <div className="canvasResourceState error">{resourceError}</div>}
+
                 {!resourceLoading && !resourceError && resourceTab === "library" && (
                   <div className="canvasLibraryGrid">
                     {assets.map((asset) => (
-                      <button key={asset.id} className="canvasLibraryCard" type="button" onClick={() => addAsset(asset)}>
+                      <button
+                        key={asset.id}
+                        className="canvasLibraryCard"
+                        type="button"
+                        draggable
+                        onDragStart={(event) => handleResourceDragStart(event, { type: "asset", assetId: asset.id })}
+                        onClick={() => addAsset(asset)}
+                      >
                         <span className="canvasLibraryThumb">
                           {mediaKind(asset) === "video"
                             ? <video src={asset.url} muted preload="metadata" />
                             : <img src={asset.url} alt="" loading="lazy" />}
                         </span>
                         <strong>{asset.name}</strong>
-                        <small>{asset.kind === "identity" ? "Identidade" : mediaKind(asset) === "video" ? "Vídeo" : "Imagem"}</small>
+                        <small>{mediaKind(asset) === "video" ? "Vídeo" : "Imagem"}</small>
                       </button>
                     ))}
                     {!assets.length && <div className="canvasResourceState">Sua Biblioteca está vazia.</div>}
                   </div>
                 )}
+
                 {!resourceLoading && !resourceError && resourceTab === "dna" && dna && (
                   <div className="canvasDnaPicker">
-                    <button className="canvasDnaCard" type="button" onClick={addDna}>
+                    <button
+                      className="canvasDnaCard"
+                      type="button"
+                      draggable
+                      onDragStart={(event) => handleResourceDragStart(event, { type: "dna" })}
+                      onClick={() => addDna()}
+                    >
                       <span className="canvasDnaThumb">{dna.identityBoard ? <img src={dna.identityBoard.url} alt="" /> : <span>◎</span>}</span>
-                      <div><strong>{dna.name}</strong><small>DNA canônico · {dna.identityBoard ? "Identity Board conectado" : "sem Identity Board"}</small></div>
+                      <div><strong>{dna.name}</strong><small>Arraste ou clique para adicionar ao Canvas</small></div>
                       <b>＋</b>
                     </button>
                     <div className="canvasDnaMeta">
@@ -1139,6 +1166,21 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 )}
               </div>
             )}
+
+            <input
+              ref={uploadInputRef}
+              className="canvasHiddenFileInput"
+              type="file"
+              accept="image/*,video/*"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                const targetId = uploadTargetNodeId;
+                event.target.value = "";
+                if (!file || !targetId) return;
+                setUploadTargetNodeId(null);
+                void uploadFileIntoNode(targetId, file).catch(() => setGenerationError("Não foi possível enviar o arquivo."));
+              }}
+            />
           </div>
 
           <textarea value={state.prompt} onChange={(event) => dispatch({ type: "prompt", value: event.target.value })} placeholder="O que você quer criar?" rows={1} />
