@@ -63,6 +63,17 @@ describe("workspace generation architecture", () => {
     expect(providerMediaMigration).toContain("CREATE TABLE IF NOT EXISTS provider_media_tokens");
   });
 
+  it("selects PoYo edit variants automatically when image references are connected", () => {
+    expect(provider).toContain('"nano-banana-pro-edit"');
+    expect(provider).toContain('"flux-2-pro-edit"');
+    expect(provider).toContain("providerImageModel");
+    expect(provider).toContain("maxReferences");
+    expect(provider).toContain("providerModel: model");
+    expect(canvasPage).toContain("Nano Banana Pro");
+    expect(canvasPage).toContain("FLUX.2 Pro");
+    expect(routes).toContain("submitted.providerModel");
+  });
+
   it("writes generated output to results, Library and workspace result nodes", () => {
     expect(routes).toContain("generation_results");
     expect(routes).toContain("library_assets");
