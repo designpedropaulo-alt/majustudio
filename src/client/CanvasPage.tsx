@@ -251,6 +251,14 @@ function videoAssetIdForNode(node: WorkspaceNode | undefined) {
   return null;
 }
 
+function videoDurationForNode(node: WorkspaceNode | undefined) {
+  if (!node) return null;
+  if (node.type === "asset" || node.type === "result" || node.type === "upload" || node.type === "tiktok") {
+    return node.durationSeconds;
+  }
+  return null;
+}
+
 function isEditableTarget(target: EventTarget | null) {
   const element = target instanceof HTMLElement ? target : null;
   return Boolean(element?.closest("input,textarea,select,[contenteditable='true'],[contenteditable='']"));
@@ -1028,9 +1036,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     .filter((node): node is WorkspaceNode => Boolean(node));
   const composerVideoSource = composerMentionNodes.find((node) => isReusableMediaNode(node) && node.mediaKind === "video");
   const hasVideoSource = Boolean(composerVideoSource);
-  const sourceVideoDuration = composerVideoSource && isReusableMediaNode(composerVideoSource)
-    ? composerVideoSource.durationSeconds
-    : null;
+  const sourceVideoDuration = videoDurationForNode(composerVideoSource);
 
   const connectedReferenceCount = useMemo(() => {
     const explicit = composerMentionNodeIds
@@ -1083,10 +1089,11 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
     const explicitVideo = targetId ? generationVideoSource(targetId) : composerVideoSource;
     if (explicitVideo && isReusableMediaNode(explicitVideo)) {
-      if (!explicitVideo.durationSeconds) {
+      const explicitDuration = videoDurationForNode(explicitVideo);
+      if (!explicitDuration) {
         return { total: null, perOutput: null, message: "O vídeo conectado precisa ter duração conhecida." };
       }
-      const perOutput = estimatedMotionCredits(explicitVideo.durationSeconds, state.settings.video.motionResolution);
+      const perOutput = estimatedMotionCredits(explicitDuration, state.settings.video.motionResolution);
       return { total: perOutput * quantity, perOutput, message: null };
     }
 
