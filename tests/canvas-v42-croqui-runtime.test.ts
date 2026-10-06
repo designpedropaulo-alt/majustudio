@@ -5,6 +5,7 @@ import { V42_APPROVED_SOURCE } from "../src/client/canvas-v42/croqui/canonical-s
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
+const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
 const catalog = fs.readFileSync("src/client/canvas-v42/croqui/resource-catalog.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
@@ -47,7 +48,7 @@ describe("Canvas v42 croqui-first runtime", () => {
 
   it("uses a project-scoped Results + DNA resource catalog", () => {
     expect(runtime).toContain("buildCroquiResourceCatalog(state.resources)");
-    expect(runtime).toContain("api.getSelectedAsset()");
+    expect(interactions).toContain("croqui.getSelectedAsset()");
     expect(catalog).toContain("resources.dna?.identityBoard");
     expect(catalog).toContain('cat: "resultados"');
     expect(catalog).toContain('cats: ["resultados"]');
