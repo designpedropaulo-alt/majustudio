@@ -29,7 +29,7 @@ try {
 const secretNames = new Set((Array.isArray(secretList) ? secretList : []).map((entry) => entry?.name).filter(Boolean));
 if (!secretNames.has("POYO_API_KEY")) fail("POYO_API_KEY is not configured on the production Worker");
 
-for (const model of ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]) {
+for (const model of ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "nano-banana-pro", "flux-2-pro"]) {
   if (!imageConfig.includes(model)) fail(`Expected image model missing from runtime config: ${model}`);
 }
 for (const model of ["kling-3.0-turbo/standard", "kling-3.0-turbo/pro", "seedance-2.5"]) {
@@ -40,6 +40,6 @@ if (!videoConfig.includes("kling-3.0-motion-control")) fail("Motion Control mode
 console.log("PASS: production generation configuration is ready");
 console.log("Paid image provider: enabled + production credential present");
 console.log("Paid video provider: enabled + production credential present");
-console.log("Image models: gpt-image-2.5-flare, gpt-image-2.5-sunburst");
+console.log("Image models: gpt-image-2.5-flare, gpt-image-2.5-sunburst, nano-banana-pro, flux-2-pro");
 console.log("Motion model: kling-3.0-motion-control");
 console.log("Image-to-video: Kling 3.0 Turbo + Seedance models configured");
