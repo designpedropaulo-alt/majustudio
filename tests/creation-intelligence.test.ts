@@ -66,6 +66,17 @@ describe("creation intelligence workspace", () => {
     expect(page).toContain("onError");
   });
 
+  it("keeps reference cards focused on profile navigation and edit/remove actions", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    expect(page).not.toContain("Sem mídias vinculadas");
+    expect(page).not.toContain("Adicionar mídia");
+    expect(page).not.toContain("☆ Favoritar");
+    expect(page).not.toContain("★ Favorito");
+    expect(page).toContain("referenceActionsCompact");
+    expect(page).toContain(">Editar</button>");
+    expect(page).toContain(">Excluir</button>");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);
