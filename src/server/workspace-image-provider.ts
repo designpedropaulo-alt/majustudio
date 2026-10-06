@@ -16,6 +16,11 @@ export type WorkspaceImageOutput = {
   metadata: Record<string, unknown>;
 };
 
+export type WorkspaceImagePoll =
+  | { status: "pending"; actualCredits: number | null }
+  | { status: "failed"; errorCode: string; actualCredits: number | null }
+  | { status: "succeeded"; output: WorkspaceImageOutput };
+
 type Env = { POYO_API_KEY?: string; POYO_BASE_URL?: string };
 type PoyoFile = string | { file_url?: string };
 type SubmitResponse = { code?: number; data?: { task_id?: string }; task_id?: string };
@@ -31,9 +36,16 @@ type UploadResponse = { success?: boolean; data?: { file_url?: string; download_
 
 const MAX_REFERENCE_BYTES = 10 * 1024 * 1024;
 const SUPPORTED_REFERENCE_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-const RETRYABLE_STATUS_HTTP = new Set([429, 500, 502, 503, 504]);
-const POLL_INTERVAL_MS = 10_000;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function providerBase(env: Env) {
+  return (env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
+}
+
+function providerHeaders(env: Env) {
+  const apiKey = env.POYO_API_KEY?.trim();
+  if (!apiKey) throw new Error("poyo_not_configured");
+  return { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
+}
 
 function base64(bytes: Uint8Array) {
   let binary = "";
@@ -68,12 +80,12 @@ function fileUrl(file: PoyoFile | undefined) {
   return typeof file === "string" ? file : file?.file_url;
 }
 
-async function uploadReference(base: string, headers: HeadersInit, reference: WorkspaceImageReference) {
+async function uploadReference(env: Env, reference: WorkspaceImageReference) {
   if (!SUPPORTED_REFERENCE_MIME.has(reference.mimeType)) throw new Error("poyo_unsupported_reference_mime");
   if (!reference.bytes.byteLength || reference.bytes.byteLength > MAX_REFERENCE_BYTES) throw new Error("poyo_invalid_reference_size");
-  const response = await fetch(`${base}/api/common/upload/base64`, {
+  const response = await fetch(`${providerBase(env)}/api/common/upload/base64`, {
     method: "POST",
-    headers,
+    headers: providerHeaders(env),
     body: JSON.stringify({
       base64_data: `data:${reference.mimeType};base64,${base64(reference.bytes)}`,
     }),
@@ -87,22 +99,18 @@ async function uploadReference(base: string, headers: HeadersInit, reference: Wo
   return url;
 }
 
-export async function generateWorkspaceImage(
+export async function prepareWorkspaceImageReferences(env: Env, references: WorkspaceImageReference[]) {
+  const urls: string[] = [];
+  for (const reference of references) urls.push(await uploadReference(env, reference));
+  return urls;
+}
+
+export async function submitWorkspaceImage(
   env: Env,
   prompt: string,
   config: ImageGenerationConfig,
-  references: WorkspaceImageReference[],
-): Promise<WorkspaceImageOutput> {
-  const apiKey = env.POYO_API_KEY?.trim();
-  if (!apiKey) throw new Error("poyo_not_configured");
-  const base = (env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
-  const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
-
-  const referenceUrls: string[] = [];
-  for (const reference of references) {
-    referenceUrls.push(await uploadReference(base, headers, reference));
-  }
-
+  referenceUrls: string[],
+) {
   const input: Record<string, unknown> = {
     prompt,
     quality: config.quality,
@@ -112,64 +120,77 @@ export async function generateWorkspaceImage(
   };
   if (referenceUrls.length) input.image_urls = referenceUrls;
 
-  const submit = await fetch(`${base}/api/generate/submit`, {
+  const response = await fetch(`${providerBase(env)}/api/generate/submit`, {
     method: "POST",
-    headers,
+    headers: providerHeaders(env),
     body: JSON.stringify({ model: config.model, input }),
   });
-  if (!submit.ok) throw new Error(`poyo_submit_${submit.status}`);
-  const submitted = await submit.json<SubmitResponse>();
-  if (submitted.code && submitted.code >= 400) throw new Error(`poyo_submit_code_${submitted.code}`);
-  const taskId = submitted.data?.task_id ?? submitted.task_id;
+  if (!response.ok) throw new Error(`poyo_submit_${response.status}`);
+  const payload = await response.json<SubmitResponse>();
+  if (payload.code && payload.code >= 400) throw new Error(`poyo_submit_code_${payload.code}`);
+  const taskId = payload.data?.task_id ?? payload.task_id;
   if (!taskId) throw new Error("poyo_task_id_missing");
+  return { taskId, estimatedCredits: estimatedImageCredits(config) };
+}
 
-  let resultUrl: string | undefined;
-  let actualCredits: number | null = null;
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    await sleep(POLL_INTERVAL_MS);
-    const response = await fetch(`${base}/api/generate/status/${encodeURIComponent(taskId)}`, { headers });
-    if (RETRYABLE_STATUS_HTTP.has(response.status) || (response.status === 404 && attempt < 3)) {
-      await response.body?.cancel().catch(() => undefined);
-      continue;
-    }
-    if (!response.ok) throw new Error(`poyo_status_${response.status}`);
-    const payload = await response.json<TaskResponse>();
-    if (payload.code && payload.code >= 400) throw new Error(`poyo_status_code_${payload.code}`);
-    const state = stateFrom(payload);
-    if (state.credits !== null) actualCredits = state.credits;
-    if (["failed", "error", "cancelled"].includes(state.status)) {
-      const detail = state.errorMessage?.replace(/[\r\n\t]/g, " ").slice(0, 120);
-      throw new Error(detail ? `poyo_task_failed:${detail}` : "poyo_task_failed");
-    }
-    if (["finished", "succeeded", "completed"].includes(state.status)) {
-      resultUrl = fileUrl(state.files[0]);
-      if (!resultUrl) throw new Error("poyo_result_url_missing");
-      break;
-    }
+export async function pollWorkspaceImage(
+  env: Env,
+  taskId: string,
+  config: ImageGenerationConfig,
+): Promise<WorkspaceImagePoll> {
+  const response = await fetch(
+    `${providerBase(env)}/api/generate/status/${encodeURIComponent(taskId)}`,
+    { headers: providerHeaders(env) },
+  );
+  if (response.status === 404 || response.status === 429 || response.status >= 500) {
+    await response.body?.cancel().catch(() => undefined);
+    return { status: "pending", actualCredits: null };
   }
-  if (!resultUrl) throw new Error("poyo_timeout");
+  if (!response.ok) return { status: "failed", errorCode: `poyo_status_${response.status}`, actualCredits: null };
 
+  const payload = await response.json<TaskResponse>();
+  if (payload.code && payload.code >= 400) {
+    return { status: "failed", errorCode: `poyo_status_code_${payload.code}`, actualCredits: null };
+  }
+  const state = stateFrom(payload);
+  if (["failed", "error", "cancelled"].includes(state.status)) {
+    const detail = state.errorMessage?.replace(/[\r\n\t]/g, " ").slice(0, 120);
+    return {
+      status: "failed",
+      errorCode: detail ? `poyo_task_failed:${detail}` : "poyo_task_failed",
+      actualCredits: state.credits,
+    };
+  }
+  if (!["finished", "succeeded", "completed"].includes(state.status)) {
+    return { status: "pending", actualCredits: state.credits };
+  }
+
+  const resultUrl = fileUrl(state.files[0]);
+  if (!resultUrl) return { status: "failed", errorCode: "poyo_result_url_missing", actualCredits: state.credits };
   const media = await fetch(resultUrl);
-  if (!media.ok) throw new Error(`poyo_media_${media.status}`);
+  if (!media.ok) return { status: "failed", errorCode: `poyo_media_${media.status}`, actualCredits: state.credits };
   const bytes = new Uint8Array(await media.arrayBuffer());
   const mimeType = media.headers.get("content-type")?.split(";")[0] ?? "";
-  if (mimeType !== "image/png") throw new Error("poyo_unexpected_media_type");
+  if (mimeType !== "image/png") return { status: "failed", errorCode: "poyo_unexpected_media_type", actualCredits: state.credits };
   const { width, height } = pngDimensions(bytes);
 
   return {
-    bytes,
-    mimeType: "image/png",
-    width,
-    height,
-    metadata: {
-      providerTaskId: taskId,
-      providerModel: config.model,
-      quality: config.quality,
-      resolution: config.resolution,
-      aspectRatio: config.aspectRatio,
-      estimatedCredits: estimatedImageCredits(config),
-      actualCredits,
-      referenceCount: referenceUrls.length,
+    status: "succeeded",
+    output: {
+      bytes,
+      mimeType: "image/png",
+      width,
+      height,
+      metadata: {
+        providerTaskId: taskId,
+        providerModel: config.model,
+        quality: config.quality,
+        resolution: config.resolution,
+        aspectRatio: config.aspectRatio,
+        estimatedCredits: estimatedImageCredits(config),
+        actualCredits: state.credits,
+        referenceCount: state.files.length,
+      },
     },
   };
 }
