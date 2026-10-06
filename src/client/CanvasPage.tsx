@@ -414,7 +414,8 @@ async function extractBestFrameWithWasmpeg(file: File) {
     canvas.height = fullDecoder.height;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("frame_wasmpeg_canvas_failed");
-    context.putImageData(new ImageData(selected, fullDecoder.width, fullDecoder.height), 0, 0);
+    const selectedPixels = new Uint8ClampedArray(selected.length); selectedPixels.set(selected);
+    context.putImageData(new ImageData(selectedPixels, fullDecoder.width, fullDecoder.height), 0, 0);
 
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((value) => value ? resolve(value) : reject(new Error("frame_wasmpeg_encode_failed")), "image/jpeg", .96);
