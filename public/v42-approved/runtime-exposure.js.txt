@@ -6,6 +6,37 @@ pVisual.removeAttribute('style');
 pTitle.textContent='Carregando recursos reais…';
 pType.textContent='';
 
+if(!document.getElementById('v42-real-preview-style')){
+  const style=document.createElement('style');
+  style.id='v42-real-preview-style';
+  style.textContent='.previewVisual.v42-real-preview::before,.previewVisual.v42-real-preview::after{content:none!important;display:none!important}.previewVisual.v42-real-preview{background:#111!important;box-shadow:none!important;max-width:100%!important;max-height:100%!important}';
+  document.head.appendChild(style);
+}
+
+function resetResourcePreviewSizing(){
+  pVisual.classList.remove('v42-real-preview');
+  pVisual.style.width='';
+  pVisual.style.height='';
+  pVisual.style.maxWidth='';
+  pVisual.style.maxHeight='';
+  pVisual.style.aspectRatio='';
+}
+
+function fitResourcePreview(media){
+  const width=media.tagName==='VIDEO'?media.videoWidth:media.naturalWidth;
+  const height=media.tagName==='VIDEO'?media.videoHeight:media.naturalHeight;
+  const card=pVisual.parentElement;
+  if(!width||!height||!card) return;
+  const availableWidth=Math.max(1,card.clientWidth-20);
+  const availableHeight=Math.max(1,card.clientHeight-20);
+  const scale=Math.min(availableWidth/width,availableHeight/height);
+  pVisual.style.width=`${Math.max(1,Math.round(width*scale))}px`;
+  pVisual.style.height=`${Math.max(1,Math.round(height*scale))}px`;
+  pVisual.style.maxWidth='100%';
+  pVisual.style.maxHeight='100%';
+  pVisual.style.aspectRatio=`${width}/${height}`;
+}
+
 filtered=function(){
   const q=(search.value||'').trim().toLowerCase();
   return assets.filter(a=>{
@@ -27,6 +58,7 @@ function clearResourceSelection(message='Nenhum recurso nesta categoria'){
   selected=null;
   pVisual.replaceChildren();
   pVisual.removeAttribute('style');
+  resetResourcePreviewSizing();
   pTitle.textContent=message;
   pType.textContent='';
   setResourceActionState(false);
@@ -35,23 +67,29 @@ function clearResourceSelection(message='Nenhum recurso nesta categoria'){
 function paintResourcePreview(asset){
   pVisual.replaceChildren();
   pVisual.removeAttribute('style');
+  resetResourcePreviewSizing();
   if(!asset?.url){
     if(asset) setPreviewBg(asset.cls);
     return;
   }
   const media=document.createElement(asset.mediaKind==='video'?'video':'img');
   media.src=asset.url;
+  pVisual.classList.add('v42-real-preview');
   media.style.width='100%';
   media.style.height='100%';
-  media.style.objectFit='cover';
+  media.style.objectFit='contain';
   media.style.display='block';
   if(media.tagName==='VIDEO'){
     media.muted=true;
     media.loop=true;
     media.playsInline=true;
     media.autoplay=true;
+    media.addEventListener('loadedmetadata',()=>fitResourcePreview(media),{once:true});
+  } else {
+    media.addEventListener('load',()=>fitResourcePreview(media),{once:true});
   }
   pVisual.appendChild(media);
+  window.requestAnimationFrame(()=>fitResourcePreview(media));
 }
 
 const canonicalSelectAsset=selectAsset;
