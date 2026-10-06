@@ -11,6 +11,8 @@ import {
   type WorkspaceResultNode,
   type WorkspaceSettings,
   type WorkspaceSnapshot,
+  type WorkspaceVideoMovement,
+  type WorkspaceVideoResolution,
 } from "../shared/workspace";
 
 export type CanvasMode = WorkspaceMode;
@@ -26,6 +28,9 @@ export type CanvasWorkspaceAction =
   | { type: "ratio"; value: CanvasRatio }
   | { type: "resolution"; value: CanvasResolution }
   | { type: "quantity"; value: 1 | 2 | 3 | 4 }
+  | { type: "videoResolution"; value: WorkspaceVideoResolution }
+  | { type: "videoDuration"; value: 5 | 10 }
+  | { type: "videoMovement"; value: WorkspaceVideoMovement }
   | { type: "zoom"; value: number }
   | { type: "setViewport"; x: number; y: number }
   | { type: "resetViewport" }
@@ -43,7 +48,10 @@ export type CanvasWorkspaceAction =
 
 export const INITIAL_CANVAS_WORKSPACE_STATE: CanvasWorkspaceState = {
   ...EMPTY_WORKSPACE_SNAPSHOT,
-  settings: { ...EMPTY_WORKSPACE_SNAPSHOT.settings },
+  settings: {
+    ...EMPTY_WORKSPACE_SNAPSHOT.settings,
+    video: { ...EMPTY_WORKSPACE_SNAPSHOT.settings.video },
+  },
   viewport: { ...EMPTY_WORKSPACE_SNAPSHOT.viewport },
   nodes: [],
   edges: [],
@@ -59,6 +67,15 @@ export function canvasWorkspaceReducer(
   if (action.type === "ratio") return { ...state, settings: { ...state.settings, ratio: action.value } };
   if (action.type === "resolution") return { ...state, settings: { ...state.settings, resolution: action.value } };
   if (action.type === "quantity") return { ...state, settings: { ...state.settings, quantity: action.value } };
+  if (action.type === "videoResolution") {
+    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, resolution: action.value } } };
+  }
+  if (action.type === "videoDuration") {
+    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, durationSeconds: action.value } } };
+  }
+  if (action.type === "videoMovement") {
+    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, movement: action.value } } };
+  }
   if (action.type === "zoom") {
     return { ...state, viewport: { ...state.viewport, zoom: Math.min(2, Math.max(.25, action.value)) } };
   }
@@ -116,7 +133,15 @@ export function canvasWorkspaceReducer(
 }
 
 export function canvasSettingsSummary(settings: CanvasSettings) {
-  return `${settings.mode === "image" ? "Imagem" : "Vídeo"} · ${settings.ratio} · ${settings.resolution} · x${settings.quantity}`;
+  if (settings.mode === "video") {
+    const movement = settings.video.movement === "subtle"
+      ? "Suave"
+      : settings.video.movement === "dynamic"
+        ? "Dinâmico"
+        : "Natural";
+    return `Vídeo · ${settings.video.resolution} · ${settings.video.durationSeconds}s · ${movement} · x${settings.quantity}`;
+  }
+  return `Imagem · ${settings.ratio} · ${settings.resolution} · x${settings.quantity}`;
 }
 
 export function nextCanvasNodePosition(count: number, viewportWidth: number) {
