@@ -105,7 +105,11 @@
   position: absolute;
   inset: 62px 0 0;
   overflow: hidden;
+  touch-action: none;
+  cursor: grab;
 }
+
+.canvasStage:active { cursor: grabbing; }
 
 .canvasWorld {
   position: absolute;
@@ -291,7 +295,7 @@
   left: 0;
   width: min(520px, calc(100vw - 32px));
   max-height: min(460px, calc(100vh - 190px));
-  overflow: hidden;
+  overflow: auto;
   border-radius: 18px;
 }
 
@@ -652,6 +656,25 @@
   font-size: 8px;
 }
 
+
+@media (max-width: 960px) {
+  .canvasTopbar {
+    grid-template-columns: 1fr auto;
+  }
+
+  .canvasProjectTitle {
+    display: none;
+  }
+
+  .canvasResourcePanel {
+    width: min(480px, calc(100vw - 32px));
+  }
+
+  .canvasLibraryGrid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+
 @media (max-width: 720px) {
   .canvasTopbar {
     grid-template-columns: 1fr auto;
@@ -707,6 +730,53 @@
   .canvasRatioGrid {
     grid-template-columns: repeat(5,minmax(48px,1fr));
     overflow-x: auto;
+  }
+}
+
+
+@media (max-width: 420px) {
+  .canvasTopbar {
+    padding: 0 8px;
+  }
+
+  .canvasBrand {
+    display: none;
+  }
+
+  .canvasSaveStatus {
+    display: none;
+  }
+
+  .canvasComposer {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    padding: 8px;
+  }
+
+  .canvasComposerFooter {
+    gap: 4px;
+  }
+
+  .canvasModeSwitch button {
+    padding-inline: 9px;
+  }
+
+  .canvasSettingsSummary {
+    padding-inline: 7px;
+    font-size: 9px;
+  }
+
+  .canvasSettingsPopover,
+  .canvasResourcePanel {
+    right: 8px;
+    bottom: 118px;
+    left: 8px;
+    max-height: calc(100vh - 182px);
+  }
+
+  .canvasRatioGrid {
+    grid-template-columns: repeat(5,minmax(44px,1fr));
   }
 }
 
