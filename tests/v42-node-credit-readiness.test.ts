@@ -50,7 +50,7 @@ describe("V42 node/model/credit readiness", () => {
 
   it("shows estimate + quantity + connected reference count before node generation", () => {
     // Keep this contract on the dynamic singular/plural label rendered by the connected runtime.
-    const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    const runtime = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
     expect(runtime).toContain("estimateV42ImageCredits");
     expect(runtime).toContain("estimateV42AnimationCredits");
     expect(runtime).toContain("estimateV42MotionCredits");
