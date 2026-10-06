@@ -156,6 +156,14 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("shouldFallback");
   });
 
+  it("boots the FFmpeg class worker through same-origin blob URLs", () => {
+    expect(page).toContain("ffmpegClassWorkerUrl");
+    expect(page).toContain("classWorkerURL");
+    expect(page).toContain("worker.js");
+    expect(page).toContain("dist/esm/ffmpeg-core.js");
+    expect(page).toContain("frame_ffmpeg_bootstrap_failed");
+  });
+
   it("uses a compact media preview for Frame and Upscale results", () => {
     expect(page).toContain("mediaPreview");
     expect(page).toContain("canvasMediaPreviewBackdrop");
