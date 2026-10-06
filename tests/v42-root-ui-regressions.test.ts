@@ -8,16 +8,14 @@ const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("v42 repeated UI regressions", () => {
-  it("kills every legacy settings surface by canonical ID", () => {
-    for (const id of [
-      "createSettings","imageSettings","videoSettings","imageModelSelect","videoModelSelect",
-      "nodeSettingsPopover","nodeImageSettings","nodeVideoSettings",
-    ]) {
-      expect(runtime).toContain(`"${id}"`);
-    }
-    expect(runtime).toContain("suppressLegacySettingsUi");
+  it("reuses canonical settings containers instead of replacing the Studio design", () => {
+    expect(runtime).toContain('document.getElementById(nodeId ? "nodeSettingsPopover" : "createSettings")');
+    expect(runtime).toContain("openCanonicalSettings");
+    expect(runtime).toContain("v42CanonicalSettings");
     expect(runtime).toContain('button.id === "nodeSettingsBtn"');
     expect(runtime).toContain('button.id === "modeSummary"');
+    expect(runtime).not.toContain("suppressLegacySettingsUi");
+    expect(runtime).not.toContain("data-v42-real-settings");
   });
 
   it("keeps connected summary in sync with the real generation config", () => {
@@ -55,7 +53,9 @@ describe("v42 repeated UI regressions", () => {
 
   it("keeps selector overlay above canvas and prompt cards responsive", () => {
     expect(exposure).toContain("#overlay{z-index:2147482000!important}");
+    expect(exposure).not.toContain("#selector{position:relative");
     expect(runtime).toContain('.node[data-type="prompt"]{height:auto!important;min-height:150px!important}');
     expect(runtime).toContain("overflow-wrap:anywhere");
+    expect(runtime).toContain("withCanonicalDnaMedia");
   });
 });
