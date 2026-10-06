@@ -21,11 +21,11 @@ for (const path of forbiddenPaths) {
 const sourceFiles = [];
 function walk(dir) {
   if (!existsSync(dir)) return;
-  for (const name of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, name);
-    if (name === "node_modules" || name === "dist") continue;
-    if (name.isDirectory()) walk(path);
-    else if (/\.(?:ts|tsx|js|mjs)$/.test(name.name)) sourceFiles.push(path);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.name === "node_modules" || entry.name === "dist") continue;
+    if (entry.isDirectory()) walk(path);
+    else if (/\.(?:ts|tsx|js|mjs)$/.test(entry.name)) sourceFiles.push(path);
   }
 }
 walk("src");
