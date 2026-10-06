@@ -214,7 +214,7 @@ export function CanvasPage({ project, onBack }: Props) {
             jobId: payload.job.id,
           };
           dispatch({
-            type: "addResultNode",
+            type: "upsertResultNode",
             value,
             edge: {
               id: `result:${generation.id}:${value.id}`,
@@ -231,13 +231,15 @@ export function CanvasPage({ project, onBack }: Props) {
         if (allDone) {
           const failed = payloads.find((payload) => payload.job.status === "failed");
           dispatch({
-            type: "setGenerationStatus",
+            type: "patchGenerationNode",
             id: generation.id,
-            status: failed ? "failed" : "succeeded",
-            errorCode: failed?.job.errorCode ?? null,
+            patch: {
+              status: failed ? "failed" : "succeeded",
+              errorCode: failed?.job.errorCode ?? null,
+            },
           });
         } else if (statuses.some((status) => status === "running")) {
-          dispatch({ type: "setGenerationStatus", id: generation.id, status: "running", errorCode: null });
+          dispatch({ type: "patchGenerationNode", id: generation.id, patch: { status: "running", errorCode: null } });
         }
       }
     }
@@ -349,13 +351,13 @@ export function CanvasPage({ project, onBack }: Props) {
       if (!response.ok || !payload.jobs?.length) throw new Error(payload.error || "generation_start_failed");
 
       dispatch({
-        type: "setGenerationJobs",
+        type: "patchGenerationNode",
         id: generationId,
-        jobIds: payload.jobs.map((job) => job.id),
+        patch: { jobIds: payload.jobs.map((job) => job.id), status: "queued", errorCode: null },
       });
     } catch (error) {
       const code = error instanceof Error ? error.message : "generation_start_failed";
-      dispatch({ type: "setGenerationStatus", id: generationId, status: "failed", errorCode: code });
+      dispatch({ type: "patchGenerationNode", id: generationId, patch: { status: "failed", errorCode: code } });
       setGenerationError(code === "image_provider_not_ready"
         ? "O provedor de imagem não está disponível em produção."
         : "Não foi possível iniciar a geração.");
