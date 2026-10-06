@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 type Bindings = { DB: D1Database };
-type ProfileRow = { id:string; name:string; handle:string|null; platform:"tiktok"|"instagram"|"youtube"|"other"; category:string; profile_url:string|null; avatar_url:string|null; bio:string|null; followers_count:number|null; metadata_status:string; favorite:number; created_at:string; updated_at:string };
+type ProfileRow = { id:string; name:string; handle:string|null; platform:"tiktok"|"instagram"|"youtube"|"other"; category:string; profile_url:string|null; avatar_url:string|null; bio:string|null; followers_count:number|null; metadata_status:string; favorite:number; collection:"brasil"|"internacional"; country:string|null; created_at:string; updated_at:string };
 type AssetRow = { profile_id:string; id:string; name:string; kind:string; mime_type:string; created_at:string; sort_order:number };
 
 export const referenceRoutes = new Hono<{ Bindings: Bindings }>();
@@ -99,7 +99,7 @@ async function fetchTikTokMetadata(profileUrl: string, fallbackHandle: string) {
 function profileDto(row: ProfileRow, assets: AssetRow[] = []) {
   return {
     id: row.id, name: row.name, handle: row.handle, platform: row.platform, category: row.category,
-    profileUrl: row.profile_url, avatarUrl: row.avatar_url, bio: row.bio, followersCount: row.followers_count, metadataStatus: row.metadata_status,
+    profileUrl: row.profile_url, avatarUrl: row.avatar_url, bio: row.bio, followersCount: row.followers_count, metadataStatus: row.metadata_status, collection: row.collection, country: row.country,
     favorite: row.favorite === 1, createdAt: row.created_at, updatedAt: row.updated_at,
     assets: assets.filter((asset) => asset.profile_id === row.id).map((asset) => ({ id: asset.id, name: asset.name, kind: asset.kind, mimeType: asset.mime_type, createdAt: asset.created_at, url: `/api/library/${asset.id}/content` })),
   };
@@ -109,12 +109,14 @@ referenceRoutes.get("/references", async (c) => {
   const q = c.req.query("q")?.trim().toLowerCase();
   const category = c.req.query("category")?.trim();
   const favorites = c.req.query("favorites") === "1";
+  const collection = c.req.query("collection") === "internacional" ? "internacional" : c.req.query("collection") === "brasil" ? "brasil" : null;
   const clauses:string[]=[]; const values:Array<string|number>=[];
+  if (collection) { values.push(collection); clauses.push(`collection=?${values.length}`); }
   if (q) { values.push(`%${q}%`); clauses.push(`(LOWER(name) LIKE ?${values.length} OR LOWER(COALESCE(handle,'')) LIKE ?${values.length})`); }
   if (category) { values.push(category); clauses.push(`category=?${values.length}`); }
   if (favorites) clauses.push("favorite=1");
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const profiles = (await c.env.DB.prepare(`SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles ${where} ORDER BY favorite DESC,updated_at DESC`).bind(...values).all<ProfileRow>()).results ?? [];
+  const profiles = (await c.env.DB.prepare(`SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,collection,country,created_at,updated_at FROM reference_profiles ${where} ORDER BY favorite DESC,updated_at DESC`).bind(...values).all<ProfileRow>()).results ?? [];
   const assets = (await c.env.DB.prepare(`SELECT rpa.profile_id,la.id,la.name,la.kind,la.mime_type,la.created_at,rpa.sort_order FROM reference_profile_assets rpa JOIN library_assets la ON la.id=rpa.asset_id ORDER BY rpa.profile_id,rpa.sort_order,rpa.created_at`).all<AssetRow>()).results ?? [];
   return c.json({ references: profiles.map((row) => profileDto(row, assets)) });
 });
@@ -131,6 +133,8 @@ referenceRoutes.post("/references", async (c) => {
     : body.handle == null || body.handle === "" ? null : text(body.handle,100);
   const p = autoFromLink ? linkProfile!.platform : platform(body.platform);
   const category = text(body.category,60) ?? "lifestyle";
+  const collection = body.collection === "internacional" ? "internacional" : "brasil";
+  const country = body.country == null || body.country === "" ? null : text(body.country,80);
   const profileUrl = autoFromLink
     ? linkProfile!.profileUrl
     : body.profileUrl == null || body.profileUrl === "" ? null : text(body.profileUrl,500);
@@ -148,7 +152,7 @@ referenceRoutes.post("/references", async (c) => {
   const followersCount = metadata?.followersCount ?? null;
   const metadataStatus = metadata ? "fetched" : "fallback";
   const duplicate = profileUrl
-    ? await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE profile_url=?1 LIMIT 1").bind(profileUrl).first<ProfileRow>()
+    ? await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,collection,country,created_at,updated_at FROM reference_profiles WHERE profile_url=?1 LIMIT 1").bind(profileUrl).first<ProfileRow>()
     : null;
   if (duplicate) {
     if (metadata) {
@@ -161,13 +165,13 @@ referenceRoutes.post("/references", async (c) => {
   }
 
   const id=crypto.randomUUID(), now=new Date().toISOString();
-  await c.env.DB.prepare("INSERT INTO reference_profiles(id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,0,?11,?11)").bind(id,enrichedName,enrichedHandle,p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,now).run();
-  return c.json({ reference:{id,name:enrichedName,handle:enrichedHandle,platform:p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,favorite:false,createdAt:now,updatedAt:now,assets:[]} },201);
+  await c.env.DB.prepare("INSERT INTO reference_profiles(id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at,collection,country) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,0,?11,?11,?12,?13)").bind(id,enrichedName,enrichedHandle,p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,now,collection,country).run();
+  return c.json({ reference:{id,name:enrichedName,handle:enrichedHandle,platform:p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,collection,country,favorite:false,createdAt:now,updatedAt:now,assets:[]} },201);
 });
 
 referenceRoutes.post("/references/enrich-missing", async (c) => {
   const rows = (await c.env.DB.prepare(
-    "SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE platform='tiktok' AND profile_url IS NOT NULL AND (avatar_url IS NULL OR avatar_url='') AND metadata_status!='blocked' ORDER BY updated_at DESC LIMIT 8"
+    "SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,collection,country,created_at,updated_at FROM reference_profiles WHERE platform='tiktok' AND profile_url IS NOT NULL AND (avatar_url IS NULL OR avatar_url='') AND metadata_status!='blocked' ORDER BY updated_at DESC LIMIT 8"
   ).all<ProfileRow>()).results ?? [];
 
   if (!rows.length) return c.json({ processed:0, enriched:0, remaining:0 });
@@ -200,7 +204,7 @@ referenceRoutes.post("/references/enrich-missing", async (c) => {
 
 referenceRoutes.patch("/references/:id", async (c) => {
   const body:Record<string,unknown> = await c.req.json().catch(() => ({}));
-  const current=await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE id=?1").bind(c.req.param("id")).first<ProfileRow>();
+  const current=await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,collection,country,created_at,updated_at FROM reference_profiles WHERE id=?1").bind(c.req.param("id")).first<ProfileRow>();
   if(!current) return c.json({error:"reference_not_found"},404);
   const name=body.name === undefined ? current.name : text(body.name,100);
   const handle=body.handle === undefined ? current.handle : body.handle == null || body.handle === "" ? null : text(body.handle,100);
@@ -208,9 +212,11 @@ referenceRoutes.patch("/references/:id", async (c) => {
   const category=body.category === undefined ? current.category : text(body.category,60);
   const profileUrl=body.profileUrl === undefined ? current.profile_url : body.profileUrl == null || body.profileUrl === "" ? null : text(body.profileUrl,500);
   const favorite=body.favorite === undefined ? current.favorite === 1 : typeof body.favorite === "boolean" ? body.favorite : null;
-  if(!name || !p || !category || favorite===null) return c.json({error:"invalid_reference_profile"},400);
+  const collection=body.collection === undefined ? current.collection : body.collection === "internacional" ? "internacional" : body.collection === "brasil" ? "brasil" : null;
+  const country=body.country === undefined ? current.country : body.country == null || body.country === "" ? null : text(body.country,80);
+  if(!name || !p || !category || favorite===null || !collection) return c.json({error:"invalid_reference_profile"},400);
   const now=new Date().toISOString();
-  await c.env.DB.prepare("UPDATE reference_profiles SET name=?1,handle=?2,platform=?3,category=?4,profile_url=?5,favorite=?6,updated_at=?7 WHERE id=?8").bind(name,handle,p,category,profileUrl,favorite?1:0,now,current.id).run();
+  await c.env.DB.prepare("UPDATE reference_profiles SET name=?1,handle=?2,platform=?3,category=?4,profile_url=?5,favorite=?6,collection=?7,country=?8,updated_at=?9 WHERE id=?10").bind(name,handle,p,category,profileUrl,favorite?1:0,collection,country,now,current.id).run();
   return c.json({ok:true,updatedAt:now});
 });
 
