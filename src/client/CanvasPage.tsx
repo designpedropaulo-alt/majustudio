@@ -25,6 +25,7 @@ import type {
   WorkspaceEdge,
   WorkspaceGenerationNode,
   WorkspaceFrameNode,
+  WorkspaceUpscaleNode,
   WorkspaceReferenceGroupNode,
   WorkspaceTextNode,
   WorkspaceUploadNode,
@@ -161,11 +162,22 @@ function ratioGlyph(value: string) {
   };
 }
 
-function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode | WorkspaceFrameNode {
+function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode | WorkspaceFrameNode | WorkspaceUpscaleNode {
   return node.type === "asset"
     || node.type === "result"
     || (node.type === "upload" && Boolean(node.assetId && node.mediaKind))
-    || (node.type === "frame" && Boolean(node.frameAssetId));
+    || (node.type === "frame" && Boolean(node.frameAssetId))
+    || (node.type === "upscale" && Boolean(node.outputAssetId));
+}
+
+function imageAssetIdForNode(node: WorkspaceNode | undefined) {
+  if (!node) return null;
+  if (node.type === "asset") return node.mediaKind === "image" ? node.assetId : null;
+  if (node.type === "result") return node.mediaKind === "image" ? node.libraryAssetId : null;
+  if (node.type === "upload") return node.mediaKind === "image" ? node.assetId : null;
+  if (node.type === "frame") return node.frameAssetId;
+  if (node.type === "upscale") return node.outputAssetId;
+  return null;
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -281,6 +293,78 @@ async function extractBestFrame(file: File) {
   }
 }
 
+async function naturalUpscale(blob: Blob, scale: 2 | 4) {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const sourceWidth = bitmap.width;
+    const sourceHeight = bitmap.height;
+    const outputWidth = sourceWidth * scale;
+    const outputHeight = sourceHeight * scale;
+    if (!sourceWidth || !sourceHeight) throw new Error("upscale_invalid_image");
+    if (outputWidth > 8192 || outputHeight > 8192 || outputWidth * outputHeight > 36_000_000) {
+      throw new Error("upscale_output_too_large");
+    }
+
+    let current: CanvasImageSource = bitmap;
+    let currentWidth = sourceWidth;
+    let currentHeight = sourceHeight;
+    const steps = scale === 4 ? 2 : 1;
+    let lastCanvas: HTMLCanvasElement | null = null;
+
+    for (let step = 0; step < steps; step += 1) {
+      const next = document.createElement("canvas");
+      const targetWidth = Math.round(currentWidth * 2);
+      const targetHeight = Math.round(currentHeight * 2);
+      next.width = targetWidth;
+      next.height = targetHeight;
+      const context = next.getContext("2d", { willReadFrequently: targetWidth * targetHeight <= 10_000_000 });
+      if (!context) throw new Error("upscale_canvas_unavailable");
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(current, 0, 0, currentWidth, currentHeight, 0, 0, targetWidth, targetHeight);
+      current = next;
+      currentWidth = targetWidth;
+      currentHeight = targetHeight;
+      lastCanvas = next;
+    }
+
+    if (!lastCanvas) throw new Error("upscale_canvas_unavailable");
+
+    // Leve unsharp de 4 vizinhos: recupera definição sem inventar textura/rosto.
+    if (outputWidth * outputHeight <= 10_000_000) {
+      const context = lastCanvas.getContext("2d", { willReadFrequently: true });
+      if (context) {
+        const image = context.getImageData(0, 0, outputWidth, outputHeight);
+        const pixels = image.data;
+        const source = new Uint8ClampedArray(pixels);
+        const amount = .10;
+        for (let y = 1; y < outputHeight - 1; y += 1) {
+          for (let x = 1; x < outputWidth - 1; x += 1) {
+            const index = (y * outputWidth + x) * 4;
+            const left = index - 4;
+            const right = index + 4;
+            const up = index - outputWidth * 4;
+            const down = index + outputWidth * 4;
+            for (let channel = 0; channel < 3; channel += 1) {
+              const center = source[index + channel];
+              const neighbors = source[left + channel] + source[right + channel] + source[up + channel] + source[down + channel];
+              pixels[index + channel] = Math.max(0, Math.min(255, center * (1 + 4 * amount) - neighbors * amount));
+            }
+          }
+        }
+        context.putImageData(image, 0, 0);
+      }
+    }
+
+    const output = await new Promise<Blob>((resolve, reject) => {
+      lastCanvas!.toBlob((value) => value ? resolve(value) : reject(new Error("upscale_encode_failed")), "image/jpeg", .96);
+    });
+    return { blob: output, sourceWidth, sourceHeight, outputWidth, outputHeight };
+  } finally {
+    bitmap.close();
+  }
+}
+
 export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [state, dispatch] = useReducer(canvasWorkspaceReducer, INITIAL_CANVAS_WORKSPACE_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -294,6 +378,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
   const [uploadReferenceGroupId, setUploadReferenceGroupId] = useState<string | null>(null);
   const [frameUploadTargetNodeId, setFrameUploadTargetNodeId] = useState<string | null>(null);
+  const [upscaleUploadTargetNodeId, setUpscaleUploadTargetNodeId] = useState<string | null>(null);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [dna, setDna] = useState<DnaProfile | null>(null);
   const [, setResourceLoading] = useState(false);
@@ -313,6 +398,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const frameInputRef = useRef<HTMLInputElement | null>(null);
+  const upscaleInputRef = useRef<HTMLInputElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const stateRef = useRef(state);
   const [nodeGeometries, setNodeGeometries] = useState<Record<string, NodeGeometry>>({});
@@ -755,16 +841,16 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
   }
 
-  async function uploadLibraryAsset(file: File, kind: "video" | "prepared", name: string, durationSeconds?: number | null) {
+  async function uploadLibraryAsset(file: File, kind: "video" | "prepared" | "generated_image", name: string, durationSeconds?: number | null) {
     const form = new FormData();
     form.set("file", file);
     form.set("kind", kind);
     form.set("name", name);
     if (durationSeconds && Number.isFinite(durationSeconds)) form.set("durationSeconds", String(durationSeconds));
     const response = await fetch("/api/library", { method: "POST", body: form });
-    if (!response.ok) throw new Error("frame_library_upload_failed");
+    if (!response.ok) throw new Error("library_upload_failed");
     const payload = await response.json() as { asset?: LibraryAsset };
-    if (!payload.asset) throw new Error("frame_library_asset_missing");
+    if (!payload.asset) throw new Error("library_asset_missing");
     setAssets((current) => [payload.asset!, ...current.filter((asset) => asset.id !== payload.asset!.id)]);
     return payload.asset;
   }
@@ -797,6 +883,119 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     } catch {
       dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "failed" } });
       setGenerationError("Não foi possível extrair o melhor frame desse vídeo.");
+    }
+  }
+
+  function addUpscaleNode(position = visibleNodePosition(), openPicker = true) {
+    const id = crypto.randomUUID();
+    const value: WorkspaceUpscaleNode = {
+      id,
+      type: "upscale",
+      x: position.x,
+      y: position.y,
+      sourceAssetId: null,
+      outputAssetId: null,
+      name: "Upscale",
+      mediaKind: "image",
+      scale: 2,
+      sourceWidth: null,
+      sourceHeight: null,
+      outputWidth: null,
+      outputHeight: null,
+      status: "empty",
+    };
+    dispatch({ type: "addUpscaleNode", value });
+    setSelectedNodeId(id);
+    setResourcesOpen(false);
+    if (openPicker) {
+      setUpscaleUploadTargetNodeId(id);
+      window.setTimeout(() => upscaleInputRef.current?.click(), 0);
+    }
+  }
+
+  async function loadImageDimensions(assetId: string) {
+    const response = await fetch(`/api/library/${assetId}/content`, { cache: "no-store" });
+    if (!response.ok) throw new Error("upscale_source_load_failed");
+    const blob = await response.blob();
+    const bitmap = await createImageBitmap(blob);
+    try {
+      return { width: bitmap.width, height: bitmap.height };
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  async function setUpscaleSource(nodeId: string, assetId: string, name = "Upscale") {
+    try {
+      const dimensions = await loadImageDimensions(assetId);
+      dispatch({
+        type: "patchUpscaleNode",
+        id: nodeId,
+        patch: {
+          sourceAssetId: assetId,
+          outputAssetId: null,
+          name,
+          sourceWidth: dimensions.width,
+          sourceHeight: dimensions.height,
+          outputWidth: null,
+          outputHeight: null,
+          status: "ready",
+        },
+      });
+    } catch {
+      dispatch({ type: "patchUpscaleNode", id: nodeId, patch: { status: "failed" } });
+      setGenerationError("Não foi possível abrir a imagem para upscale.");
+    }
+  }
+
+  async function uploadUpscaleSource(nodeId: string, file: File) {
+    if (!file.type.startsWith("image/")) {
+      setGenerationError("O node Upscale aceita somente imagem.");
+      return;
+    }
+    try {
+      const baseName = file.name.replace(/\.[^.]+$/, "") || "imagem";
+      const sourceAsset = await uploadLibraryAsset(file, "generated_image", baseName);
+      await setUpscaleSource(nodeId, sourceAsset.id, baseName);
+    } catch {
+      dispatch({ type: "patchUpscaleNode", id: nodeId, patch: { status: "failed" } });
+      setGenerationError("Não foi possível enviar a imagem para upscale.");
+    }
+  }
+
+  async function runUpscale(node: WorkspaceUpscaleNode) {
+    if (!node.sourceAssetId || node.status === "processing") return;
+    dispatch({ type: "patchUpscaleNode", id: node.id, patch: { status: "processing" } });
+    setGenerationError("");
+    try {
+      const response = await fetch(`/api/library/${node.sourceAssetId}/content`, { cache: "no-store" });
+      if (!response.ok) throw new Error("upscale_source_load_failed");
+      const sourceBlob = await response.blob();
+      const result = await naturalUpscale(sourceBlob, node.scale);
+      const resultFile = new File(
+        [result.blob],
+        `${node.name || "imagem"}-upscale-${node.scale}x.jpg`,
+        { type: "image/jpeg", lastModified: Date.now() },
+      );
+      const outputAsset = await uploadLibraryAsset(resultFile, "prepared", `${node.name || "Imagem"} · Upscale ${node.scale}x`);
+      dispatch({
+        type: "patchUpscaleNode",
+        id: node.id,
+        patch: {
+          outputAssetId: outputAsset.id,
+          sourceWidth: result.sourceWidth,
+          sourceHeight: result.sourceHeight,
+          outputWidth: result.outputWidth,
+          outputHeight: result.outputHeight,
+          status: "done",
+        },
+      });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "upscale_failed";
+      dispatch({ type: "patchUpscaleNode", id: node.id, patch: { status: "failed" } });
+      setGenerationError(code === "upscale_output_too_large"
+        ? "A imagem ficaria grande demais neste dispositivo. Use 2x ou uma imagem menor."
+        : "Não foi possível fazer o upscale.");
     }
   }
 
@@ -848,7 +1047,27 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     if (!sourceId || sourceId === targetId) return;
     const source = stateRef.current.nodes.find((node) => node.id === sourceId);
     const target = stateRef.current.nodes.find((node) => node.id === targetId);
-    if (!source || !target || target.type !== "generation") return;
+    if (!source || !target || (target.type !== "generation" && target.type !== "upscale")) return;
+
+    if (target.type === "upscale") {
+      const assetId = imageAssetIdForNode(source);
+      if (!assetId) {
+        setGenerationError("O Upscale aceita somente uma saída de imagem.");
+        return;
+      }
+      for (const edge of stateRef.current.edges.filter((edge) => edge.target === targetId)) {
+        dispatch({ type: "removeEdge", id: edge.id });
+      }
+      dispatch({
+        type: "addEdge",
+        value: { id: crypto.randomUUID(), source: sourceId, target: targetId, role: "reference" },
+      });
+      void setUpscaleSource(targetId, assetId, source.type === "frame" ? source.sourceName : source.name);
+      setPendingConnectionSourceId(null);
+      setConnectionPreview(null);
+      return;
+    }
+
     if (stateRef.current.edges.some((edge) => edge.source === sourceId && edge.target === targetId)) {
       setPendingConnectionSourceId(null);
       setConnectionPreview(null);
@@ -934,6 +1153,10 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
     if (payload.type === "frame") {
       addFrameNode(position, false);
+      return;
+    }
+    if (payload.type === "upscale") {
+      addUpscaleNode(position, false);
       return;
     }
     if (payload.type === "generation" && (payload.kind === "image" || payload.kind === "video")) {
@@ -1409,8 +1632,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           </svg>
 
           {state.nodes.map((node) => {
-            const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind)) || (node.type === "frame" && Boolean(node.frameAssetId));
-            const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId)) || (node.type === "frame" && Boolean(node.frameAssetId));
+            const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind)) || (node.type === "frame" && Boolean(node.frameAssetId)) || (node.type === "upscale" && Boolean(node.outputAssetId));
+            const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId)) || (node.type === "frame" && Boolean(node.frameAssetId)) || (node.type === "upscale" && Boolean(node.outputAssetId));
             return (
               <article
                 key={node.id}
@@ -1461,7 +1684,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   </div>
                 )}
 
-                {node.type === "generation" && (
+                {(node.type === "generation" || node.type === "upscale") && (
                   <button
                     className={`canvasPort canvasPortIn ${pendingConnectionSourceId ? "ready" : ""}`}
                     type="button"
@@ -1499,6 +1722,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       : node.type === "text" ? "TEXTO"
                       : node.type === "references" ? "VÁRIAS REFERÊNCIAS"
                       : node.type === "frame" ? "FRAME"
+                      : node.type === "upscale" ? "UPSCALE"
                       : node.type === "generation" ? (node.generationKind === "video" ? "GERAÇÃO · VÍDEO" : "GERAÇÃO · IMAGEM")
                       : (node.mediaKind === "video" ? "RESULTADO · VÍDEO" : "RESULTADO · IMAGEM")}
                   </span>
@@ -1589,6 +1813,75 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                     {node.identityBoardAssetId
                       ? <img src={`/api/library/${node.identityBoardAssetId}/content`} alt="" draggable={false} />
                       : <span>◎</span>}
+                  </div>
+                )}
+
+                {node.type === "upscale" && (
+                  <div className="canvasUpscaleBody" onPointerDown={(event) => event.stopPropagation()}>
+                    {node.sourceAssetId ? (
+                      <>
+                        <div className="canvasNodeMedia" onDoubleClick={() => setExpandedNodeId((current) => current === node.id ? null : node.id)}>
+                          <img src={`/api/library/${node.outputAssetId ?? node.sourceAssetId}/content`} alt="" draggable={false} />
+                        </div>
+                        <div className="canvasUpscaleInfo">
+                          <span>Modo</span><strong>Natural</strong>
+                        </div>
+                        <div className="canvasUpscaleScale">
+                          <span>Escala</span>
+                          <div>
+                            {([2, 4] as const).map((scale) => (
+                              <button
+                                key={scale}
+                                type="button"
+                                className={node.scale === scale ? "active" : ""}
+                                disabled={node.status === "processing"}
+                                onClick={() => dispatch({
+                                  type: "patchUpscaleNode",
+                                  id: node.id,
+                                  patch: { scale, outputAssetId: null, outputWidth: null, outputHeight: null, status: "ready" },
+                                })}
+                              >{scale}x</button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="canvasUpscaleDimensions">
+                          <span>{node.sourceWidth && node.sourceHeight ? `${node.sourceWidth} × ${node.sourceHeight}` : "Original"}</span>
+                          <b>→</b>
+                          <span>{node.outputWidth && node.outputHeight ? `${node.outputWidth} × ${node.outputHeight}` : `${node.scale}x`}</span>
+                        </div>
+                        {node.status === "done" && node.outputAssetId ? (
+                          <div className="canvasUpscaleActions">
+                            <a
+                              href={`/api/library/${node.outputAssetId}/content`}
+                              download={`${node.name || "imagem"}-upscale-${node.scale}x.jpg`}
+                              onPointerDown={(event) => event.stopPropagation()}
+                            >Baixar</a>
+                            <button type="button" onClick={() => void runUpscale({ ...node, outputAssetId: null, status: "ready" })}>Refazer</button>
+                          </div>
+                        ) : (
+                          <button
+                            className="canvasUpscaleRun"
+                            type="button"
+                            disabled={node.status === "processing"}
+                            onClick={() => void runUpscale(node)}
+                          >{node.status === "processing" ? "Fazendo upscale…" : node.status === "failed" ? "Tentar novamente" : "Fazer upscale"}</button>
+                        )}
+                        <div className="canvasUpscaleFoot"><span>Upscale local</span><strong>0 créditos</strong></div>
+                      </>
+                    ) : (
+                      <button
+                        className="canvasUpscaleDropzone"
+                        type="button"
+                        onClick={() => {
+                          setUpscaleUploadTargetNodeId(node.id);
+                          upscaleInputRef.current?.click();
+                        }}
+                      >
+                        <b>＋</b>
+                        <span>Escolher imagem</span>
+                        <small>Ou conecte uma saída de imagem neste node</small>
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -1798,6 +2091,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         : node.type === "text" ? "Texto"
                         : node.type === "references" ? node.name
                         : node.type === "frame" ? node.sourceName
+                        : node.type === "upscale" ? node.name
                         : node.type === "upload" ? node.name
                         : node.name}
                     </strong>
@@ -1808,6 +2102,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         : node.type === "text" ? "Contexto textual"
                         : node.type === "references" ? "Grupo de referências"
                         : node.type === "frame" ? (node.status === "ready" ? "Frame salvo na Biblioteca" : "Extrair frame de vídeo")
+                        : node.type === "upscale" ? (node.status === "done" ? "Upscale salvo na Biblioteca" : "Upscale natural · 0 créditos")
                         : node.mediaKind === "video" && node.durationSeconds
                           ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
                           : "Resultado salvo na Biblioteca"}
@@ -1851,6 +2146,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 <div className="canvasNodePalette">
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upload" })} onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "frame" })} onClick={() => addFrameNode()}><b>▤</b><span><strong>Frame</strong><small>Encontra e salva o melhor frame de um vídeo</small></span></button>
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upscale" })} onClick={() => addUpscaleNode()}><b>↗</b><span><strong>Upscale</strong><small>Aumenta imagem em 2x ou 4x sem efeito artificial</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "image" })} onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "video" })} onClick={() => createDraftGenerationNode("video")}><b>▶</b><span><strong>Vídeo</strong><small>Node de geração de vídeo</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "text" })} onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>
@@ -1861,6 +2157,21 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 </div>
               </div>
             )}
+
+            <input
+              ref={upscaleInputRef}
+              className="canvasHiddenFileInput"
+              type="file"
+              accept="image/*"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                const targetId = upscaleUploadTargetNodeId;
+                event.target.value = "";
+                setUpscaleUploadTargetNodeId(null);
+                if (!file || !targetId) return;
+                void uploadUpscaleSource(targetId, file);
+              }}
+            />
 
             <input
               ref={frameInputRef}
