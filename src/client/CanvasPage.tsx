@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import type { DnaProfile } from "../shared/dna";
 import {
   IMAGE_ANIMATION_ASPECT_RATIOS,
@@ -396,6 +396,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const panFrameRef = useRef<number | null>(null);
   const pendingDragRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
+  const wheelPanRef = useRef<{ x: number; y: number } | null>(null);
+  const wheelFrameRef = useRef<number | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const frameInputRef = useRef<HTMLInputElement | null>(null);
   const upscaleInputRef = useRef<HTMLInputElement | null>(null);
@@ -1135,6 +1137,59 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
   }
 
+  function handleCanvasWheel(event: ReactWheelEvent<HTMLElement>) {
+    event.preventDefault();
+
+    // Mac trackpad: two-finger scroll should pan the infinite canvas naturally.
+    // Pinch gestures arrive as ctrl+wheel in Chromium/WebKit, so keep those for zoom.
+    if (event.ctrlKey) {
+      const current = stateRef.current.viewport;
+      const rect = stageRef.current?.getBoundingClientRect();
+      const nextZoom = Math.min(2, Math.max(.25, current.zoom * Math.exp(-event.deltaY * .0035)));
+      if (!rect || Math.abs(nextZoom - current.zoom) < .0005) return;
+
+      const localX = event.clientX - rect.left;
+      const localY = event.clientY - rect.top;
+      const worldX = (localX - current.x) / current.zoom;
+      const worldY = (localY - current.y) / current.zoom;
+      const nextX = localX - worldX * nextZoom;
+      const nextY = localY - worldY * nextZoom;
+
+      stateRef.current = {
+        ...stateRef.current,
+        viewport: { x: nextX, y: nextY, zoom: nextZoom },
+      };
+      dispatch({ type: "zoom", value: nextZoom });
+      dispatch({ type: "setViewport", x: nextX, y: nextY });
+      return;
+    }
+
+    const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? Math.max(320, window.innerHeight) : 1;
+    const shiftX = (event.shiftKey && Math.abs(event.deltaX) < .01 ? event.deltaY : event.deltaX) * factor;
+    const shiftY = (event.shiftKey && Math.abs(event.deltaX) < .01 ? 0 : event.deltaY) * factor;
+    const current = wheelPanRef.current ?? {
+      x: stateRef.current.viewport.x,
+      y: stateRef.current.viewport.y,
+    };
+    wheelPanRef.current = {
+      x: current.x - shiftX,
+      y: current.y - shiftY,
+    };
+
+    if (wheelFrameRef.current !== null) return;
+    wheelFrameRef.current = window.requestAnimationFrame(() => {
+      wheelFrameRef.current = null;
+      const pending = wheelPanRef.current;
+      wheelPanRef.current = null;
+      if (!pending) return;
+      stateRef.current = {
+        ...stateRef.current,
+        viewport: { ...stateRef.current.viewport, x: pending.x, y: pending.y },
+      };
+      dispatch({ type: "setViewport", x: pending.x, y: pending.y });
+    });
+  }
+
   function handleResourceDragStart(event: React.DragEvent<HTMLElement>, payload: Record<string, string>) {
     event.dataTransfer.effectAllowed = "copy";
     event.dataTransfer.setData("application/x-majustudio-resource", JSON.stringify(payload));
@@ -1596,6 +1651,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         onPointerMove={moveCanvas}
         onPointerUp={endCanvasPan}
         onPointerCancel={endCanvasPan}
+        onWheel={handleCanvasWheel}
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes("application/x-majustudio-resource")) event.preventDefault();
         }}
