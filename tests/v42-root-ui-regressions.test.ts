@@ -5,7 +5,7 @@ import { mergeV42IntoCanvasBoard } from "../src/client/canvas-v42/canvas-v42-ada
 import { EMPTY_CANVAS_BOARD } from "../src/shared/canvas";
 
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
-const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("v42 repeated UI regressions", () => {
   it("reuses canonical settings containers instead of replacing the Studio design", () => {
