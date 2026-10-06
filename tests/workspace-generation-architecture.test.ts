@@ -66,6 +66,15 @@ describe("workspace generation architecture", () => {
     expect(providerMedia).toContain('"cache-control": "public, max-age=60"');
   });
 
+  it("gives provider media URLs a real file extension and keeps legacy token routes compatible", () => {
+    expect(routes).toContain("/provider-media/${token}/source.${extension}");
+    expect(providerMedia).toContain('"/provider-media/:token/:filename"');
+    expect(videoProvider).toContain("MOTION_IMAGE_MIME");
+    expect(videoProvider).toContain("MOTION_VIDEO_MIME");
+    expect(videoProvider).toContain("poyo_motion_image_must_be_jpeg_or_png");
+    expect(videoProvider).toContain("poyo_motion_video_must_be_mp4_or_mov");
+  });
+
   it("uses expiring public R2 URLs for provider video inputs instead of base64 uploads", () => {
     expect(videoProvider).toContain("input.publicUrl");
     expect(videoProvider).not.toContain("/api/common/upload/base64");
