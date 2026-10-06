@@ -290,8 +290,14 @@ export function CanvasPage({ project, onBack }: Props) {
     setResourcesOpen(false);
   }
 
-  async function startGeneration() {
-    if (!hydrated || generationSubmitting || !state.prompt.trim()) return;
+  async function startGeneration(options?: {
+    prompt?: string;
+    kind?: "image" | "video";
+    inheritedFromNodeId?: string;
+  }) {
+    const prompt = (options?.prompt ?? state.prompt).trim();
+    const kind = options?.kind ?? state.settings.mode;
+    if (!hydrated || generationSubmitting || !prompt) return;
     setGenerationSubmitting(true);
     setGenerationError("");
     setSettingsOpen(false);
@@ -304,23 +310,38 @@ export function CanvasPage({ project, onBack }: Props) {
       type: "generation",
       x: position.x,
       y: position.y,
-      prompt: state.prompt.trim(),
-      generationKind: state.settings.mode,
+      prompt,
+      generationKind: kind,
       status: "queued",
       jobIds: [],
       errorCode: null,
     };
+
+    const inheritedEdges = options?.inheritedFromNodeId
+      ? state.edges
+          .filter((edge) =>
+            edge.target === options.inheritedFromNodeId &&
+            (edge.role === "reference" || edge.role === "identity")
+          )
+          .map((edge): WorkspaceEdge => ({
+            id: crypto.randomUUID(),
+            source: edge.source,
+            target: generationId,
+            role: edge.role,
+          }))
+      : null;
+
     const assetNodes = state.nodes.filter(
       (node): node is WorkspaceAssetNode => node.type === "asset",
     );
-    const connectedAssets = state.settings.mode === "image"
+    const connectedAssets = kind === "image"
       ? assetNodes.filter((node) => node.mediaKind === "image")
       : [
           assetNodes.find((node) => node.mediaKind === "image"),
           assetNodes.find((node) => node.mediaKind === "video"),
         ].filter((node): node is WorkspaceAssetNode => Boolean(node));
 
-    const edges: WorkspaceEdge[] = [
+    const edges: WorkspaceEdge[] = inheritedEdges ?? [
       ...connectedAssets.map((node) => ({
         id: crypto.randomUUID(),
         source: node.id,
@@ -559,6 +580,17 @@ export function CanvasPage({ project, onBack }: Props) {
                       type="button"
                       onClick={() => void cancelGeneration(node)}
                     >Cancelar</button>
+                  )}
+                  {node.status === "failed" && (
+                    <button
+                      className="canvasGenerationRetry"
+                      type="button"
+                      onClick={() => void startGeneration({
+                        prompt: node.prompt,
+                        kind: node.generationKind,
+                        inheritedFromNodeId: node.id,
+                      })}
+                    >Tentar novamente</button>
                   )}
                   {node.errorCode && <small>{node.errorCode}</small>}
                 </div>
