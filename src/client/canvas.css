@@ -2457,3 +2457,20 @@ html[data-theme="light"] .canvasNodeGeneration .canvasNodeInlineRatios button.ac
   color: #111 !important;
   border-color: rgba(0,0,0,.22) !important;
 }
+
+
+/* 2026-10-06 unify all dark-theme nodes to the same black surface */
+html:not([data-theme="light"]) .canvasNode,
+html:not([data-theme="light"]) .canvasNodeDna,
+html:not([data-theme="light"]) .canvasNodeGeneration,
+html:not([data-theme="light"]) .canvasNodeResult {
+  background: #0b0b0c !important;
+}
+
+html:not([data-theme="light"]) .canvasGenerationBody,
+html:not([data-theme="light"]) .canvasNodeApprovedControls,
+html:not([data-theme="light"]) .canvasReferencesBody,
+html:not([data-theme="light"]) .canvasUploadDropzone,
+html:not([data-theme="light"]) .canvasTextNodeInput {
+  background-color: #0b0b0c;
+}
