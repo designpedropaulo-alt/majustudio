@@ -94,6 +94,36 @@ function snapWorldPixel(value: number, zoom: number) {
   return Math.round(value * safeZoom * ratio) / (safeZoom * ratio);
 }
 
+function keepWorkspaceVisible(snapshot: WorkspaceSnapshot) {
+  if (!snapshot.nodes.length) return snapshot;
+  const zoom = snapshot.viewport.zoom || 1;
+  const minX = Math.min(...snapshot.nodes.map((node) => node.x));
+  const minY = Math.min(...snapshot.nodes.map((node) => node.y));
+  const maxX = Math.max(...snapshot.nodes.map((node) => node.x + 210));
+  const maxY = Math.max(...snapshot.nodes.map((node) => node.y + 270));
+  const availableWidth = Math.max(320, window.innerWidth);
+  const availableHeight = Math.max(320, window.innerHeight - 170);
+  let x = snapshot.viewport.x;
+  let y = snapshot.viewport.y;
+
+  const screenMinX = minX * zoom + x;
+  const screenMaxX = maxX * zoom + x;
+  const screenMinY = minY * zoom + y;
+  const screenMaxY = maxY * zoom + y;
+
+  if (screenMinX < 24) x += 24 - screenMinX;
+  if (screenMinY < 18) y += 18 - screenMinY;
+  if ((maxX - minX) * zoom < availableWidth - 48 && screenMaxX > availableWidth - 24) {
+    x -= screenMaxX - (availableWidth - 24);
+  }
+  if ((maxY - minY) * zoom < availableHeight - 36 && screenMaxY > availableHeight - 18) {
+    y -= screenMaxY - (availableHeight - 18);
+  }
+
+  if (x === snapshot.viewport.x && y === snapshot.viewport.y) return snapshot;
+  return { ...snapshot, viewport: { ...snapshot.viewport, x: snapScreenPixel(x), y: snapScreenPixel(y) } };
+}
+
 function imageModelLabel(model: ImageModel) {
   return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
 }
@@ -249,7 +279,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       })
       .then((payload) => {
         if (cancelled) return;
-        if (payload.snapshot) dispatch({ type: "load", value: payload.snapshot });
+        if (payload.snapshot) dispatch({ type: "load", value: keepWorkspaceVisible(payload.snapshot) });
         setHydrated(true);
       })
       .catch(() => {
@@ -762,9 +792,9 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   }
 
   function beginCanvasPan(event: ReactPointerEvent<HTMLElement>) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 && event.button !== 1) return;
     const target = event.target as HTMLElement;
-    if (target.closest(".canvasNode")) return;
+    if (event.button === 0 && target.closest(".canvasNode")) return;
     setSelectedNodeId(null);
     setModelMenuOpen(null);
     event.currentTarget.setPointerCapture(event.pointerId);
