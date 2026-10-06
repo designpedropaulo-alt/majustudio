@@ -4,16 +4,16 @@ import type { Project } from "../shared/projects";
 import { LibraryPage } from "./LibraryPage";
 import { DNAPage } from "./DNAPage";
 import { HomeWorkspace } from "./HomeWorkspace";
+import { CanvasPage } from "./CanvasPage";
 import "./styles.css";
 import "./projects.css";
 
 type Theme = "light" | "dark";
-type Page = "home" | "projects" | "library" | "dna";
+type Page = "home" | "projects" | "library" | "dna" | "canvas";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
 type ProjectFilter = "all" | "recent";
 type ProjectSort = "updated-desc" | "created-desc" | "name-asc" | "name-desc";
-type StoredNavigation = { page: Page };
-type ProjectPreview = { url: string; mediaKind: "image" | "video" };
+type StoredNavigation = { page: Page; projectId: string | null };
 
 const NAVIGATION_KEY = "majustudio-navigation-v1";
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -42,11 +42,12 @@ async function createProject(name: string): Promise<Project> {
 function readStoredNavigation(): StoredNavigation {
   try {
     const parsed = JSON.parse(localStorage.getItem(NAVIGATION_KEY) || "null") as Partial<StoredNavigation> | null;
-    const allowed: Page[] = ["home", "projects", "library", "dna"];
+    const allowed: Page[] = ["home", "projects", "library", "dna", "canvas"];
     const page = parsed && allowed.includes(parsed.page as Page) ? parsed.page as Page : "home";
-    return { page };
+    const projectId = typeof parsed?.projectId === "string" ? parsed.projectId : null;
+    return { page, projectId };
   } catch {
-    return { page: "home" };
+    return { page: "home", projectId: null };
   }
 }
 
@@ -55,6 +56,7 @@ function App() {
     localStorage.getItem("majustudio-theme") === "dark" ? "dark" : "light"
   );
   const [page, setPage] = useState<Page>("home");
+  const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [navigationReady, setNavigationReady] = useState(false);
 
   useEffect(() => {
@@ -63,27 +65,70 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
+    let cancelled = false;
     const stored = readStoredNavigation();
-    setPage(stored.page);
-    setNavigationReady(true);
+
+    async function restoreNavigation() {
+      if (stored.page === "canvas" && stored.projectId) {
+        const response = await fetch(`/api/projects/${stored.projectId}`).catch(() => null);
+        if (!cancelled && response?.ok) {
+          const payload = await response.json() as { project?: Project };
+          if (payload.project) {
+            setActiveProject(payload.project);
+            setPage("canvas");
+            setNavigationReady(true);
+            return;
+          }
+        }
+      }
+
+      if (!cancelled) {
+        setPage(stored.page === "canvas" ? "home" : stored.page);
+        setNavigationReady(true);
+      }
+    }
+
+    void restoreNavigation();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
     if (!navigationReady) return;
-    localStorage.setItem(NAVIGATION_KEY, JSON.stringify({ page } satisfies StoredNavigation));
-  }, [navigationReady, page]);
+    localStorage.setItem(NAVIGATION_KEY, JSON.stringify({
+      page,
+      projectId: activeProject?.id ?? null,
+    } satisfies StoredNavigation));
+  }, [activeProject, navigationReady, page]);
 
   const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
-  const openProject = (_project: Project) => {
-    setPage("projects");
+  const openProject = (project: Project) => {
+    setActiveProject(project);
+    setPage("canvas");
   };
+
   const createBlankProject = async () => {
-    await createProject("Novo projeto");
+    const project = await createProject("Novo projeto");
+    setActiveProject(project);
+    setPage("canvas");
+  };
+
+  const leaveCanvas = () => {
+    setActiveProject(null);
     setPage("projects");
   };
 
   if (!navigationReady) return null;
 
+  if (page === "canvas" && activeProject) {
+    return (
+      <CanvasPage
+        project={activeProject}
+        onBack={leaveCanvas}
+        onLibrary={() => { setActiveProject(null); setPage("library"); }}
+        onDna={() => { setActiveProject(null); setPage("dna"); }}
+      />
+    );
+  }
 
   return (
     <div className="shell">
@@ -141,7 +186,6 @@ function Header({ theme, page, onTheme, onPage }: { theme: Theme; page: Page; on
 
 function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
   const [projects, setProjects] = useState<Project[]>([]);
-  const [previews, setPreviews] = useState<Record<string, ProjectPreview>>({});
   const [query, setQuery] = useState("");
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>("all");
   const [projectSort, setProjectSort] = useState<ProjectSort>("updated-desc");
@@ -155,21 +199,11 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
   const [error, setError] = useState("");
 
   async function loadProjects() {
-    const [response, previewResponse] = await Promise.all([
-      fetch("/api/projects"),
-      fetch("/api/projects/previews"),
-    ]);
+    const response = await fetch("/api/projects");
     if (!response.ok) throw new Error("load_failed");
     const data = await response.json() as { projects: Project[] };
     setProjects(data.projects);
     setSelectedIds((current) => new Set([...current].filter((id) => data.projects.some((project) => project.id === id))));
-
-    if (previewResponse.ok) {
-      const previewData = await previewResponse.json() as { previews?: Array<{ projectId: string; preview: ProjectPreview | null }> };
-      setPreviews(Object.fromEntries((previewData.previews ?? []).flatMap((item) => item.preview ? [[item.projectId, item.preview]] : [])));
-    } else {
-      setPreviews({});
-    }
     return data.projects;
   }
 
@@ -304,14 +338,11 @@ function ProjectsPage({ onOpen }: { onOpen: (project: Project) => void }) {
       <section className="projectsGrid">
         {filtered.map((project, index) => {
           const selected = selectedIds.has(project.id);
-          const preview = previews[project.id];
           return (
             <article className={`projectCardCompact ${selected ? "selected" : ""}`} key={project.id}>
               <label className="projectSelect" title={`Selecionar ${project.name}`}><input type="checkbox" checked={selected} onChange={() => toggleSelected(project.id)} aria-label={`Selecionar ${project.name}`} /><span aria-hidden="true">✓</span></label>
-              <button className={`projectThumb tone${(index % 6) + 1} ${preview ? "hasPreview" : ""}`} type="button" aria-label={`Abrir ${project.name}`} onClick={() => onOpen(project)}>
-                {preview?.mediaKind === "video" ? <video src={preview.url} muted preload="metadata" playsInline /> : preview ? <img src={preview.url} alt="" loading="lazy" /> : null}
-              </button>
-              <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">{duplicatingId === project.id ? "Duplicando…" : preview ? "Canvas" : "Projeto"}</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
+              <button className={`projectThumb tone${(index % 6) + 1}`} type="button" aria-label={`Abrir ${project.name}`} onClick={() => onOpen(project)} />
+              <button className="projectInfo" type="button" onClick={() => onOpen(project)}><span className="projectBadge">{duplicatingId === project.id ? "Duplicando…" : "Projeto"}</span><span className="projectName">{project.name}</span><span className="projectMeta">Atualizado {formatDate(project.updatedAt)}</span></button>
               <div className="projectMenuWrap">
                 <button className="projectMenuButton" type="button" aria-label={`Opções de ${project.name}`} onClick={() => setOpenMenu((current) => current === project.id ? null : project.id)}><span className="menuDotsVertical" aria-hidden="true"><i /><i /><i /></span></button>
                 {openMenu === project.id && <div className="projectMenu"><button type="button" onClick={() => openRename(project)}>Renomear</button><button type="button" onClick={() => void duplicate(project)} disabled={!!duplicatingId}>Duplicar</button><button className="danger" type="button" onClick={() => remove(project)}>Excluir</button></div>}
