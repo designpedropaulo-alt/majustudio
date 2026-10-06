@@ -6,6 +6,9 @@ import {
   type WorkspaceResultNode,
   type WorkspaceEdge,
   type WorkspaceMode,
+  type WorkspaceGenerationNode,
+  type WorkspaceResultNode,
+  type WorkspaceEdge,
   type WorkspaceNode,
   type WorkspaceRatio,
   type WorkspaceResolution,
@@ -65,6 +68,26 @@ export function canvasWorkspaceReducer(
   if (action.type === "resetViewport") return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
   if (action.type === "addAssetNode" || action.type === "addDnaNode") {
     return { ...state, nodes: [...state.nodes, action.value] };
+  }
+  if (action.type === "addGenerationNode") {
+    return { ...state, nodes: [...state.nodes, action.value], edges: [...state.edges, ...action.edges] };
+  }
+  if (action.type === "upsertResultNode") {
+    const nodes = state.nodes.some((node) => node.id === action.value.id)
+      ? state.nodes.map((node) => node.id === action.value.id ? action.value : node)
+      : [...state.nodes, action.value];
+    const edges = state.edges.some((edge) => edge.id === action.edge.id)
+      ? state.edges
+      : [...state.edges, action.edge];
+    return { ...state, nodes, edges };
+  }
+  if (action.type === "patchGenerationNode") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "generation" ? { ...node, ...action.patch } : node
+      ),
+    };
   }
   if (action.type === "addGenerationNode") {
     return { ...state, nodes: [...state.nodes, action.value], edges: [...state.edges, ...action.edges] };
