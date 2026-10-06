@@ -993,22 +993,51 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     .map((node) => `${node.id}:${node.status}:${node.jobIds.join(",")}`)
     .join("|"), [state.nodes]);
 
-  const hasVideoSource = state.nodes.some((node) => isReusableMediaNode(node) && node.mediaKind === "video");
-  const sourceVideoDuration = state.nodes.find(
-    (node): node is WorkspaceAssetNode | WorkspaceResultNode =>
-      isReusableMediaNode(node) && node.mediaKind === "video",
-  )?.durationSeconds ?? null;
+  function expandedInputNodes(targetId: string) {
+    const sourceIds = state.edges
+      .filter((edge) => edge.target === targetId && (edge.role === "reference" || edge.role === "identity"))
+      .map((edge) => edge.source);
+    const expanded: WorkspaceNode[] = [];
+    const seen = new Set<string>();
+
+    const add = (node: WorkspaceNode | undefined) => {
+      if (!node || seen.has(node.id)) return;
+      if (node.type === "references") {
+        seen.add(node.id);
+        for (const memberId of node.memberNodeIds) add(state.nodes.find((item) => item.id === memberId));
+        return;
+      }
+      seen.add(node.id);
+      expanded.push(node);
+    };
+
+    for (const sourceId of sourceIds) add(state.nodes.find((node) => node.id === sourceId));
+    return expanded;
+  }
+
+  function generationVideoSource(targetId: string) {
+    return expandedInputNodes(targetId).find((node) => isReusableMediaNode(node) && node.mediaKind === "video");
+  }
+
+  function generationHasVideoSource(targetId: string) {
+    return Boolean(generationVideoSource(targetId));
+  }
+
+  const composerMentionNodes = composerMentionNodeIds
+    .map((id) => state.nodes.find((node) => node.id === id))
+    .filter((node): node is WorkspaceNode => Boolean(node));
+  const composerVideoSource = composerMentionNodes.find((node) => isReusableMediaNode(node) && node.mediaKind === "video");
+  const hasVideoSource = Boolean(composerVideoSource);
+  const sourceVideoDuration = composerVideoSource && isReusableMediaNode(composerVideoSource)
+    ? composerVideoSource.durationSeconds
+    : null;
 
   const connectedReferenceCount = useMemo(() => {
-    const media = state.nodes.filter(isReusableMediaNode);
-    const identity = state.nodes.some((node) => node.type === "dna") ? 1 : 0;
-    if (state.settings.mode === "image") {
-      return media.filter((node) => node.mediaKind === "image").length + identity;
-    }
-    const image = media.some((node) => node.mediaKind === "image") ? 1 : 0;
-    const video = media.some((node) => node.mediaKind === "video") ? 1 : 0;
-    return image + video + identity;
-  }, [state.nodes, state.settings.mode]);
+    const explicit = composerMentionNodeIds
+      .map((id) => state.nodes.find((node) => node.id === id))
+      .filter((node): node is WorkspaceNode => Boolean(node));
+    return explicit.length;
+  }, [composerMentionNodeIds, state.nodes]);
 
   const creditEstimate = useMemo(() => {
     const quantity = state.settings.quantity;
@@ -1041,7 +1070,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     };
   }, [hasVideoSource, sourceVideoDuration, state.settings]);
 
-  function generationCost(kind: "image" | "video") {
+  function generationCost(kind: "image" | "video", targetId?: string) {
     const quantity = state.settings.quantity;
     if (kind === "image") {
       const perOutput = estimatedImageCredits({
@@ -1051,13 +1080,16 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       });
       return { total: perOutput * quantity, perOutput, message: null as string | null };
     }
-    if (hasVideoSource) {
-      if (!sourceVideoDuration) {
-        return { total: null, perOutput: null, message: "Conecte um vídeo com duração conhecida para calcular o custo." };
+
+    const explicitVideo = targetId ? generationVideoSource(targetId) : composerVideoSource;
+    if (explicitVideo && isReusableMediaNode(explicitVideo)) {
+      if (!explicitVideo.durationSeconds) {
+        return { total: null, perOutput: null, message: "O vídeo conectado precisa ter duração conhecida." };
       }
-      const perOutput = estimatedMotionCredits(sourceVideoDuration, state.settings.video.motionResolution);
+      const perOutput = estimatedMotionCredits(explicitVideo.durationSeconds, state.settings.video.motionResolution);
       return { total: perOutput * quantity, perOutput, message: null };
     }
+
     const perOutput = estimatedImageAnimationCredits({
       model: state.settings.video.model,
       resolution: state.settings.video.resolution,
@@ -2060,10 +2092,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     const media = current.nodes.filter(isReusableMediaNode);
     const connectedMedia = kind === "image"
       ? media.filter((node) => node.mediaKind === "image")
-      : [
-          media.find((node) => node.mediaKind === "image"),
-          media.find((node) => node.mediaKind === "video"),
-        ].filter((node): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode => Boolean(node));
+      : [media.find((node) => node.mediaKind === "image")]
+          .filter((node): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode | WorkspaceFrameNode | WorkspaceUpscaleNode => Boolean(node));
 
     return [
       ...connectedMedia.map((node): WorkspaceEdge => ({
@@ -2190,10 +2220,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     const mediaNodes = state.nodes.filter(isReusableMediaNode);
     const connectedMedia = kind === "image"
       ? mediaNodes.filter((node) => node.mediaKind === "image")
-      : [
-          mediaNodes.find((node) => node.mediaKind === "image"),
-          mediaNodes.find((node) => node.mediaKind === "video"),
-        ].filter((node): node is WorkspaceAssetNode | WorkspaceResultNode => Boolean(node));
+      : [mediaNodes.find((node) => node.mediaKind === "image")]
+          .filter((node): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode | WorkspaceFrameNode | WorkspaceUpscaleNode => Boolean(node));
 
     const mentionedNodes = composerMentionNodeIds
       .map((id) => state.nodes.find((node) => node.id === id))
@@ -3013,6 +3041,43 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                                 </div>
                               </div>
                             </>
+                          ) : generationHasVideoSource(node.id) ? (
+                            <>
+                              <div className="canvasNodeInlineModel">
+                                <span>Modelo</span>
+                                <button className="canvasNodeModelSelectButton" type="button" disabled>
+                                  <span>Kling 3.0 · Motion Control</span>
+                                </button>
+                              </div>
+                              <div className="canvasNodeInlineRow">
+                                <span>Resolução</span>
+                                <div className="canvasNodeInlineSegments">
+                                  {MOTION_VIDEO_RESOLUTIONS.map((resolution) => (
+                                    <button key={resolution} type="button" className={state.settings.video.motionResolution === resolution ? "active" : ""} onClick={() => dispatch({ type: "motionResolution", value: resolution })}>
+                                      {resolution}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="canvasNodeInlineRow">
+                                <span>Orientação</span>
+                                <div className="canvasNodeInlineSegments">
+                                  {MOTION_CHARACTER_ORIENTATIONS.map((orientation) => (
+                                    <button key={orientation} type="button" className={state.settings.video.characterOrientation === orientation ? "active" : ""} onClick={() => dispatch({ type: "motionOrientation", value: orientation })}>
+                                      {orientation === "image" ? "Imagem" : "Vídeo"}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="canvasNodeInlineRow">
+                                <span>Quantidade</span>
+                                <div className="canvasNodeInlineSegments canvasNodeInlineQuantity">
+                                  {([1, 2, 3, 4] as const).map((quantity) => (
+                                    <button key={quantity} type="button" className={state.settings.quantity === quantity ? "active" : ""} onClick={() => dispatch({ type: "quantity", value: quantity })}>{quantity}</button>
+                                  ))}
+                                </div>
+                              </div>
+                            </>
                           ) : (
                             <>
                               <div className="canvasNodeInlineModel">
@@ -3086,7 +3151,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           onClick={() => void runDraftGeneration(node)}
                         >{generationSubmitting ? "Iniciando…" : node.generationKind === "video" ? "Gerar vídeo" : state.settings.quantity > 1 ? "Gerar imagens" : "Gerar imagem"}</button>
                         {(() => {
-                          const cost = generationCost(node.generationKind);
+                          const cost = generationCost(node.generationKind, node.id);
                           return (
                             <div className="canvasNodeCost">
                               <div>
