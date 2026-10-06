@@ -9,7 +9,7 @@ pType.textContent='';
 if(!document.getElementById('v42-real-preview-style')){
   const style=document.createElement('style');
   style.id='v42-real-preview-style';
-  style.textContent='#overlay{z-index:2147482000!important}#selector{z-index:2147482001!important}.previewVisual.v42-real-preview::before,.previewVisual.v42-real-preview::after{content:none!important;display:none!important}.previewVisual.v42-real-preview{background:transparent!important;box-shadow:none!important;max-width:100%!important;max-height:100%!important}';
+  style.textContent='#overlay{z-index:2147482000!important}#selector{z-index:2147482001!important}.previewVisual.v42-real-preview::before,.previewVisual.v42-real-preview::after{content:none!important;display:none!important}.previewVisual.v42-real-preview{background:transparent!important;box-shadow:none!important;max-width:100%!important;max-height:100%!important}.nodePreview.v42-real-media::before,.nodePreview.v42-real-media::after{content:none!important;display:none!important}.nodePreview.v42-real-media>img,.nodePreview.v42-real-media>video{position:relative!important;z-index:2!important;width:100%!important;height:100%!important;object-fit:cover!important;display:block!important}';
   document.head.appendChild(style);
 }
 
@@ -157,6 +157,7 @@ createNode=function(def,x,y){
     if(def.type==='dna'){
       const preview=node.querySelector('.nodePreview');
       if(preview){
+        preview.classList.add('v42-real-media');
         preview.innerHTML='';
         const img=document.createElement('img');
         img.src=def.url;
@@ -258,6 +259,7 @@ window.__V42_CROQUI_API__ = {
     node.classList.toggle('imageTile',type==='image');
     node.classList.toggle('videoTile',type==='video');
     preview.classList.add('filled',type);
+    if(results.some(result=>result?.assetUrl)) preview.classList.add('v42-real-media');
     if(!node.querySelector('.mediaToolbar')) node.insertAdjacentHTML('beforeend',buildMediaToolbarHTML());
     if(results.length>1 && !node.querySelector('.nodeVariantToggle')){
       const variants=results.map((_,index)=>({index:index+1,cls:`sim${(index%4)+1}`,active:index===results.length-1}));
@@ -277,6 +279,7 @@ window.__V42_CROQUI_API__ = {
     node.dataset.assetUrl=result.assetUrl||'';
     node.dataset.mediaKind=result.mediaKind==='video'?'video':'image';
     node.dataset.resourceId=result.id||result.assetId||'';
+    preview.classList.add('v42-real-media');
     preview.innerHTML='';
     const media=document.createElement(result.mediaKind==='video'?'video':'img');
     media.src=result.assetUrl;
