@@ -66,7 +66,7 @@ export type CanvasWorkspaceAction =
   | {
       type: "patchGenerationNode";
       id: string;
-      patch: Partial<Pick<WorkspaceGenerationNode, "status" | "jobIds" | "errorCode">>;
+      patch: Partial<Pick<WorkspaceGenerationNode, "prompt" | "generationKind" | "status" | "jobIds" | "errorCode">>;
     }
   | { type: "moveNode"; id: string; x: number; y: number }
   | { type: "removeNode"; id: string };
