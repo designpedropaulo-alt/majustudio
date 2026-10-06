@@ -550,9 +550,8 @@ function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRunti
     const isGlobalSettings = button.id === "modeSummary" || (button.matches(".modeBtn") && Boolean(button.closest(".promptBox")));
     if (!isNodeSettings && !isGlobalSettings) return;
     event.preventDefault();
-    event.stopImmediatePropagation();
     openCanonicalSettings(croqui, getState(), button, isNodeSettings ? croqui.getActiveManualNodeId() : null);
-  }, true);
+  });
   window.addEventListener("resize", () => closeCanonicalSettings());
   document.addEventListener("pointerdown", (event) => {
     const target = event.target as Element | null;
@@ -792,7 +791,7 @@ async function start() {
 
   document.getElementById("openCanvas")?.addEventListener("click", async (event) => {
     event.preventDefault();
-    event.stopImmediatePropagation();
+    
     const selected = api.getSelectedAsset();
     if (!selected) return api.showToast("Selecione um recurso");
     try {
@@ -810,7 +809,7 @@ async function start() {
 
   document.getElementById("addPrompt")?.addEventListener("click", async (event) => {
     event.preventDefault();
-    event.stopImmediatePropagation();
+    
     const selected = api.getSelectedAsset();
     if (!selected) return api.showToast("Selecione um recurso");
     try {
@@ -828,7 +827,7 @@ async function start() {
 
   document.getElementById("send")?.addEventListener("click", async (event) => {
     event.preventDefault();
-    event.stopImmediatePropagation();
+    
     const create = api.getCreateState();
     if (create.mode !== "image") {
       api.showToast("Vídeo precisa de uma fonte. Use Animar em uma imagem ou conecte imagem/vídeo ao node de vídeo.");
@@ -877,7 +876,7 @@ async function start() {
 
   document.querySelector(".nodeGenerateArrow")?.addEventListener("click", async (event) => {
     event.preventDefault();
-    event.stopImmediatePropagation();
+    
     const nodeId = api.getActiveManualNodeId();
     if (!nodeId) return;
     const node = state.snapshot.nodes.find((candidate) => candidate.id === nodeId);
@@ -927,7 +926,7 @@ async function start() {
   document.body.appendChild(palettePicker);
   document.getElementById("uploadBtn")?.addEventListener("click", (event) => {
     event.preventDefault();
-    event.stopImmediatePropagation();
+    
     palettePicker.click();
   }, true);
   palettePicker.addEventListener("change", async () => {
