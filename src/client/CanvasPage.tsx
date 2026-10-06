@@ -46,7 +46,6 @@ type Props = {
   onTheme: () => void;
 };
 
-type ResourceTab = "nodes" | "library" | "dna";
 type DragState = { id: string; startX: number; startY: number; nodeX: number; nodeY: number };
 type PanState = { startX: number; startY: number; viewportX: number; viewportY: number };
 type ModelMenu = "image" | "video" | null;
@@ -161,10 +160,10 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState<ModelMenu>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [resourceTab, setResourceTab] = useState<ResourceTab>("nodes");
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
+  const [uploadReferenceGroupId, setUploadReferenceGroupId] = useState<string | null>(null);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [dna, setDna] = useState<DnaProfile | null>(null);
   const [resourceLoading, setResourceLoading] = useState(false);
@@ -517,7 +516,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     const memberNodeIds = stateRef.current.nodes
       .filter((node) => isReusableMediaNode(node))
       .map((node) => node.id)
-      .slice(0, 32);
+      .slice(0, 10);
     const value: WorkspaceReferenceGroupNode = {
       id: crypto.randomUUID(),
       type: "references",
@@ -607,12 +606,28 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     event.preventDefault();
     const raw = event.dataTransfer.getData("application/x-majustudio-resource");
     if (!raw) return;
-    let payload: { type?: string; assetId?: string };
-    try { payload = JSON.parse(raw) as { type?: string; assetId?: string }; }
+    let payload: { type?: string; assetId?: string; kind?: "image" | "video" };
+    try { payload = JSON.parse(raw) as { type?: string; assetId?: string; kind?: "image" | "video" }; }
     catch { return; }
     const position = visibleNodePosition(undefined, { x: event.clientX, y: event.clientY });
     if (payload.type === "dna") {
       addDna(position);
+      return;
+    }
+    if (payload.type === "upload") {
+      addUploadNode(position, false);
+      return;
+    }
+    if (payload.type === "generation" && (payload.kind === "image" || payload.kind === "video")) {
+      createDraftGenerationNode(payload.kind, position);
+      return;
+    }
+    if (payload.type === "text") {
+      addTextNode(position);
+      return;
+    }
+    if (payload.type === "references") {
+      addReferenceGroupNode(position);
       return;
     }
     if (payload.type === "asset" && payload.assetId) {
@@ -1145,14 +1160,26 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       ))}
                     </div>
                     <strong>{memberNodes.length} referência(s)</strong>
-                    <button
-                      type="button"
-                      onClick={() => dispatch({
-                        type: "patchReferenceGroupNode",
-                        id: node.id,
-                        memberNodeIds: state.nodes.filter(isReusableMediaNode).map((item) => item.id).slice(0, 32),
-                      })}
-                    >Atualizar com mídias do Canvas</button>
+                    <div className="canvasReferencesActions">
+                      <button
+                        type="button"
+                        onClick={() => dispatch({
+                          type: "patchReferenceGroupNode",
+                          id: node.id,
+                          memberNodeIds: state.nodes.filter(isReusableMediaNode).map((item) => item.id).slice(0, 10),
+                        })}
+                      >Atualizar do Canvas</button>
+                      <button
+                        type="button"
+                        disabled={node.memberNodeIds.length >= 10}
+                        onClick={() => {
+                          setUploadReferenceGroupId(node.id);
+                          setUploadTargetNodeId(null);
+                          uploadInputRef.current?.click();
+                        }}
+                      >＋ Anexar</button>
+                    </div>
+                    <small className="canvasReferencesLimit">{Math.min(node.memberNodeIds.length, 10)}/10 referências</small>
                   </div>
                 )}
 
@@ -1179,6 +1206,22 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                             patch: { prompt: event.target.value },
                           })}
                         />
+                        <button
+                          className="canvasGenerationQuickSettings"
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            dispatch({ type: "mode", value: node.generationKind });
+                            setSettingsOpen(true);
+                            setResourcesOpen(false);
+                            setModelMenuOpen(null);
+                          }}
+                        >
+                          <span>{node.generationKind === "image"
+                            ? `${imageModelLabel(state.settings.image.model)} · ${state.settings.image.quality} · ${state.settings.ratio}`
+                            : `${imageAnimationModelLabel(state.settings.video.model)} · ${state.settings.video.resolution} · ${state.settings.video.durationSeconds}s`}</span>
+                          <b>⚙</b>
+                        </button>
                         <button
                           className="canvasDraftGenerate"
                           type="button"
@@ -1248,7 +1291,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           <div className="canvasEmptyState">
             <span className="canvasEmptyDot" />
             <strong>Canvas pronto.</strong>
-            <small>Adicione um node ou arraste Biblioteca/DNA para começar.</small>
+            <small>Adicione um node pelo + ou arraste um node para o Canvas.</small>
           </div>
         )}
       </section>
@@ -1269,71 +1312,22 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
             {resourcesOpen && (
               <div className="canvasResourcePanel" role="dialog">
-                <div className="canvasResourceTabs">
-                  <button className={resourceTab === "nodes" ? "active" : ""} type="button" onClick={() => setResourceTab("nodes")}>Nodes</button>
-                  <button className={resourceTab === "library" ? "active" : ""} type="button" onClick={() => setResourceTab("library")}>Biblioteca</button>
-                  <button className={resourceTab === "dna" ? "active" : ""} type="button" onClick={() => setResourceTab("dna")}>DNA</button>
+                <div className="canvasResourcePanelHead">
+                  <strong>Adicionar node</strong>
                   <button className="canvasResourceClose" type="button" onClick={() => setResourcesOpen(false)}>×</button>
                 </div>
-
-                {resourceTab === "nodes" && (
-                  <div className="canvasNodePalette">
-                    <button type="button" onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
-                    <button type="button" onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
-                    <button type="button" onClick={() => createDraftGenerationNode("video")}><b>▶</b><span><strong>Vídeo</strong><small>Node de geração de vídeo</small></span></button>
-                    <button type="button" onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>
-                    <button type="button" onClick={() => addReferenceGroupNode()}><b>▦</b><span><strong>Várias Referências</strong><small>Agrupar mídias do Canvas</small></span></button>
-                  </div>
-                )}
-
-                {resourceTab !== "nodes" && resourceLoading && <div className="canvasResourceState">Carregando recursos reais…</div>}
-                {resourceTab !== "nodes" && resourceError && <div className="canvasResourceState error">{resourceError}</div>}
-
-                {!resourceLoading && !resourceError && resourceTab === "library" && (
-                  <div className="canvasLibraryGrid">
-                    {assets.map((asset) => (
-                      <button
-                        key={asset.id}
-                        className="canvasLibraryCard"
-                        type="button"
-                        draggable
-                        onDragStart={(event) => handleResourceDragStart(event, { type: "asset", assetId: asset.id })}
-                        onClick={() => addAsset(asset)}
-                      >
-                        <span className="canvasLibraryThumb">
-                          {mediaKind(asset) === "video"
-                            ? <video src={asset.url} muted preload="metadata" />
-                            : <img src={asset.url} alt="" loading="lazy" />}
-                        </span>
-                        <strong>{asset.name}</strong>
-                        <small>{mediaKind(asset) === "video" ? "Vídeo" : "Imagem"}</small>
-                      </button>
-                    ))}
-                    {!assets.length && <div className="canvasResourceState">Sua Biblioteca está vazia.</div>}
-                  </div>
-                )}
-
-                {!resourceLoading && !resourceError && resourceTab === "dna" && dna && (
-                  <div className="canvasDnaPicker">
-                    <button
-                      className="canvasDnaCard"
-                      type="button"
-                      draggable
-                      onDragStart={(event) => handleResourceDragStart(event, { type: "dna" })}
-                      onClick={() => addDna()}
-                    >
-                      <span className="canvasDnaThumb">{dna.identityBoard ? <img src={dna.identityBoard.url} alt="" /> : <span>◎</span>}</span>
-                      <div><strong>{dna.name}</strong><small>Arraste ou clique para adicionar ao Canvas</small></div>
-                      <b>＋</b>
-                    </button>
-                    <div className="canvasDnaMeta">
-                      <span>{dna.authorities.face_close.length} rosto</span>
-                      <span>{dna.authorities.expression_angle.length} ângulos</span>
-                      <span>{dna.authorities.full_body.length} corpo</span>
-                      <span>{dna.authorities.back.length} costas</span>
-                    </div>
-                  </div>
-                )}
+                {resourceLoading && <div className="canvasResourceState">Carregando recursos reais…</div>}
+                {resourceError && <div className="canvasResourceState error">{resourceError}</div>}
+                <div className="canvasNodePalette">
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upload" })} onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "image" })} onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "video" })} onClick={() => createDraftGenerationNode("video")}><b>▶</b><span><strong>Vídeo</strong><small>Node de geração de vídeo</small></span></button>
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "text" })} onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "references" })} onClick={() => addReferenceGroupNode()}><b>▦</b><span><strong>Várias Referências</strong><small>Até 10 imagens ou vídeos</small></span></button>
+                  {!resourceLoading && !resourceError && dna && (
+                    <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "dna" })} onClick={() => addDna()}><b>◎</b><span><strong>DNA MAJU</strong><small>Identidade canônica</small></span></button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1345,10 +1339,40 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 const targetId = uploadTargetNodeId;
+                const referenceGroupId = uploadReferenceGroupId;
                 event.target.value = "";
-                if (!file || !targetId) return;
                 setUploadTargetNodeId(null);
-                void uploadFileIntoNode(targetId, file).catch(() => setGenerationError("Não foi possível enviar o arquivo."));
+                setUploadReferenceGroupId(null);
+                if (!file) return;
+                if (targetId) {
+                  void uploadFileIntoNode(targetId, file).catch(() => setGenerationError("Não foi possível enviar o arquivo."));
+                  return;
+                }
+                if (referenceGroupId) {
+                  const group = stateRef.current.nodes.find((item) => item.id === referenceGroupId && item.type === "references");
+                  if (!group || group.type !== "references" || group.memberNodeIds.length >= 10) return;
+                  const id = crypto.randomUUID();
+                  const position = visibleNodePosition();
+                  dispatch({
+                    type: "addUploadNode",
+                    value: {
+                      id,
+                      type: "upload",
+                      x: position.x,
+                      y: position.y,
+                      assetId: null,
+                      name: file.name.replace(/\.[^.]+$/, ""),
+                      mediaKind: null,
+                      durationSeconds: null,
+                    },
+                  });
+                  dispatch({
+                    type: "patchReferenceGroupNode",
+                    id: referenceGroupId,
+                    memberNodeIds: [...group.memberNodeIds, id].slice(0, 10),
+                  });
+                  void uploadFileIntoNode(id, file).catch(() => setGenerationError("Não foi possível anexar a referência."));
+                }
               }}
             />
           </div>
