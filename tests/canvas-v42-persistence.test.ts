@@ -53,7 +53,7 @@ describe("v42 production persistence", () => {
   it("persists through the single croqui runtime bridge", () => {
     expect(runtime).toContain("new V42CroquiRuntimeBridge(projectId)");
     expect(runtime).toContain("runtime.saveSnapshot");
-    expect(runtime).toContain("scheduleAutosave");
+    expect(runtime).toContain('console.error("v42 autosave", error)');
     expect(exposure).toContain("getActiveManualNodeId");
   });
 });
