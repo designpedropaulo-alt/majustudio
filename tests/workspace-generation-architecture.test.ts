@@ -51,6 +51,13 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).toContain("slice(0, 220)");
   });
 
+  it("surfaces PoYo JSON validation details and supports provider HEAD checks", () => {
+    expect(videoProvider).toContain("poyo_video_submit_code_");
+    expect(videoProvider).toContain("payload.error_message");
+    expect(providerMedia).toContain('on("HEAD", "/provider-media/:token"');
+    expect(providerMedia).toContain('"cache-control": "public, max-age=60"');
+  });
+
   it("uses expiring public R2 URLs for provider video inputs instead of base64 uploads", () => {
     expect(videoProvider).toContain("input.publicUrl");
     expect(videoProvider).not.toContain("/api/common/upload/base64");
