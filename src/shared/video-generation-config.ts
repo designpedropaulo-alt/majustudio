@@ -30,7 +30,11 @@ export function parseMotionVideoGenerationConfig(value: unknown): MotionVideoGen
   };
 }
 
+export function motionCreditsPerSecond(resolution: MotionVideoResolution) {
+  return resolution === "1080p" ? 15 : 9;
+}
+
 export function estimatedMotionCredits(durationSeconds: number, resolution: MotionVideoResolution) {
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return 0;
-  return durationSeconds * (resolution === "1080p" ? 15 : 9);
+  return durationSeconds * motionCreditsPerSecond(resolution);
 }
