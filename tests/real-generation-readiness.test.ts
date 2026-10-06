@@ -10,7 +10,7 @@ describe("real generation readiness", () => {
       image: {
         enabled: false,
         ready: false,
-        fallback: "mock-image-v1",
+        fallback: null,
         models: ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"],
         defaultModel: "gpt-image-2.5-flare",
       },
