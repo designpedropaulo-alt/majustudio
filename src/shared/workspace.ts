@@ -118,7 +118,7 @@ export type WorkspaceGenerationNode = {
   y: number;
   prompt: string;
   generationKind: "image" | "video";
-  status: "queued" | "running" | "succeeded" | "failed";
+  status: "draft" | "queued" | "running" | "succeeded" | "failed";
   jobIds: string[];
   errorCode: string | null;
 };
@@ -371,7 +371,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     if (nodeSource.type === "generation") {
       const generationPrompt = typeof nodeSource.prompt === "string" && nodeSource.prompt.length <= 12000 ? nodeSource.prompt : null;
       const generationKind = nodeSource.generationKind === "video" ? "video" : "image";
-      const status = nodeSource.status === "queued" || nodeSource.status === "running" || nodeSource.status === "succeeded" || nodeSource.status === "failed"
+      const status = nodeSource.status === "draft" || nodeSource.status === "queued" || nodeSource.status === "running" || nodeSource.status === "succeeded" || nodeSource.status === "failed"
         ? nodeSource.status
         : null;
       const rawJobIds = Array.isArray(nodeSource.jobIds) ? nodeSource.jobIds : [];
