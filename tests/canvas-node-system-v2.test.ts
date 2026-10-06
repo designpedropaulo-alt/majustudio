@@ -128,6 +128,19 @@ describe("Canvas node system v2", () => {
     expect(generationRoutes).toContain('node.type === "frame"');
   });
 
+  it("supports the Upscale node with local natural 2x/4x processing", () => {
+    expect(page).toContain("addUpscaleNode");
+    expect(page).toContain("naturalUpscale");
+    expect(page).toContain("Fazer upscale");
+    expect(page).toContain("0 créditos");
+    expect(page).toContain('accept="image/*"');
+    expect(page).toContain("imageAssetIdForNode");
+    expect(css).toContain(".canvasNodeUpscale");
+    expect(css).toContain(".canvasUpscaleScale");
+    expect(workspace).toContain('type: "upscale"');
+    expect(generationRoutes).toContain('node.type === "upscale"');
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
