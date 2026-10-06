@@ -2262,6 +2262,68 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
   }
 
+  async function retryGeneration(node: WorkspaceGenerationNode) {
+    if (node.status !== "failed" || generationSubmitting) return;
+    setGenerationSubmitting(true);
+    setGenerationError("");
+    setMentionMenu(null);
+
+    const current = stateRef.current;
+    const resetNodes = current.nodes.map((item) =>
+      item.id === node.id && item.type === "generation"
+        ? { ...item, status: "queued" as const, jobIds: [], errorCode: null }
+        : item
+    );
+    const snapshot: WorkspaceSnapshot = { ...current, nodes: resetNodes };
+
+    dispatch({
+      type: "patchGenerationNode",
+      id: node.id,
+      patch: { status: "queued", jobIds: [], errorCode: null },
+    });
+
+    try {
+      const saved = await fetch(`/api/projects/${project.id}/workspace`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ snapshot }),
+      });
+      if (!saved.ok) throw new Error("workspace_save_failed");
+
+      const response = await fetch(`/api/projects/${project.id}/workspace-generations`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sourceNodeId: node.id }),
+      });
+      const payload = await response.json() as {
+        jobs?: Array<{ id: string; status?: WorkspaceGenerationNode["status"]; errorCode?: string | null }>;
+        error?: string;
+      };
+      if (!response.ok || !payload.jobs?.length) throw new Error(payload.error || "generation_retry_failed");
+
+      const failed = payload.jobs.find((job) => job.status === "failed");
+      dispatch({
+        type: "patchGenerationNode",
+        id: node.id,
+        patch: {
+          jobIds: payload.jobs.map((job) => job.id),
+          status: failed ? "failed" : "queued",
+          errorCode: failed?.errorCode ?? null,
+        },
+      });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "generation_retry_failed";
+      dispatch({
+        type: "patchGenerationNode",
+        id: node.id,
+        patch: { status: "failed", jobIds: [], errorCode: code },
+      });
+      setGenerationError("Não foi possível repetir esta geração.");
+    } finally {
+      setGenerationSubmitting(false);
+    }
+  }
+
   async function cancelGeneration(node: WorkspaceGenerationNode) {
     if (!node.jobIds.length) return;
     setGenerationError("");
@@ -3035,12 +3097,9 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           <button
                             className="canvasGenerationRetry"
                             type="button"
-                            onClick={() => void startGeneration({
-                              prompt: node.prompt,
-                              kind: node.generationKind,
-                              inheritedFromNodeId: node.id,
-                            })}
-                          >Tentar novamente</button>
+                            disabled={generationSubmitting}
+                            onClick={() => void retryGeneration(node)}
+                          >{generationSubmitting ? "Tentando…" : "Tentar novamente"}</button>
                         )}
                         {node.errorCode && <small>{node.errorCode}</small>}
                       </>
