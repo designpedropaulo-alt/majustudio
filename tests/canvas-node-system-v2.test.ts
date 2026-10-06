@@ -1,5 +1,8 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
+
+const workspace = fs.readFileSync("src/shared/workspace.ts", "utf8");
+const generationRoutes = fs.readFileSync("src/server/workspace-generation-routes.ts", "utf8");
 import { EMPTY_WORKSPACE_SNAPSHOT, normalizeWorkspaceSnapshot } from "../src/shared/workspace";
 
 describe("Canvas node system v2", () => {
@@ -110,6 +113,19 @@ describe("Canvas node system v2", () => {
     expect(css).toContain("neutral-black approved model dropdown");
     expect(css).toContain("background: #0b0b0c !important");
     expect(css).toContain("background: #1a1a1d !important");
+  });
+
+  it("supports the Frame node with automatic extraction and reusable output", () => {
+    expect(page).toContain("addFrameNode");
+    expect(page).toContain("extractBestFrame");
+    expect(page).toContain("processFrameVideo");
+    expect(page).toContain("Frame");
+    expect(page).toContain("melhor frame");
+    expect(page).toContain('accept="video/*"');
+    expect(css).toContain(".canvasNodeFrame");
+    expect(css).toContain(".canvasFrameDropzone");
+    expect(workspace).toContain('type: "frame"');
+    expect(generationRoutes).toContain('node.type === "frame"');
   });
 
   it("supports compact inline generation controls and live drag connections", () => {
