@@ -3107,3 +3107,177 @@ html[data-theme="light"] .canvasMediaPreview > header button {
     max-height: 58vh;
   }
 }
+
+
+/* 2026-10-06 TikTok download node */
+.canvasNodeTiktok {
+  width: 252px;
+  background: #0b0b0c !important;
+}
+
+.canvasTikTokBody {
+  display: grid;
+  gap: 11px;
+  margin: 0 9px 10px;
+}
+
+.canvasTikTokUrl {
+  display: grid;
+  gap: 6px;
+}
+
+.canvasTikTokUrl > span,
+.canvasTikTokAudio > span,
+.canvasTikTokQuality > span,
+.canvasTikTokFoot > span {
+  color: #858992;
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+
+.canvasTikTokUrl input {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 9px;
+  outline: 0;
+  padding: 0 10px;
+  background: #111216;
+  color: #f1f1f3;
+  font: inherit;
+  font-size: 9px;
+}
+
+.canvasTikTokUrl input::placeholder {
+  color: #666a72;
+}
+
+.canvasTikTokAudio,
+.canvasTikTokQuality,
+.canvasTikTokFoot,
+.canvasTikTokMeta {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.canvasTikTokAudio > div {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.canvasTikTokAudio button {
+  min-width: 72px;
+  height: 29px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 8px;
+  background: #111216;
+  color: #8f929a;
+  font: inherit;
+  font-size: 8px;
+  cursor: pointer;
+}
+
+.canvasTikTokAudio button.active {
+  border-color: rgba(255,255,255,.24);
+  background: #24252a;
+  color: #fff;
+}
+
+.canvasTikTokQuality strong,
+.canvasTikTokMeta strong,
+.canvasTikTokFoot strong {
+  color: #f1f1f3;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.canvasTikTokMeta span {
+  color: #858992;
+  font-size: 8px;
+}
+
+.canvasTikTokRun {
+  min-height: 38px;
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  background: #f0f0f2;
+  color: #09090a;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.canvasTikTokRun:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+.canvasTikTokHint {
+  color: #6f727a;
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.canvasTikTokMedia {
+  height: 260px;
+  margin: 0;
+  border-radius: 11px;
+  background: #070708;
+}
+
+.canvasTikTokMedia video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.canvasTikTokActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.canvasTikTokActions a,
+.canvasTikTokActions button {
+  min-height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 8px;
+  background: #111216;
+  color: #e9e9eb;
+  font: inherit;
+  font-size: 9px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.canvasTikTokFoot {
+  min-height: 28px;
+  border-top: 1px solid rgba(255,255,255,.06);
+  padding-top: 8px;
+}
+
+html[data-theme="light"] .canvasNodeTiktok {
+  background: #f8f8f9 !important;
+}
+
+html[data-theme="light"] .canvasTikTokUrl input,
+html[data-theme="light"] .canvasTikTokAudio button,
+html[data-theme="light"] .canvasTikTokActions a,
+html[data-theme="light"] .canvasTikTokActions button {
+  border-color: rgba(0,0,0,.12);
+  background: #f1f2f4;
+  color: #1a1b1f;
+}
+
+html[data-theme="light"] .canvasTikTokAudio button.active {
+  background: #dedfe3;
+  color: #111;
+}
