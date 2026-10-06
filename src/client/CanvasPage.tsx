@@ -517,7 +517,6 @@ async function stripAudioTrack(blob: Blob, durationHint: number | null) {
 
     const stream = canvas.captureStream(30);
     const mimeCandidates = [
-      "video/mp4;codecs=avc1.42E01E",
       "video/webm;codecs=vp9",
       "video/webm;codecs=vp8",
       "video/webm",
@@ -1396,7 +1395,15 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         value: { id: crypto.randomUUID(), source: sourceId, target: targetId, role: "reference" },
       });
       const sourceName = "name" in source && typeof source.name === "string" ? source.name : "video";
-      void fetch(`/api/library/${assetId}/content`, { cache: "no-store" })
+      const frameSourceRequest = source.type === "tiktok" && source.url.trim()
+        ? fetch("/api/tiktok/video", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ url: source.url.trim() }),
+          })
+        : fetch(`/api/library/${assetId}/content`, { cache: "no-store" });
+
+      void frameSourceRequest
         .then(async (response) => {
           if (!response.ok) throw new Error("frame_source_failed");
           const blob = await response.blob();
