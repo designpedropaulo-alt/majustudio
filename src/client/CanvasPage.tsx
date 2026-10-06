@@ -39,6 +39,8 @@ import "./canvas.css";
 type Props = {
   project: Project;
   onBack: () => void;
+  theme: "light" | "dark";
+  onTheme: () => void;
 };
 
 type ResourceTab = "library" | "dna";
@@ -119,7 +121,7 @@ function formatCredits(value: number) {
   return value < 10 ? value.toFixed(2) : value.toFixed(1);
 }
 
-export function CanvasPage({ project, onBack }: Props) {
+export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [state, dispatch] = useReducer(canvasWorkspaceReducer, INITIAL_CANVAS_WORKSPACE_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
@@ -134,6 +136,8 @@ export function CanvasPage({ project, onBack }: Props) {
   const [generationError, setGenerationError] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [providerCredits, setProviderCredits] = useState<number | null>(null);
+  const [providerCreditsState, setProviderCreditsState] = useState<"loading" | "ready" | "error">("loading");
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<PanState | null>(null);
 
@@ -183,6 +187,27 @@ export function CanvasPage({ project, onBack }: Props) {
       message: null,
     };
   }, [hasVideoSource, sourceVideoDuration, state.settings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setProviderCreditsState("loading");
+    void fetch("/api/provider-account", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("provider_credits_failed");
+        return response.json() as Promise<{ credits?: number }>;
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        if (typeof payload.credits !== "number" || !Number.isFinite(payload.credits)) throw new Error("provider_credits_missing");
+        setProviderCredits(payload.credits);
+        setProviderCreditsState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setProviderCreditsState("error");
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -627,6 +652,17 @@ export function CanvasPage({ project, onBack }: Props) {
           <span className={`canvasSaveStatus ${saveStatus}`}>
             {saveStatus === "saving" ? "Salvando…" : saveStatus === "error" ? "Erro ao salvar" : saveStatus === "saved" ? "Salvo" : ""}
           </span>
+          <div className={`canvasCredits ${providerCreditsState}`} title="Créditos reais do provedor PoYo">
+            <span>CRÉDITOS</span>
+            <strong>{providerCreditsState === "ready" && providerCredits !== null ? formatCredits(providerCredits) : providerCreditsState === "loading" ? "…" : "—"}</strong>
+          </div>
+          <button
+            className="canvasThemeToggle"
+            type="button"
+            onClick={onTheme}
+            aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+            aria-pressed={theme === "dark"}
+          >{theme === "dark" ? "☾" : "☼"}</button>
           <div className="canvasZoom" aria-label="Controle de zoom">
             <button type="button" onClick={() => dispatch({ type: "zoom", value: state.viewport.zoom - .1 })}>−</button>
             <button type="button" onClick={() => dispatch({ type: "resetViewport" })}>{Math.round(state.viewport.zoom * 100)}%</button>
