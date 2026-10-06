@@ -115,3 +115,10 @@
   font-size:9px;
   font-style:normal;
 }
+
+
+.referenceActionsCompact{
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid var(--line);
+}
