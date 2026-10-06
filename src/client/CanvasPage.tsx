@@ -381,7 +381,7 @@ export function CanvasPage({ project, onBack }: Props) {
   function beginNodeDrag(event: ReactPointerEvent<HTMLElement>, node: WorkspaceNode) {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest("button")) return;
+    if (target.closest("button,video,input,textarea,select")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragRef.current = {
       id: node.id,
