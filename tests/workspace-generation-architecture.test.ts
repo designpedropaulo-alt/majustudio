@@ -22,6 +22,14 @@ describe("workspace generation architecture", () => {
     expect(routes).toContain("video_replicate");
   });
 
+  it("keeps Motion Control opt-in by requiring an explicit video edge", () => {
+    expect(canvasPage).toContain("generationHasVideoSource(node.id)");
+    expect(canvasPage).toContain("composerVideoSource");
+    expect(canvasPage).not.toContain('media.find((node) => node.mediaKind === "video"),');
+    expect(routes).toContain("expandReferenceNodes(snapshot, sourceNodeId)");
+    expect(routes).toContain('hasSourceVideo = context.inputs.some((item) => item.mediaKind === "video")');
+  });
+
   it("checks cancellation before polling image and video providers", () => {
     const videoStart = routes.indexOf("async function refreshVideoJob");
     const videoEnd = routes.indexOf("async function refreshJob", videoStart);
