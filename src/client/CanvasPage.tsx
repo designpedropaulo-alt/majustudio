@@ -286,6 +286,25 @@ function frameScore(context: CanvasRenderingContext2D, width: number, height: nu
   return edgeSum / Math.max(1, (width - 2) * (height - 2)) + Math.sqrt(Math.max(0, variance)) - exposurePenalty;
 }
 
+async function ensureVideoDimensions(video: HTMLVideoElement, timeoutMs = 6_000) {
+  if (video.videoWidth > 0 && video.videoHeight > 0) return;
+  const started = performance.now();
+  while (performance.now() - started < timeoutMs) {
+    try {
+      if (video.paused) await video.play();
+    } catch {
+      // Muted local video can still be inspected without autoplay permission.
+    }
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 80));
+    if (video.videoWidth > 0 && video.videoHeight > 0) {
+      video.pause();
+      return;
+    }
+  }
+  video.pause();
+  throw new Error("frame_invalid_dimensions");
+}
+
 async function extractBestFrame(file: File) {
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
@@ -299,20 +318,25 @@ async function extractBestFrame(file: File) {
     if (video.readyState < 1) await waitForVideoEvent(video, "loadedmetadata", 20_000);
     if (video.readyState < 2) await waitForVideoEvent(video, "loadeddata", 20_000);
 
-    // Some MP4/MOV files report duration late or only expose it through seekable.
+    // Some MediaRecorder/WebM/fragmented MP4 files expose metadata before their
+    // first decoded frame, so dimensions can still be 0 at loadeddata time.
+    await ensureVideoDimensions(video);
+
+    // Some MP4/MOV/WebM files report duration late, Infinity, or only expose it via seekable.
     let duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     if (!duration && video.seekable.length) {
-      duration = video.seekable.end(video.seekable.length - 1);
+      const seekableEnd = video.seekable.end(video.seekable.length - 1);
+      if (Number.isFinite(seekableEnd) && seekableEnd > 0) duration = seekableEnd;
     }
-    if (!video.videoWidth || !video.videoHeight) throw new Error("frame_invalid_video");
 
     // Prime Chrome/Safari's decoder before doing random seeks.
     try {
       await video.play();
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 120));
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 140));
       video.pause();
+      if (!duration && Number.isFinite(video.duration) && video.duration > 0) duration = video.duration;
     } catch {
-      // Muted local video may still refuse play() in some browser states; seeking can still work.
+      // Muted local video may still refuse play(); a decoded frame may already be available.
     }
 
     const previewScale = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
@@ -1068,9 +1092,11 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       setGenerationError(
         code === "frame_video_error" || code === "frame_video_timeout" || code === "frame_decode_timeout" || code === "frame_no_decodable_frame"
           ? "O Studio não conseguiu decodificar esse vídeo. Tente novamente; se persistir, use MP4/H.264."
-          : code === "frame_invalid_video"
-            ? "Esse arquivo abriu, mas não trouxe dimensões/duração válidas para extrair um frame."
-            : "Não foi possível extrair o melhor frame desse vídeo."
+          : code === "frame_invalid_dimensions"
+            ? "O vídeo abriu, mas o navegador não conseguiu obter as dimensões do primeiro frame."
+            : code === "frame_invalid_video"
+              ? "Esse arquivo abriu, mas não trouxe dados válidos para extrair um frame."
+              : "Não foi possível extrair o melhor frame desse vídeo."
       );
     }
   }
