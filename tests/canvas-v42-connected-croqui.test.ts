@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
 const bootstrap = fs.readFileSync("src/client/canvas-v42/croqui/bootstrap.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const dom = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
