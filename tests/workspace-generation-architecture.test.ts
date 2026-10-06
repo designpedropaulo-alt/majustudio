@@ -62,7 +62,7 @@ describe("workspace generation architecture", () => {
   it("surfaces PoYo JSON validation details and supports provider HEAD checks", () => {
     expect(videoProvider).toContain("poyo_video_submit_code_");
     expect(videoProvider).toContain("payload.error_message");
-    expect(providerMedia).toContain('on("HEAD", "/provider-media/:token"');
+    expect(providerMedia).toContain('on("HEAD", ["/provider-media/:token", "/provider-media/:token/:filename"]');
     expect(providerMedia).toContain('"cache-control": "public, max-age=60"');
   });
 
