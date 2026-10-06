@@ -2,6 +2,9 @@ import {
   EMPTY_WORKSPACE_SNAPSHOT,
   type WorkspaceAssetNode,
   type WorkspaceDnaNode,
+  type WorkspaceGenerationNode,
+  type WorkspaceResultNode,
+  type WorkspaceEdge,
   type WorkspaceMode,
   type WorkspaceNode,
   type WorkspaceRatio,
@@ -28,6 +31,10 @@ export type CanvasWorkspaceAction =
   | { type: "resetViewport" }
   | { type: "addAssetNode"; value: WorkspaceAssetNode }
   | { type: "addDnaNode"; value: WorkspaceDnaNode }
+  | { type: "addGenerationNode"; value: WorkspaceGenerationNode; edges: WorkspaceEdge[] }
+  | { type: "setGenerationJobs"; id: string; jobIds: string[] }
+  | { type: "setGenerationStatus"; id: string; status: WorkspaceGenerationNode["status"]; errorCode: string | null }
+  | { type: "addResultNode"; value: WorkspaceResultNode; edge: WorkspaceEdge }
   | { type: "moveNode"; id: string; x: number; y: number }
   | { type: "removeNode"; id: string };
 
@@ -36,6 +43,7 @@ export const INITIAL_CANVAS_WORKSPACE_STATE: CanvasWorkspaceState = {
   settings: { ...EMPTY_WORKSPACE_SNAPSHOT.settings },
   viewport: { ...EMPTY_WORKSPACE_SNAPSHOT.viewport },
   nodes: [],
+  edges: [],
 };
 
 export function canvasWorkspaceReducer(
@@ -58,6 +66,31 @@ export function canvasWorkspaceReducer(
   if (action.type === "addAssetNode" || action.type === "addDnaNode") {
     return { ...state, nodes: [...state.nodes, action.value] };
   }
+  if (action.type === "addGenerationNode") {
+    return { ...state, nodes: [...state.nodes, action.value], edges: [...state.edges, ...action.edges] };
+  }
+  if (action.type === "setGenerationJobs") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "generation" ? { ...node, jobIds: action.jobIds } : node
+      ),
+    };
+  }
+  if (action.type === "setGenerationStatus") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "generation"
+          ? { ...node, status: action.status, errorCode: action.errorCode }
+          : node
+      ),
+    };
+  }
+  if (action.type === "addResultNode") {
+    if (state.nodes.some((node) => node.id === action.value.id)) return state;
+    return { ...state, nodes: [...state.nodes, action.value], edges: [...state.edges, action.edge] };
+  }
   if (action.type === "moveNode") {
     return {
       ...state,
@@ -67,7 +100,11 @@ export function canvasWorkspaceReducer(
     };
   }
   if (action.type === "removeNode") {
-    return { ...state, nodes: state.nodes.filter((node) => node.id !== action.id) };
+    return {
+      ...state,
+      nodes: state.nodes.filter((node) => node.id !== action.id),
+      edges: state.edges.filter((edge) => edge.source !== action.id && edge.target !== action.id),
+    };
   }
   return state;
 }
