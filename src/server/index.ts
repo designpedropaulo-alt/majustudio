@@ -55,11 +55,6 @@ type DnaAuthorityRow = LibraryRow & {
   sort_order: number;
 };
 
-type DnaHistoryRow = {
-  id: string;
-  created_at: string;
-};
-
 type R2KeyRow = { r2_key: string };
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -248,20 +243,6 @@ app.get("/api/dna/maju", async (c) => {
   const row = await getDnaRow(c.env.DB);
   if (!row) return c.json({ error: "dna_profile_not_found" }, 404);
   return c.json({ profile: await toDnaProfile(c.env.DB, row) });
-});
-
-app.get("/api/dna/maju/history", async (c) => {
-  const result = await c.env.DB.prepare(
-    `SELECT id, created_at
-     FROM dna_profile_history
-     WHERE profile_id = 'maju'
-     ORDER BY created_at DESC
-     LIMIT 20`
-  ).all<DnaHistoryRow>();
-
-  return c.json({
-    history: (result.results ?? []).map((entry) => ({ id: entry.id, createdAt: entry.created_at })),
-  });
 });
 
 app.patch("/api/dna/maju", async (c) => {
