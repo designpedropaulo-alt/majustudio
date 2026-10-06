@@ -107,14 +107,19 @@
   overflow: hidden;
 }
 
+.canvasWorld {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
 .canvasGrid {
   position: absolute;
-  inset: -50%;
-  transform-origin: center;
+  inset: -100%;
   background-image: radial-gradient(circle, rgba(255,255,255,.105) 1px, transparent 1px);
   background-size: 24px 24px;
   opacity: .38;
-  will-change: transform;
 }
 
 .canvasEmptyState {
@@ -264,7 +269,7 @@
 }
 
 .canvasSettingsPopover,
-.canvasResourceMenu {
+.canvasResourcePanel {
   position: absolute;
   z-index: 60;
   bottom: calc(100% + 12px);
@@ -282,33 +287,171 @@
   border-radius: 18px;
 }
 
-.canvasResourceMenu {
+.canvasResourcePanel {
   left: 0;
-  width: 250px;
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(460px, calc(100vh - 190px));
   overflow: hidden;
-  padding: 6px;
-  border-radius: 16px;
+  border-radius: 18px;
 }
 
-.canvasResourceMenu button {
-  width: 100%;
+.canvasResourceTabs {
   display: grid;
-  grid-template-columns: 34px minmax(0,1fr);
+  grid-template-columns: auto auto 1fr;
   align-items: center;
-  gap: 9px;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+}
+
+.canvasResourceTabs button {
   border: 0;
-  border-radius: 11px;
-  padding: 9px;
+  border-radius: 999px;
+  padding: 7px 11px;
   background: transparent;
+  color: rgba(255,255,255,.46);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.canvasResourceTabs button.active {
+  background: rgba(255,255,255,.09);
+  color: #fff;
+}
+
+.canvasResourceTabs .canvasResourceClose {
+  justify-self: end;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,.05);
+  font-size: 15px;
+}
+
+.canvasResourceState {
+  padding: 32px 18px;
+  color: rgba(255,255,255,.42);
+  font-size: 11px;
+  text-align: center;
+}
+
+.canvasResourceState.error { color: #e58a8a; }
+
+.canvasLibraryGrid {
+  max-height: 390px;
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 7px;
+  overflow: auto;
+  padding: 9px;
+}
+
+.canvasLibraryCard {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255,255,255,.075);
+  border-radius: 12px;
+  padding: 6px;
+  background: rgba(255,255,255,.025);
   color: #fff;
   text-align: left;
   cursor: pointer;
 }
 
-.canvasResourceMenu button:hover { background: rgba(255,255,255,.06); }
-.canvasResourceMenu button > span { display: grid; place-items: center; color: rgba(255,255,255,.55); font-size: 18px; }
-.canvasResourceMenu strong { display: block; font-size: 11px; font-weight: 600; }
-.canvasResourceMenu small { display: block; margin-top: 2px; color: rgba(255,255,255,.42); font-size: 9px; }
+.canvasLibraryCard:hover {
+  border-color: rgba(255,255,255,.22);
+  background: rgba(255,255,255,.06);
+}
+
+.canvasLibraryThumb {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #0d0d0e;
+}
+
+.canvasLibraryThumb img,
+.canvasLibraryThumb video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.canvasLibraryCard strong {
+  width: 100%;
+  overflow: hidden;
+  margin-top: 7px;
+  font-size: 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasLibraryCard small {
+  margin-top: 2px;
+  color: rgba(255,255,255,.34);
+  font-size: 8px;
+}
+
+.canvasDnaPicker { padding: 12px; }
+
+.canvasDnaCard {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 74px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 11px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 14px;
+  padding: 8px;
+  background: rgba(255,255,255,.035);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvasDnaCard:hover { background: rgba(255,255,255,.07); }
+
+.canvasDnaThumb {
+  width: 74px;
+  height: 74px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #0d0d0e;
+  color: rgba(255,255,255,.5);
+  font-size: 25px;
+}
+
+.canvasDnaThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.canvasDnaCard strong { display: block; font-size: 12px; }
+.canvasDnaCard small { display: block; margin-top: 3px; color: rgba(255,255,255,.4); font-size: 9px; }
+.canvasDnaCard b { padding: 0 9px; color: rgba(255,255,255,.7); font-size: 18px; }
+
+.canvasDnaMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 9px;
+}
+
+.canvasDnaMeta span {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.045);
+  color: rgba(255,255,255,.4);
+  font-size: 8px;
+}
 
 .canvasSettingsHead {
   display: flex;
@@ -404,6 +547,111 @@
   color: #fff;
 }
 
+.canvasSaveStatus {
+  min-width: 64px;
+  color: rgba(255,255,255,.34);
+  font-size: 9px;
+  text-align: right;
+}
+
+.canvasSaveStatus.error { color: #df8383; }
+.canvasSaveStatus.saved { color: rgba(255,255,255,.42); }
+
+.canvasNode {
+  position: absolute;
+  z-index: 5;
+  width: 210px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px;
+  background: #151517;
+  box-shadow: 0 18px 48px rgba(0,0,0,.34);
+  user-select: none;
+  touch-action: none;
+}
+
+.canvasNodeDna {
+  border-color: rgba(255,255,255,.2);
+  background: #18181a;
+}
+
+.canvasNodeHead {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 11px;
+  cursor: grab;
+}
+
+.canvasNodeHead:active { cursor: grabbing; }
+
+.canvasNodeHead span {
+  color: rgba(255,255,255,.37);
+  font-size: 8px;
+  letter-spacing: .08em;
+}
+
+.canvasNodeHead button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255,255,255,.38);
+  cursor: pointer;
+}
+
+.canvasNodeHead button:hover {
+  background: rgba(255,255,255,.06);
+  color: #fff;
+}
+
+.canvasNodeMedia {
+  height: 176px;
+  margin: 0 7px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #0a0a0b;
+}
+
+.canvasNodeMedia img,
+.canvasNodeMedia video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.canvasNodeDnaMedia {
+  display: grid;
+  place-items: center;
+  color: rgba(255,255,255,.4);
+  font-size: 34px;
+}
+
+.canvasNodeLabel {
+  padding: 9px 11px 11px;
+}
+
+.canvasNodeLabel strong {
+  display: block;
+  overflow: hidden;
+  color: rgba(255,255,255,.88);
+  font-size: 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasNodeLabel small {
+  display: block;
+  margin-top: 2px;
+  color: rgba(255,255,255,.32);
+  font-size: 8px;
+}
+
 @media (max-width: 720px) {
   .canvasTopbar {
     grid-template-columns: 1fr auto;
@@ -435,12 +683,25 @@
     max-height: calc(100vh - 196px);
   }
 
-  .canvasResourceMenu {
+  .canvasResourcePanel {
     position: fixed;
     right: 10px;
     bottom: 126px;
     left: 10px;
     width: auto;
+    max-height: calc(100vh - 196px);
+  }
+
+  .canvasLibraryGrid {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+
+  .canvasNode {
+    width: 180px;
+  }
+
+  .canvasNodeMedia {
+    height: 148px;
   }
 
   .canvasRatioGrid {
