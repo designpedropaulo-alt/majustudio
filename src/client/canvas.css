@@ -1265,3 +1265,305 @@ html[data-theme="light"] .canvasZoom {
 html[data-theme="light"] .canvasCredits strong {
   color: #151515;
 }
+
+
+.canvasHiddenFileInput {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.canvasNodePalette {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+  padding: 10px;
+}
+
+.canvasNodePalette > button {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: 34px minmax(0,1fr);
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px;
+  padding: 10px;
+  background: rgba(255,255,255,.025);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.canvasNodePalette > button:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255,255,255,.18);
+  background: rgba(255,255,255,.06);
+}
+
+.canvasNodePalette > button > b {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(255,255,255,.06);
+  font-size: 14px;
+}
+
+.canvasNodePalette strong,
+.canvasNodePalette small {
+  display: block;
+}
+
+.canvasNodePalette strong {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.canvasNodePalette small {
+  margin-top: 3px;
+  color: rgba(255,255,255,.36);
+  font-size: 8px;
+  line-height: 1.3;
+}
+
+.canvasNode {
+  transition:
+    width 180ms cubic-bezier(.2,.8,.2,1),
+    box-shadow 180ms ease,
+    border-color 180ms ease,
+    background 180ms ease;
+  animation: canvasNodeEnter 180ms cubic-bezier(.2,.8,.2,1);
+}
+
+.canvasNode:hover {
+  border-color: rgba(255,255,255,.19);
+  box-shadow: 0 22px 54px rgba(0,0,0,.4);
+}
+
+.canvasNode.expanded {
+  z-index: 18;
+  width: min(440px, calc(100vw - 36px));
+}
+
+.canvasNode.expanded .canvasNodeMedia {
+  height: min(440px, 56vh);
+}
+
+.canvasNodeHeadActions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.canvasPort {
+  position: absolute;
+  z-index: 8;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #151517;
+  border-radius: 50%;
+  padding: 0;
+  background: rgba(255,255,255,.42);
+  transform: translateY(-50%);
+  cursor: crosshair;
+  transition: transform 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.canvasPort:hover,
+.canvasPort.active,
+.canvasPort.ready {
+  transform: translateY(-50%) scale(1.18);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(255,255,255,.08);
+}
+
+.canvasPortOut { right: -7px; }
+.canvasPortIn { left: -7px; }
+
+.canvasEdge {
+  transition: stroke 150ms ease, opacity 150ms ease;
+  animation: canvasEdgeIn 220ms ease;
+}
+
+.canvasEdge.reference { stroke: rgba(255,255,255,.3); }
+.canvasEdge.identity { stroke: rgba(255,255,255,.42); }
+.canvasEdge.result { stroke: rgba(255,255,255,.48); }
+
+.canvasUploadDropzone {
+  min-height: 142px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  margin: 0 7px;
+  border: 1px dashed rgba(255,255,255,.14);
+  border-radius: 11px;
+  background: rgba(255,255,255,.018);
+  color: rgba(255,255,255,.5);
+  cursor: pointer;
+}
+
+.canvasUploadDropzone:hover {
+  border-color: rgba(255,255,255,.28);
+  background: rgba(255,255,255,.04);
+  color: #fff;
+}
+
+.canvasUploadDropzone b { font-size: 22px; font-weight: 400; }
+.canvasUploadDropzone span { font-size: 9px; }
+
+.canvasTextNodeInput {
+  width: calc(100% - 14px);
+  min-height: 150px;
+  display: block;
+  resize: vertical;
+  margin: 0 7px;
+  border: 0;
+  outline: 0;
+  border-radius: 11px;
+  padding: 11px;
+  background: rgba(255,255,255,.03);
+  color: rgba(255,255,255,.86);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.canvasTextNodeInput::placeholder { color: rgba(255,255,255,.3); }
+
+.canvasReferencesBody {
+  min-height: 148px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 9px;
+  margin: 0 7px;
+  border-radius: 11px;
+  background: rgba(255,255,255,.025);
+}
+
+.canvasReferencesStack {
+  height: 54px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.canvasReferencesStack > span {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  margin-left: -14px;
+  border: 2px solid #151517;
+  border-radius: 10px;
+  background: #0d0d0e;
+  color: rgba(255,255,255,.45);
+  font-size: 14px;
+}
+
+.canvasReferencesStack > span:first-child { margin-left: 0; }
+
+.canvasReferencesStack img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.canvasReferencesBody strong {
+  font-size: 9px;
+  color: rgba(255,255,255,.65);
+}
+
+.canvasReferencesBody button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 9px;
+  background: rgba(255,255,255,.06);
+  color: rgba(255,255,255,.55);
+  font-size: 8px;
+  cursor: pointer;
+}
+
+.canvasResourcePanel,
+.canvasSettingsPopover {
+  transform-origin: bottom left;
+  animation: canvasPopoverIn 150ms cubic-bezier(.2,.8,.2,1);
+}
+
+.canvasComposer {
+  transition: box-shadow 180ms ease, border-color 180ms ease, background 180ms ease;
+}
+
+.canvasLibraryCard[draggable="true"],
+.canvasDnaCard[draggable="true"] {
+  cursor: grab;
+}
+
+.canvasLibraryCard[draggable="true"]:active,
+.canvasDnaCard[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+@keyframes canvasNodeEnter {
+  from { opacity: 0; transform: scale(.975) translateY(5px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes canvasEdgeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes canvasPopoverIn {
+  from { opacity: 0; transform: translateY(5px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+html[data-theme="light"] .canvasNodePalette > button,
+html[data-theme="light"] .canvasUploadDropzone,
+html[data-theme="light"] .canvasTextNodeInput,
+html[data-theme="light"] .canvasReferencesBody {
+  border-color: rgba(0,0,0,.09);
+  background: rgba(0,0,0,.025);
+  color: #181818;
+}
+
+html[data-theme="light"] .canvasNodePalette small,
+html[data-theme="light"] .canvasUploadDropzone,
+html[data-theme="light"] .canvasReferencesBody strong,
+html[data-theme="light"] .canvasReferencesBody button {
+  color: rgba(0,0,0,.5);
+}
+
+html[data-theme="light"] .canvasPort {
+  border-color: #f5f5f2;
+  background: rgba(0,0,0,.38);
+}
+
+html[data-theme="light"] .canvasPort:hover,
+html[data-theme="light"] .canvasPort.active,
+html[data-theme="light"] .canvasPort.ready {
+  background: #111;
+}
+
+@media (max-width: 720px) {
+  .canvasNodePalette {
+    grid-template-columns: 1fr;
+  }
+
+  .canvasCredits {
+    display: none;
+  }
+
+  .canvasNode.expanded {
+    width: min(360px, calc(100vw - 20px));
+  }
+}
