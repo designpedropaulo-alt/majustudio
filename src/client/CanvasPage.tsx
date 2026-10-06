@@ -305,6 +305,119 @@ async function ensureVideoDimensions(video: HTMLVideoElement, timeoutMs = 6_000)
   throw new Error("frame_invalid_dimensions");
 }
 
+type LazyFfmpeg = {
+  load(options: { coreURL: string; wasmURL: string }): Promise<boolean>;
+  writeFile(path: string, data: Uint8Array): Promise<void>;
+  exec(args: string[]): Promise<number>;
+  listDir(path: string): Promise<Array<{ name: string; isDir: boolean }>>;
+  readFile(path: string): Promise<Uint8Array | string>;
+  deleteFile(path: string): Promise<void>;
+};
+
+let ffmpegFallbackPromise: Promise<LazyFfmpeg> | null = null;
+
+async function blobUrlFromRemote(url: string, mimeType: string) {
+  const response = await fetch(url, { mode: "cors" });
+  if (!response.ok) throw new Error("frame_ffmpeg_asset_failed");
+  const blob = await response.blob();
+  return URL.createObjectURL(new Blob([blob], { type: mimeType }));
+}
+
+async function getFrameFfmpeg() {
+  if (ffmpegFallbackPromise) return ffmpegFallbackPromise;
+  ffmpegFallbackPromise = (async () => {
+    const moduleUrl = "https://esm.sh/@ffmpeg/ffmpeg@0.12.15";
+    const ffmpegModule = await import(/* @vite-ignore */ moduleUrl) as {
+      FFmpeg: new () => LazyFfmpeg;
+    };
+    const [coreURL, wasmURL] = await Promise.all([
+      blobUrlFromRemote("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js", "text/javascript"),
+      blobUrlFromRemote("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm", "application/wasm"),
+    ]);
+    const ffmpeg = new ffmpegModule.FFmpeg();
+    try {
+      await ffmpeg.load({ coreURL, wasmURL });
+      return ffmpeg;
+    } finally {
+      URL.revokeObjectURL(coreURL);
+      URL.revokeObjectURL(wasmURL);
+    }
+  })();
+  return ffmpegFallbackPromise;
+}
+
+async function scoreImageBlob(blob: Blob) {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(1, 320 / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(48, Math.round(bitmap.width * scale));
+    const height = Math.max(48, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return -Infinity;
+    context.drawImage(bitmap, 0, 0, width, height);
+    return frameScore(context, width, height);
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function extractBestFrameWithFfmpeg(file: File) {
+  const ffmpeg = await getFrameFfmpeg();
+  const token = crypto.randomUUID().replace(/-/g, "");
+  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "mp4";
+  const inputName = `input-${token}.${ext}`;
+  const prefix = `frame-${token}`;
+  const outputPattern = `${prefix}-%03d.jpg`;
+
+  await ffmpeg.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
+  try {
+    const code = await ffmpeg.exec([
+      "-i", inputName,
+      "-vf", "fps=1,scale='min(1280,iw)':-2",
+      "-t", "30",
+      "-q:v", "2",
+      outputPattern,
+    ]);
+    if (code !== 0) throw new Error("frame_ffmpeg_decode_failed");
+
+    const entries = await ffmpeg.listDir("/");
+    const candidates = entries
+      .filter((entry) => !entry.isDir && entry.name.startsWith(prefix) && entry.name.endsWith(".jpg"))
+      .map((entry) => entry.name)
+      .sort();
+    if (!candidates.length) throw new Error("frame_ffmpeg_no_frames");
+
+    let best: { name: string; score: number; index: number } | null = null;
+    for (let index = 0; index < candidates.length; index += 1) {
+      const value = await ffmpeg.readFile(candidates[index]);
+      if (typeof value === "string") continue;
+      const blob = new Blob([value], { type: "image/jpeg" });
+      const score = await scoreImageBlob(blob);
+      if (!best || score > best.score) best = { name: candidates[index], score, index };
+    }
+    if (!best) throw new Error("frame_ffmpeg_no_frames");
+
+    const value = await ffmpeg.readFile(best.name);
+    if (typeof value === "string") throw new Error("frame_ffmpeg_read_failed");
+    const blob = new Blob([value], { type: "image/jpeg" });
+
+    for (const name of candidates) {
+      await ffmpeg.deleteFile(name).catch(() => undefined);
+    }
+
+    return {
+      blob,
+      timestampSeconds: best.index + 1,
+      durationSeconds: Math.max(best.index + 1, candidates.length),
+    };
+  } finally {
+    await ffmpeg.deleteFile(inputName).catch(() => undefined);
+  }
+}
+
 async function extractBestFrame(file: File) {
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
@@ -1067,7 +1180,21 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     const displayName = file.name.replace(/\.[^.]+$/, "") || "Frame";
     dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "analyzing", sourceName: displayName, name: displayName } });
     try {
-      const extracted = await extractBestFrame(file);
+      let extracted: Awaited<ReturnType<typeof extractBestFrame>>;
+      try {
+        extracted = await extractBestFrame(file);
+      } catch (nativeError) {
+        const code = nativeError instanceof Error ? nativeError.message : "frame_failed";
+        const shouldFallback = code === "frame_video_error"
+          || code === "frame_video_timeout"
+          || code === "frame_decode_timeout"
+          || code === "frame_no_decodable_frame"
+          || code === "frame_invalid_dimensions"
+          || code === "frame_invalid_video";
+        if (!shouldFallback) throw nativeError;
+        dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "analyzing" } });
+        extracted = await extractBestFrameWithFfmpeg(file);
+      }
       const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
       // Keep the source video local, like dedicated frame-extractor tools.
       // Uploading the entire video here was unnecessary and made large MOV/MP4 files fail
@@ -1096,7 +1223,9 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             ? "O vídeo abriu, mas o navegador não conseguiu obter as dimensões do primeiro frame."
             : code === "frame_invalid_video"
               ? "Esse arquivo abriu, mas não trouxe dados válidos para extrair um frame."
-              : "Não foi possível extrair o melhor frame desse vídeo."
+              : code.startsWith("frame_ffmpeg")
+                ? "O Studio tentou o decoder compatível com HEVC/H.265, mas não conseguiu extrair esse vídeo."
+                : "Não foi possível extrair o melhor frame desse vídeo."
       );
     }
   }
