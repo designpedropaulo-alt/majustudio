@@ -2,11 +2,21 @@ export type WorkspaceMode = "image" | "video";
 export type WorkspaceRatio = "1:1" | "4:5" | "3:4" | "9:16" | "16:9";
 export type WorkspaceResolution = "1K" | "2K" | "4K";
 
+export type WorkspaceVideoResolution = "720p" | "1080p";
+export type WorkspaceVideoMovement = "subtle" | "natural" | "dynamic";
+
+export type WorkspaceVideoSettings = {
+  resolution: WorkspaceVideoResolution;
+  durationSeconds: 5 | 10;
+  movement: WorkspaceVideoMovement;
+};
+
 export type WorkspaceSettings = {
   mode: WorkspaceMode;
   ratio: WorkspaceRatio;
   resolution: WorkspaceResolution;
   quantity: 1 | 2 | 3 | 4;
+  video: WorkspaceVideoSettings;
 };
 
 export type WorkspaceViewport = {
@@ -41,6 +51,7 @@ export type WorkspaceGenerationNode = {
   x: number;
   y: number;
   prompt: string;
+  generationKind: "image" | "video";
   status: "queued" | "running" | "succeeded" | "failed";
   jobIds: string[];
   errorCode: string | null;
@@ -54,7 +65,8 @@ export type WorkspaceResultNode = {
   resultId: string;
   libraryAssetId: string;
   name: string;
-  mediaKind: "image";
+  mediaKind: "image" | "video";
+  durationSeconds: number | null;
   jobId: string;
 };
 
@@ -90,6 +102,11 @@ export const EMPTY_WORKSPACE_SNAPSHOT: WorkspaceSnapshot = {
     ratio: "1:1",
     resolution: "2K",
     quantity: 3,
+    video: {
+      resolution: "720p",
+      durationSeconds: 5,
+      movement: "natural",
+    },
   },
   viewport: { x: 0, y: 0, zoom: 1 },
   nodes: [],
@@ -98,6 +115,8 @@ export const EMPTY_WORKSPACE_SNAPSHOT: WorkspaceSnapshot = {
 
 const RATIOS = new Set<WorkspaceRatio>(["1:1", "4:5", "3:4", "9:16", "16:9"]);
 const RESOLUTIONS = new Set<WorkspaceResolution>(["1K", "2K", "4K"]);
+const VIDEO_RESOLUTIONS = new Set<WorkspaceVideoResolution>(["720p", "1080p"]);
+const VIDEO_MOVEMENTS = new Set<WorkspaceVideoMovement>(["subtle", "natural", "dynamic"]);
 const EDGE_ROLES = new Set<WorkspaceEdgeRole>(["reference", "identity", "result"]);
 
 function cleanId(value: unknown) {
@@ -138,6 +157,16 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     ? settingsSource.quantity
     : null;
   if (!mode || !ratio || !resolution || !quantity) return null;
+
+  const rawVideo = settingsSource.video;
+  const videoSource = rawVideo && typeof rawVideo === "object" ? rawVideo as Record<string, unknown> : {};
+  const videoResolution = typeof videoSource.resolution === "string" && VIDEO_RESOLUTIONS.has(videoSource.resolution as WorkspaceVideoResolution)
+    ? videoSource.resolution as WorkspaceVideoResolution
+    : "720p";
+  const videoDurationSeconds = videoSource.durationSeconds === 10 ? 10 : 5;
+  const videoMovement = typeof videoSource.movement === "string" && VIDEO_MOVEMENTS.has(videoSource.movement as WorkspaceVideoMovement)
+    ? videoSource.movement as WorkspaceVideoMovement
+    : "natural";
 
   const rawViewport = source.viewport;
   if (!rawViewport || typeof rawViewport !== "object") return null;
@@ -189,6 +218,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
 
     if (nodeSource.type === "generation") {
       const generationPrompt = typeof nodeSource.prompt === "string" && nodeSource.prompt.length <= 12000 ? nodeSource.prompt : null;
+      const generationKind = nodeSource.generationKind === "video" ? "video" : "image";
       const status = nodeSource.status === "queued" || nodeSource.status === "running" || nodeSource.status === "succeeded" || nodeSource.status === "failed"
         ? nodeSource.status
         : null;
@@ -202,7 +232,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
       }
       const errorCode = nodeSource.errorCode === null ? null : cleanName(nodeSource.errorCode, 300);
       if (generationPrompt === null || !status || (nodeSource.errorCode !== null && !errorCode)) return null;
-      nodes.push({ id, type: "generation", x: nodeX, y: nodeY, prompt: generationPrompt, status, jobIds, errorCode });
+      nodes.push({ id, type: "generation", x: nodeX, y: nodeY, prompt: generationPrompt, generationKind, status, jobIds, errorCode });
       continue;
     }
 
@@ -211,7 +241,13 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
       const libraryAssetId = cleanId(nodeSource.libraryAssetId);
       const name = cleanName(nodeSource.name);
       const jobId = cleanId(nodeSource.jobId);
-      if (!resultId || !libraryAssetId || !name || !jobId || nodeSource.mediaKind !== "image") return null;
+      const mediaKind = nodeSource.mediaKind === "image" || nodeSource.mediaKind === "video" ? nodeSource.mediaKind : null;
+      const durationSeconds = nodeSource.durationSeconds === null || nodeSource.durationSeconds === undefined
+        ? null
+        : typeof nodeSource.durationSeconds === "number" && Number.isFinite(nodeSource.durationSeconds) && nodeSource.durationSeconds >= 0
+          ? nodeSource.durationSeconds
+          : null;
+      if (!resultId || !libraryAssetId || !name || !jobId || !mediaKind) return null;
       nodes.push({
         id,
         type: "result",
@@ -220,7 +256,8 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
         resultId,
         libraryAssetId,
         name,
-        mediaKind: "image",
+        mediaKind,
+        durationSeconds,
         jobId,
       });
       continue;
@@ -250,7 +287,17 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
   return {
     version: 1,
     prompt,
-    settings: { mode, ratio, resolution, quantity },
+    settings: {
+      mode,
+      ratio,
+      resolution,
+      quantity,
+      video: {
+        resolution: videoResolution,
+        durationSeconds: videoDurationSeconds,
+        movement: videoMovement,
+      },
+    },
     viewport: { x, y, zoom },
     nodes,
     edges,
