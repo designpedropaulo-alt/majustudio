@@ -5,6 +5,7 @@ const main = fs.readFileSync("src/client/main.tsx", "utf8");
 const vite = fs.readFileSync("vite.config.ts", "utf8");
 const bootstrap = fs.readFileSync("src/client/canvas-v42/croqui/bootstrap.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const chrome = fs.readFileSync("src/client/canvas-v42/croqui/project-chrome.ts", "utf8");
 const devLoader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
 const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
 
@@ -39,7 +40,7 @@ describe("Canvas v42 official cutover", () => {
 
   it("wires Back to Studio when embedded", () => {
     expect(runtime).toContain('const embedded = params.get("embedded") === "1"');
-    expect(runtime).toContain('window.parent.postMessage({ type: "majustudio:v42-back" }, window.location.origin)');
+    expect(chrome).toContain('window.parent.postMessage({ type: "majustudio:v42-back" }, window.location.origin)');
     expect(main).toContain('event.data?.type !== V42_BACK_MESSAGE');
   });
 });
