@@ -2197,7 +2197,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         : node.type === "text" ? "Texto"
                         : node.type === "references" ? node.name
                         : node.type === "frame" ? node.sourceName
-                        : node.type === "upscale" ? node.name
                         : node.type === "upload" ? node.name
                         : node.name}
                     </strong>
@@ -2208,7 +2207,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         : node.type === "text" ? "Contexto textual"
                         : node.type === "references" ? "Grupo de referências"
                         : node.type === "frame" ? (node.status === "ready" ? "Frame salvo na Biblioteca" : "Extrair frame de vídeo")
-                        : node.type === "upscale" ? (node.status === "done" ? "Upscale salvo na Biblioteca" : "Upscale natural · 0 créditos")
                         : node.mediaKind === "video" && node.durationSeconds
                           ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
                           : "Resultado salvo na Biblioteca"}
