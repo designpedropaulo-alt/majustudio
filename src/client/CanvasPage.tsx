@@ -26,6 +26,7 @@ import type {
   WorkspaceGenerationNode,
   WorkspaceFrameNode,
   WorkspaceUpscaleNode,
+  WorkspaceTikTokNode,
   WorkspaceReferenceGroupNode,
   WorkspaceTextNode,
   WorkspaceUploadNode,
@@ -162,12 +163,13 @@ function ratioGlyph(value: string) {
   };
 }
 
-function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode | WorkspaceFrameNode | WorkspaceUpscaleNode {
+function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode | WorkspaceFrameNode | WorkspaceUpscaleNode | WorkspaceTikTokNode {
   return node.type === "asset"
     || node.type === "result"
     || (node.type === "upload" && Boolean(node.assetId && node.mediaKind))
     || (node.type === "frame" && Boolean(node.frameAssetId))
-    || (node.type === "upscale" && Boolean(node.outputAssetId));
+    || (node.type === "upscale" && Boolean(node.outputAssetId))
+    || (node.type === "tiktok" && Boolean(node.assetId));
 }
 
 function imageAssetIdForNode(node: WorkspaceNode | undefined) {
@@ -177,6 +179,15 @@ function imageAssetIdForNode(node: WorkspaceNode | undefined) {
   if (node.type === "upload") return node.mediaKind === "image" ? node.assetId : null;
   if (node.type === "frame") return node.frameAssetId;
   if (node.type === "upscale") return node.outputAssetId;
+  return null;
+}
+
+function videoAssetIdForNode(node: WorkspaceNode | undefined) {
+  if (!node) return null;
+  if (node.type === "asset") return node.mediaKind === "video" ? node.assetId : null;
+  if (node.type === "result") return node.mediaKind === "video" ? node.libraryAssetId : null;
+  if (node.type === "upload") return node.mediaKind === "video" ? node.assetId : null;
+  if (node.type === "tiktok") return node.assetId;
   return null;
 }
 
@@ -372,6 +383,73 @@ async function naturalUpscale(blob: Blob, scale: 2 | 4) {
     return { blob: output, sourceWidth, sourceHeight, outputWidth, outputHeight };
   } finally {
     bitmap.close();
+  }
+}
+
+async function stripAudioTrack(blob: Blob, durationHint: number | null) {
+  const url = URL.createObjectURL(blob);
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  video.playsInline = true;
+  video.src = url;
+
+  try {
+    if (video.readyState < 1) await waitForVideoEvent(video, "loadedmetadata", 20_000);
+    if (video.readyState < 2) await waitForVideoEvent(video, "loadeddata", 20_000);
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : durationHint;
+    if (!video.videoWidth || !video.videoHeight || !duration) throw new Error("tiktok_transcode_invalid_video");
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("tiktok_transcode_canvas");
+
+    const stream = canvas.captureStream(30);
+    const mimeCandidates = [
+      "video/mp4;codecs=avc1.42E01E",
+      "video/webm;codecs=vp9",
+      "video/webm;codecs=vp8",
+      "video/webm",
+    ];
+    const mimeType = mimeCandidates.find((value) => MediaRecorder.isTypeSupported(value)) ?? "";
+    if (!mimeType) throw new Error("tiktok_transcode_unsupported");
+
+    const maxBytes = 44 * 1024 * 1024;
+    const targetBitrate = Math.max(2_000_000, Math.min(10_000_000, Math.floor((maxBytes * 8) / Math.max(1, duration))));
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: targetBitrate });
+    const chunks: BlobPart[] = [];
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size) chunks.push(event.data);
+    });
+
+    const done = new Promise<Blob>((resolve, reject) => {
+      recorder.addEventListener("error", () => reject(new Error("tiktok_transcode_failed")), { once: true });
+      recorder.addEventListener("stop", () => resolve(new Blob(chunks, { type: recorder.mimeType || mimeType })), { once: true });
+    });
+
+    let raf = 0;
+    const draw = () => {
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (!video.ended) raf = window.requestAnimationFrame(draw);
+    };
+
+    recorder.start(1000);
+    raf = window.requestAnimationFrame(draw);
+    await video.play();
+    await new Promise<void>((resolve, reject) => {
+      video.addEventListener("ended", () => resolve(), { once: true });
+      video.addEventListener("error", () => reject(new Error("tiktok_transcode_failed")), { once: true });
+    });
+    window.cancelAnimationFrame(raf);
+    if (recorder.state !== "inactive") recorder.stop();
+    return await done;
+  } finally {
+    URL.revokeObjectURL(url);
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
   }
 }
 
@@ -1023,6 +1101,100 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
   }
 
+  function addTikTokNode(position = visibleNodePosition()) {
+    const value: WorkspaceTikTokNode = {
+      id: crypto.randomUUID(),
+      type: "tiktok",
+      x: position.x,
+      y: position.y,
+      url: "",
+      audioMode: "with_audio",
+      assetId: null,
+      name: "TikTok",
+      mediaKind: "video",
+      durationSeconds: null,
+      width: null,
+      height: null,
+      status: "empty",
+    };
+    dispatch({ type: "addTikTokNode", value });
+    setSelectedNodeId(value.id);
+    setResourcesOpen(false);
+  }
+
+  async function runTikTokDownload(node: WorkspaceTikTokNode) {
+    const url = node.url.trim();
+    if (!url || node.status === "resolving" || node.status === "processing") return;
+    setGenerationError("");
+    dispatch({ type: "patchTikTokNode", id: node.id, patch: { status: "resolving", assetId: null } });
+
+    try {
+      const metaResponse = await fetch("/api/tiktok/resolve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const metadata = await metaResponse.json().catch(() => ({})) as {
+        error?: string;
+        name?: string;
+        durationSeconds?: number | null;
+        width?: number | null;
+        height?: number | null;
+      };
+      if (!metaResponse.ok) throw new Error(metadata.error || "tiktok_resolve_failed");
+
+      const videoResponse = await fetch("/api/tiktok/video", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      if (!videoResponse.ok) {
+        const failed = await videoResponse.json().catch(() => ({})) as { error?: string };
+        throw new Error(failed.error || "tiktok_download_failed");
+      }
+
+      let blob = await videoResponse.blob();
+      let extension = "mp4";
+      if (node.audioMode === "without_audio") {
+        dispatch({ type: "patchTikTokNode", id: node.id, patch: { status: "processing" } });
+        blob = await stripAudioTrack(blob, metadata.durationSeconds ?? null);
+        extension = blob.type.includes("mp4") ? "mp4" : "webm";
+      }
+
+      const baseName = (metadata.name || "TikTok").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "TikTok";
+      const suffix = node.audioMode === "without_audio" ? " · sem áudio" : " · com áudio";
+      const file = new File([blob], `${baseName}${node.audioMode === "without_audio" ? "-sem-audio" : ""}.${extension}`, {
+        type: blob.type || (extension === "mp4" ? "video/mp4" : "video/webm"),
+        lastModified: Date.now(),
+      });
+      const asset = await uploadLibraryAsset(file, "video", `${baseName}${suffix}`, metadata.durationSeconds ?? null);
+      dispatch({
+        type: "patchTikTokNode",
+        id: node.id,
+        patch: {
+          assetId: asset.id,
+          name: baseName,
+          durationSeconds: metadata.durationSeconds ?? asset.durationSeconds ?? null,
+          width: metadata.width ?? null,
+          height: metadata.height ?? null,
+          status: "ready",
+        },
+      });
+    } catch (error) {
+      dispatch({ type: "patchTikTokNode", id: node.id, patch: { status: "failed" } });
+      const code = error instanceof Error ? error.message : "tiktok_download_failed";
+      setGenerationError(
+        code === "invalid_tiktok_url"
+          ? "Cole um link válido de vídeo do TikTok."
+          : code === "video_too_large"
+            ? "Esse vídeo é grande demais para importar no Studio."
+            : code.startsWith("tiktok_transcode")
+              ? "Não foi possível remover o áudio deste vídeo no navegador. Tente a opção Com áudio."
+              : "Não foi possível baixar esse vídeo do TikTok agora."
+      );
+    }
+  }
+
   function addUploadNode(position = visibleNodePosition(), openPicker = true) {
     const id = crypto.randomUUID();
     const value: WorkspaceUploadNode = {
@@ -1071,7 +1243,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     if (!sourceId || sourceId === targetId) return;
     const source = stateRef.current.nodes.find((node) => node.id === sourceId);
     const target = stateRef.current.nodes.find((node) => node.id === targetId);
-    if (!source || !target || (target.type !== "generation" && target.type !== "upscale")) return;
+    if (!source || !target || (target.type !== "generation" && target.type !== "upscale" && target.type !== "frame")) return;
 
     if (target.type === "upscale") {
       const assetId = imageAssetIdForNode(source);
@@ -1092,6 +1264,33 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           ? source.name
           : "Upscale";
       void setUpscaleSource(targetId, assetId, sourceName);
+      setPendingConnectionSourceId(null);
+      setConnectionPreview(null);
+      return;
+    }
+
+    if (target.type === "frame") {
+      const assetId = videoAssetIdForNode(source);
+      if (!assetId) {
+        setGenerationError("O Frame aceita somente uma saída de vídeo.");
+        return;
+      }
+      for (const edge of stateRef.current.edges.filter((edge) => edge.target === targetId)) {
+        dispatch({ type: "removeEdge", id: edge.id });
+      }
+      dispatch({
+        type: "addEdge",
+        value: { id: crypto.randomUUID(), source: sourceId, target: targetId, role: "reference" },
+      });
+      const sourceName = "name" in source && typeof source.name === "string" ? source.name : "video";
+      void fetch(`/api/library/${assetId}/content`, { cache: "no-store" })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("frame_source_failed");
+          const blob = await response.blob();
+          const extension = blob.type.includes("webm") ? "webm" : "mp4";
+          return processFrameVideo(targetId, new File([blob], `${sourceName}.${extension}`, { type: blob.type || "video/mp4" }));
+        })
+        .catch(() => setGenerationError("Não foi possível enviar esse vídeo para o Frame."));
       setPendingConnectionSourceId(null);
       setConnectionPreview(null);
       return;
@@ -1239,6 +1438,10 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
     if (payload.type === "upscale") {
       addUpscaleNode(position, false);
+      return;
+    }
+    if (payload.type === "tiktok") {
+      addTikTokNode(position);
       return;
     }
     if (payload.type === "generation" && (payload.kind === "image" || payload.kind === "video")) {
@@ -1715,8 +1918,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           </svg>
 
           {state.nodes.map((node) => {
-            const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind)) || (node.type === "frame" && Boolean(node.frameAssetId)) || (node.type === "upscale" && Boolean(node.outputAssetId));
-            const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId)) || (node.type === "frame" && Boolean(node.frameAssetId)) || (node.type === "upscale" && Boolean(node.outputAssetId));
+            const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind)) || (node.type === "frame" && Boolean(node.frameAssetId)) || (node.type === "upscale" && Boolean(node.outputAssetId)) || (node.type === "tiktok" && Boolean(node.assetId));
+            const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId)) || (node.type === "frame" && Boolean(node.frameAssetId)) || (node.type === "upscale" && Boolean(node.outputAssetId)) || (node.type === "tiktok" && Boolean(node.assetId));
             return (
               <article
                 key={node.id}
@@ -1780,7 +1983,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   </div>
                 )}
 
-                {(node.type === "generation" || node.type === "upscale") && (
+                {(node.type === "generation" || node.type === "upscale" || node.type === "frame") && (
                   <button
                     className={`canvasPort canvasPortIn ${pendingConnectionSourceId ? "ready" : ""}`}
                     type="button"
@@ -1819,6 +2022,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       : node.type === "references" ? "VÁRIAS REFERÊNCIAS"
                       : node.type === "frame" ? "FRAME"
                       : node.type === "upscale" ? "UPSCALE"
+                      : node.type === "tiktok" ? "TIKTOK"
                       : node.type === "generation" ? (node.generationKind === "video" ? "GERAÇÃO · VÍDEO" : "GERAÇÃO · IMAGEM")
                       : (node.mediaKind === "video" ? "RESULTADO · VÍDEO" : "RESULTADO · IMAGEM")}
                   </span>
@@ -1987,6 +2191,82 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         <span>Escolher imagem</span>
                         <small>Ou conecte uma saída de imagem neste node</small>
                       </button>
+                    )}
+                  </div>
+                )}
+
+                {node.type === "tiktok" && (
+                  <div className="canvasTikTokBody" onPointerDown={(event) => event.stopPropagation()}>
+                    {node.status === "ready" && node.assetId ? (
+                      <>
+                        <div className="canvasNodeMedia canvasTikTokMedia">
+                          <video src={`/api/library/${node.assetId}/content`} controls preload="metadata" playsInline />
+                        </div>
+                        <div className="canvasTikTokMeta">
+                          <span>{node.width && node.height ? `${node.width} × ${node.height}` : "TikTok"}</span>
+                          <strong>{node.audioMode === "with_audio" ? "Com áudio" : "Sem áudio"}</strong>
+                        </div>
+                        <div className="canvasTikTokActions">
+                          <a href={`/api/library/${node.assetId}/content`} download onPointerDown={(event) => event.stopPropagation()}>Baixar</a>
+                          <button type="button" onClick={() => dispatch({ type: "patchTikTokNode", id: node.id, patch: { assetId: null, status: "empty" } })}>Novo link</button>
+                        </div>
+                        <div className="canvasTikTokFoot"><span>Sem marca d’água</span><strong>Biblioteca</strong></div>
+                      </>
+                    ) : (
+                      <>
+                        <label className="canvasTikTokUrl">
+                          <span>Link do vídeo</span>
+                          <input
+                            value={node.url}
+                            placeholder="https://www.tiktok.com/@.../video/..."
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            inputMode="url"
+                            disabled={node.status === "resolving" || node.status === "processing"}
+                            onChange={(event) => dispatch({ type: "patchTikTokNode", id: node.id, patch: { url: event.target.value, status: "empty" } })}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") void runTikTokDownload(node);
+                            }}
+                          />
+                        </label>
+                        <div className="canvasTikTokAudio">
+                          <span>Áudio</span>
+                          <div>
+                            <button
+                              type="button"
+                              className={node.audioMode === "with_audio" ? "active" : ""}
+                              disabled={node.status === "resolving" || node.status === "processing"}
+                              onClick={() => dispatch({ type: "patchTikTokNode", id: node.id, patch: { audioMode: "with_audio" } })}
+                            >Com áudio</button>
+                            <button
+                              type="button"
+                              className={node.audioMode === "without_audio" ? "active" : ""}
+                              disabled={node.status === "resolving" || node.status === "processing"}
+                              onClick={() => dispatch({ type: "patchTikTokNode", id: node.id, patch: { audioMode: "without_audio" } })}
+                            >Sem áudio</button>
+                          </div>
+                        </div>
+                        <div className="canvasTikTokQuality"><span>Qualidade</span><strong>Máxima disponível</strong></div>
+                        <button
+                          className="canvasTikTokRun"
+                          type="button"
+                          disabled={!node.url.trim() || node.status === "resolving" || node.status === "processing"}
+                          onClick={() => void runTikTokDownload(node)}
+                        >
+                          {node.status === "resolving"
+                            ? "Buscando vídeo…"
+                            : node.status === "processing"
+                              ? "Removendo áudio…"
+                              : node.status === "failed"
+                                ? "Tentar novamente"
+                                : "Baixar vídeo"}
+                        </button>
+                        <small className="canvasTikTokHint">
+                          {node.audioMode === "without_audio"
+                            ? "Sem áudio é processado localmente e pode levar a duração do vídeo."
+                            : "O vídeo será salvo direto na Biblioteca."}
+                        </small>
+                      </>
                     )}
                   </div>
                 )}
@@ -2190,7 +2470,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   </div>
                 )}
 
-                {node.type !== "generation" && node.type !== "upscale" && (
+                {node.type !== "generation" && node.type !== "upscale" && node.type !== "tiktok" && (
                   <div className="canvasNodeLabel">
                     <strong>
                       {node.type === "dna" ? node.name
@@ -2271,6 +2551,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upload" })} onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "frame" })} onClick={() => addFrameNode()}><b>▤</b><span><strong>Frame</strong><small>Encontra e salva o melhor frame de um vídeo</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upscale" })} onClick={() => addUpscaleNode()}><b>↗</b><span><strong>Upscale</strong><small>Aumenta imagem em 2x ou 4x sem efeito artificial</small></span></button>
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "tiktok" })} onClick={() => addTikTokNode()}><b>♪</b><span><strong>TikTok</strong><small>Baixa vídeo sem marca d’água, com ou sem áudio</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "image" })} onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "video" })} onClick={() => createDraftGenerationNode("video")}><b>▶</b><span><strong>Vídeo</strong><small>Node de geração de vídeo</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "text" })} onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>

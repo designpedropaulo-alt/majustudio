@@ -13,6 +13,7 @@ import { dnaHistoryRoutes } from "./dna-history-routes";
 import { operationsRoutes } from "./operations-routes";
 import { workspaceRoutes } from "./workspace-routes";
 import { workspaceGenerationRoutes } from "./workspace-generation-routes";
+import { tiktokDownloadRoutes } from "./tiktok-download-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -43,6 +44,7 @@ root.route("/api", dnaHistoryRoutes);
 root.route("/api", operationsRoutes);
 root.route("/api", workspaceRoutes);
 root.route("/api", workspaceGenerationRoutes);
+root.route("/api", tiktokDownloadRoutes);
 root.route("/", app);
 root.route("/api", generationHistoryRoutes);
 root.route("/api", providerAccountRoutes);

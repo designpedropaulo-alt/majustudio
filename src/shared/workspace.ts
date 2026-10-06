@@ -142,6 +142,22 @@ export type WorkspaceUpscaleNode = {
   status: "empty" | "ready" | "processing" | "done" | "failed";
 };
 
+export type WorkspaceTikTokNode = {
+  id: string;
+  type: "tiktok";
+  x: number;
+  y: number;
+  url: string;
+  audioMode: "with_audio" | "without_audio";
+  assetId: string | null;
+  name: string;
+  mediaKind: "video";
+  durationSeconds: number | null;
+  width: number | null;
+  height: number | null;
+  status: "empty" | "resolving" | "processing" | "ready" | "failed";
+};
+
 export type WorkspaceGenerationNode = {
   id: string;
   type: "generation";
@@ -175,6 +191,7 @@ export type WorkspaceNode =
   | WorkspaceDnaNode
   | WorkspaceFrameNode
   | WorkspaceUpscaleNode
+  | WorkspaceTikTokNode
   | WorkspaceGenerationNode
   | WorkspaceResultNode;
 
@@ -478,6 +495,49 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
         sourceHeight,
         outputWidth,
         outputHeight,
+        status,
+      });
+      continue;
+    }
+
+    if (nodeSource.type === "tiktok") {
+      const url = typeof nodeSource.url === "string" && nodeSource.url.length <= 800 ? nodeSource.url : null;
+      const audioMode = nodeSource.audioMode === "with_audio" || nodeSource.audioMode === "without_audio" ? nodeSource.audioMode : null;
+      const assetId = nodeSource.assetId === null ? null : cleanId(nodeSource.assetId);
+      const name = cleanName(nodeSource.name) ?? "TikTok";
+      const durationSeconds = nodeSource.durationSeconds === null || nodeSource.durationSeconds === undefined
+        ? null
+        : typeof nodeSource.durationSeconds === "number" && Number.isFinite(nodeSource.durationSeconds) && nodeSource.durationSeconds >= 0
+          ? nodeSource.durationSeconds
+          : null;
+      const width = nodeSource.width === null || nodeSource.width === undefined
+        ? null
+        : typeof nodeSource.width === "number" && Number.isFinite(nodeSource.width) && nodeSource.width > 0
+          ? Math.round(nodeSource.width)
+          : null;
+      const height = nodeSource.height === null || nodeSource.height === undefined
+        ? null
+        : typeof nodeSource.height === "number" && Number.isFinite(nodeSource.height) && nodeSource.height > 0
+          ? Math.round(nodeSource.height)
+          : null;
+      const status = nodeSource.status === "empty" || nodeSource.status === "resolving" || nodeSource.status === "processing" || nodeSource.status === "ready" || nodeSource.status === "failed"
+        ? nodeSource.status
+        : null;
+      if (url === null || !audioMode || !status) return null;
+      if (nodeSource.assetId !== null && !assetId) return null;
+      nodes.push({
+        id,
+        type: "tiktok",
+        x: nodeX,
+        y: nodeY,
+        url,
+        audioMode,
+        assetId,
+        name,
+        mediaKind: "video",
+        durationSeconds,
+        width,
+        height,
         status,
       });
       continue;
