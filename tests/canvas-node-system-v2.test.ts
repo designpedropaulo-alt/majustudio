@@ -87,6 +87,13 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("setNodeModelMenuOpenId(null)");
   });
 
+  it("keeps all dark-theme nodes on the same black surface", () => {
+    expect(css).toContain('html:not([data-theme="light"]) .canvasNode');
+    expect(css).toContain('background: #0b0b0c !important');
+    expect(css).toContain('.canvasNodeGeneration');
+    expect(css).toContain('.canvasNodeResult');
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
