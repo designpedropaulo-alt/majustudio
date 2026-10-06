@@ -323,10 +323,24 @@ function videoConfig(snapshot: WorkspaceSnapshot): WorkspaceVideoConfig {
   };
 }
 
+async function createProviderMediaUrl(
+  env: Bindings,
+  origin: string,
+  asset: LibraryRow,
+) {
+  const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO provider_media_tokens(token,asset_id,r2_key,mime_type,expires_at,created_at) VALUES(?1,?2,?3,?4,?5,?6)",
+  ).bind(token,asset.id,asset.r2_key,asset.mime_type,expiresAt,new Date().toISOString()).run();
+  return `${origin}/provider-media/${token}`;
+}
+
 async function videoInputFromAsset(
   env: Bindings,
   assetId: string,
   mediaKind: "image" | "video",
+  origin: string,
 ): Promise<WorkspaceVideoInput> {
   const asset = await loadLibraryAsset(env.DB, assetId);
   if (!asset) throw new Error("video_reference_not_found");
@@ -341,6 +355,7 @@ async function videoInputFromAsset(
     mimeType: asset.mime_type.split(";")[0],
     durationSeconds: asset.duration_seconds,
     bytes: new Uint8Array(await object.arrayBuffer()),
+    publicUrl: await createProviderMediaUrl(env, origin, asset),
   };
 }
 
@@ -348,6 +363,7 @@ async function buildVideoInputs(
   env: Bindings,
   snapshot: WorkspaceSnapshot,
   sourceNodeId: string,
+  origin: string,
 ) {
   const base = await buildInputs(env, snapshot, sourceNodeId);
   const mediaNodes = expandReferenceNodes(snapshot, sourceNodeId)
@@ -370,11 +386,13 @@ async function buildVideoInputs(
     ? videoNode.type === "asset" ? videoNode.assetId : videoNode.type === "result" ? videoNode.libraryAssetId : videoNode.assetId
     : null;
   let anchor: WorkspaceVideoInput | null = imageAssetId
-    ? await videoInputFromAsset(env, imageAssetId, "image")
+    ? await videoInputFromAsset(env, imageAssetId, "image", origin)
     : null;
 
   if (!anchor && base.providerReferences.length) {
     const reference = base.providerReferences[0];
+    const asset = await loadLibraryAsset(env.DB, reference.assetId);
+    if (!asset) throw new Error("video_reference_not_found");
     anchor = {
       assetId: reference.assetId,
       name: reference.name,
@@ -382,6 +400,7 @@ async function buildVideoInputs(
       mimeType: reference.mimeType,
       durationSeconds: null,
       bytes: reference.bytes,
+      publicUrl: await createProviderMediaUrl(env, origin, asset),
     };
   }
 
@@ -399,7 +418,7 @@ async function buildVideoInputs(
   }
 
   if (videoNode && videoAssetId) {
-    const video = await videoInputFromAsset(env, videoAssetId, "video");
+    const video = await videoInputFromAsset(env, videoAssetId, "video", origin);
     inputs.push(video);
     const asset = await loadLibraryAsset(env.DB, videoAssetId);
     references.push({
@@ -717,12 +736,13 @@ async function startVideoGeneration(
   projectId: string,
   snapshot: WorkspaceSnapshot,
   sourceNode: WorkspaceGenerationNode,
+  origin: string,
 ) {
   if (env.ENABLE_PAID_VIDEO_PROVIDER !== "true" || !env.POYO_API_KEY?.trim()) {
     throw new Error("video_provider_not_ready");
   }
 
-  const context = await buildVideoInputs(env,snapshot,sourceNode.id);
+  const context = await buildVideoInputs(env,snapshot,sourceNode.id,origin);
   const config = videoConfig(snapshot);
   const prompt = `${sourceNode.prompt.trim()}${context.referenceTextPrompt}${context.identityPrompt}`;
   const hasSourceVideo = context.inputs.some((item) => item.mediaKind === "video");
@@ -852,7 +872,7 @@ workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) 
 
   if (sourceNode.generationKind === "video") {
     try {
-      const rows = await startVideoGeneration(c.env,projectId,snapshot,sourceNode);
+      const rows = await startVideoGeneration(c.env,projectId,snapshot,sourceNode,new URL(c.req.url).origin);
       return c.json({ sourceNodeId: sourceNode.id,jobs: rows.map(jobDto) },202);
     } catch (error) {
       const code = error instanceof Error ? error.message : "video_generation_failed";
