@@ -53,6 +53,7 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(catalog).not.toContain("for (const asset of resources.assets)");
     expect(catalog).not.toContain("for (const reference of resources.references)");
     expect(runtime).toContain('const allowed = ["DNA Maju", "Resultados"]');
+    expect(runtime).toContain("if (resultsButton) resultsButton.click()");
     expect(exposure).toContain("categories.includes(currentCat)");
     expect(exposure).toContain("paintResourcePreview");
     expect(exposure).toContain("getSelectedAsset()");
