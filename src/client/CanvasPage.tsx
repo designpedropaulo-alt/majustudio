@@ -1525,27 +1525,25 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 )}
 
                 {node.type !== "generation" && (
-                <div className="canvasNodeLabel">
-                  <strong>
-                    {node.type === "generation" ? "Criação"
-                      : node.type === "dna" ? node.name
-                      : node.type === "text" ? "Texto"
-                      : node.type === "references" ? node.name
-                      : node.type === "upload" ? node.name
-                      : node.name}
-                  </strong>
-                  <small>
-                    {node.type === "dna" ? "Identidade canônica"
-                      : node.type === "asset" ? (node.mediaKind === "video" ? "Vídeo · Biblioteca" : "Imagem · Biblioteca")
-                      : node.type === "upload" ? (node.assetId ? "Upload conectado à Biblioteca" : "Aguardando arquivo")
-                      : node.type === "text" ? "Contexto textual"
-                      : node.type === "references" ? "Grupo de referências"
-                      : node.type === "generation" ? `${node.jobIds.length || state.settings.quantity} saída(s)`
-                      : node.mediaKind === "video" && node.durationSeconds
-                        ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
-                        : "Resultado salvo na Biblioteca"}
-                  </small>
-                </div>
+                  <div className="canvasNodeLabel">
+                    <strong>
+                      {node.type === "dna" ? node.name
+                        : node.type === "text" ? "Texto"
+                        : node.type === "references" ? node.name
+                        : node.type === "upload" ? node.name
+                        : node.name}
+                    </strong>
+                    <small>
+                      {node.type === "dna" ? "Identidade canônica"
+                        : node.type === "asset" ? (node.mediaKind === "video" ? "Vídeo · Biblioteca" : "Imagem · Biblioteca")
+                        : node.type === "upload" ? (node.assetId ? "Upload conectado à Biblioteca" : "Aguardando arquivo")
+                        : node.type === "text" ? "Contexto textual"
+                        : node.type === "references" ? "Grupo de referências"
+                        : node.mediaKind === "video" && node.durationSeconds
+                          ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
+                          : "Resultado salvo na Biblioteca"}
+                    </small>
+                  </div>
                 )}
               </article>
             );
