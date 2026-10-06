@@ -518,9 +518,10 @@ function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRunti
       if (!(event.target as Element | null)?.closest?.("[data-v42-choice-menu],.v42SelectButton")) closeChoiceMenu();
       return;
     }
+    const targetElement = event.target as Element | null;
     const target = event.target as Node | null;
     if (target && panel.contains(target)) return;
-    if ((event.target as Element | null)?.closest?.(".modeBtn,.nodeSettingsBtn")) return;
+    if (targetElement?.closest?.("[data-v42-choice-menu],.v42SelectButton,.modeBtn,.nodeSettingsBtn")) return;
     closeRealSettings();
   }, true);
 }
