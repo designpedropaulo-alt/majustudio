@@ -176,8 +176,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [uploadReferenceGroupId, setUploadReferenceGroupId] = useState<string | null>(null);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [dna, setDna] = useState<DnaProfile | null>(null);
-  const [resourceLoading, setResourceLoading] = useState(false);
-  const [resourceError, setResourceError] = useState("");
+  const [, setResourceLoading] = useState(false);
+  const [, setResourceError] = useState("");
   const [generationSubmitting, setGenerationSubmitting] = useState(false);
   const [generationError, setGenerationError] = useState("");
   const [hydrated, setHydrated] = useState(false);
