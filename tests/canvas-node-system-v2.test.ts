@@ -106,6 +106,12 @@ describe("Canvas node system v2", () => {
     expect(css).toContain("stroke-dasharray: none");
   });
 
+  it("keeps generation model dropdown on the neutral black palette", () => {
+    expect(css).toContain("neutral-black approved model dropdown");
+    expect(css).toContain("background: #0b0b0c !important");
+    expect(css).toContain("background: #1a1a1d !important");
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
