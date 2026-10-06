@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import type { DnaAuthorityGroup } from "../shared/dna";
-import type { GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
+import type { GenerationKind, GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
 import type { GenerationJobStatus, GenerationRequest } from "../shared/generation-execution";
 import { DEFAULT_IMAGE_GENERATION_CONFIG, parseImageGenerationConfig, type ImageGenerationConfig } from "../shared/image-generation-config";
+import { DEFAULT_MOTION_VIDEO_CONFIG } from "../shared/video-generation-config";
 import {
   normalizeWorkspaceSnapshot,
   type WorkspaceGenerationNode,
@@ -16,6 +17,13 @@ import {
   type WorkspaceImageReference,
   type WorkspaceImageOutput,
 } from "./workspace-image-provider";
+import {
+  pollWorkspaceVideo,
+  submitWorkspaceVideo,
+  type WorkspaceVideoConfig,
+  type WorkspaceVideoInput,
+  type WorkspaceVideoOutput,
+} from "./workspace-video-provider";
 
 type Bindings = {
   DB: D1Database;
@@ -23,6 +31,7 @@ type Bindings = {
   POYO_API_KEY?: string;
   POYO_BASE_URL?: string;
   ENABLE_PAID_IMAGE_PROVIDER?: string;
+  ENABLE_PAID_VIDEO_PROVIDER?: string;
 };
 
 type WorkspaceRow = { snapshot_json: string };
@@ -31,7 +40,7 @@ type JobRow = {
   project_id: string;
   preflight_id: string;
   source_node_id: string;
-  kind: "image";
+  kind: GenerationKind;
   status: GenerationJobStatus;
   request_json: string;
   provider_key: string | null;
@@ -54,7 +63,14 @@ type ResultRow = {
   height: number | null;
   created_at: string;
 };
-type LibraryRow = { id: string; name: string; r2_key: string; mime_type: string; size_bytes: number };
+type LibraryRow = {
+  id: string;
+  name: string;
+  r2_key: string;
+  mime_type: string;
+  size_bytes: number;
+  duration_seconds: number | null;
+};
 type DnaRow = { traits_json: string; rules_json: string; identity_board_asset_id: string | null };
 type AuthorityRow = { group_key: DnaAuthorityGroup; asset_id: string };
 
@@ -74,7 +90,7 @@ function jobDto(row: JobRow) {
   };
 }
 
-function resultDto(row: ResultRow & { library_asset_id?: string | null }) {
+function resultDto(row: ResultRow & { library_asset_id?: string | null; duration_seconds?: number | null }) {
   return {
     id: row.id,
     jobId: row.job_id,
@@ -83,7 +99,8 @@ function resultDto(row: ResultRow & { library_asset_id?: string | null }) {
     resultNodeId: row.result_node_id,
     libraryAssetId: row.library_asset_id ?? null,
     mimeType: row.mime_type,
-    mediaKind: "image" as const,
+    mediaKind: row.mime_type.startsWith("video/") ? "video" as const : "image" as const,
+    durationSeconds: row.duration_seconds ?? null,
     sizeBytes: row.size_bytes,
     width: row.width,
     height: row.height,
@@ -105,7 +122,7 @@ async function saveWorkspace(db: D1Database, projectId: string, snapshot: Worksp
 }
 
 async function loadLibraryAsset(db: D1Database, assetId: string) {
-  return db.prepare("SELECT id,name,r2_key,mime_type,size_bytes FROM library_assets WHERE id=?1")
+  return db.prepare("SELECT id,name,r2_key,mime_type,size_bytes,duration_seconds FROM library_assets WHERE id=?1")
     .bind(assetId).first<LibraryRow>();
 }
 
@@ -230,6 +247,115 @@ function imageConfig(snapshot: WorkspaceSnapshot): ImageGenerationConfig {
   };
 }
 
+function videoConfig(snapshot: WorkspaceSnapshot): WorkspaceVideoConfig {
+  return {
+    resolution: snapshot.settings.video.resolution,
+    durationSeconds: snapshot.settings.video.durationSeconds,
+    movement: snapshot.settings.video.movement,
+  };
+}
+
+async function videoInputFromAsset(
+  env: Bindings,
+  assetId: string,
+  mediaKind: "image" | "video",
+): Promise<WorkspaceVideoInput> {
+  const asset = await loadLibraryAsset(env.DB, assetId);
+  if (!asset) throw new Error("video_reference_not_found");
+  const object = await env.MEDIA.get(asset.r2_key);
+  if (!object) throw new Error("video_reference_blob_not_found");
+  const max = mediaKind === "image" ? 10 * 1024 * 1024 : 40 * 1024 * 1024;
+  if (!object.size || object.size > max) throw new Error(`video_reference_invalid_${mediaKind}_size`);
+  return {
+    assetId: asset.id,
+    name: asset.name,
+    mediaKind,
+    mimeType: asset.mime_type.split(";")[0],
+    durationSeconds: asset.duration_seconds,
+    bytes: new Uint8Array(await object.arrayBuffer()),
+  };
+}
+
+async function buildVideoInputs(
+  env: Bindings,
+  snapshot: WorkspaceSnapshot,
+  sourceNodeId: string,
+) {
+  const base = await buildInputs(env, snapshot, sourceNodeId);
+  const incoming = snapshot.edges.filter((edge) => edge.target === sourceNodeId && edge.role === "reference");
+  const assetNodes = incoming
+    .map((edge) => snapshot.nodes.find((node) => node.id === edge.source && node.type === "asset"))
+    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" }> => Boolean(node && node.type === "asset"));
+
+  const imageNode = assetNodes.find((node) => node.mediaKind === "image");
+  const videoNode = assetNodes.find((node) => node.mediaKind === "video");
+  let anchor: WorkspaceVideoInput | null = imageNode
+    ? await videoInputFromAsset(env, imageNode.assetId, "image")
+    : null;
+
+  if (!anchor && base.providerReferences.length) {
+    const reference = base.providerReferences[0];
+    anchor = {
+      assetId: reference.assetId,
+      name: reference.name,
+      mediaKind: "image",
+      mimeType: reference.mimeType,
+      durationSeconds: null,
+      bytes: reference.bytes,
+    };
+  }
+
+  if (!anchor) throw new Error("video_anchor_image_required");
+
+  const inputs: WorkspaceVideoInput[] = [anchor];
+  const references = [...base.references];
+
+  if (imageNode) {
+    const existing = references.find((reference) => reference.assetId === imageNode.assetId);
+    if (existing) existing.role = "anchor";
+  } else {
+    const existing = references.find((reference) => reference.assetId === anchor.assetId);
+    if (existing) existing.role = "anchor";
+  }
+
+  if (videoNode) {
+    const video = await videoInputFromAsset(env, videoNode.assetId, "video");
+    inputs.push(video);
+    const asset = await loadLibraryAsset(env.DB, videoNode.assetId);
+    references.push({
+      sourceId: videoNode.id,
+      sourceKind: "workspace_asset",
+      role: "source",
+      assetId: videoNode.assetId,
+      text: null,
+      name: videoNode.name,
+      mediaKind: "video",
+      mimeType: asset?.mime_type ?? null,
+      sizeBytes: asset?.size_bytes ?? null,
+      durationSeconds: asset?.duration_seconds ?? null,
+    });
+  }
+
+  return {
+    ...base,
+    references,
+    inputs,
+    sourceVideoDurationSeconds: videoNode
+      ? inputs.find((item) => item.mediaKind === "video")?.durationSeconds ?? null
+      : null,
+  };
+}
+
+type WorkspaceVideoRequest = GenerationRequest & {
+  workspaceVideoConfig: WorkspaceVideoConfig;
+  workspaceVideoProvider: {
+    providerKey: "poyo-kling-image-to-video" | "poyo-kling-motion-control";
+    providerModel: string;
+    estimatedCredits: number;
+    durationSeconds: number | null;
+  };
+};
+
 async function patchGenerationNode(
   db: D1Database,
   projectId: string,
@@ -275,6 +401,23 @@ function parseRequest(row: JobRow) {
     const request = JSON.parse(row.request_json) as GenerationRequest;
     const config = parseImageGenerationConfig(request.imageGenerationConfig ?? request.preflight.imageGenerationConfig);
     return config ? { request, config } : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseVideoRequest(row: JobRow) {
+  try {
+    const request = JSON.parse(row.request_json) as WorkspaceVideoRequest;
+    const config = request.workspaceVideoConfig;
+    const provider = request.workspaceVideoProvider;
+    if (!config || !provider) return null;
+    if (config.resolution !== "720p" && config.resolution !== "1080p") return null;
+    if (config.durationSeconds !== 5 && config.durationSeconds !== 10) return null;
+    if (!["subtle","natural","dynamic"].includes(config.movement)) return null;
+    if (provider.providerKey !== "poyo-kling-image-to-video" && provider.providerKey !== "poyo-kling-motion-control") return null;
+    if (typeof provider.providerModel !== "string" || !provider.providerModel) return null;
+    return { request, config, provider };
   } catch {
     return null;
   }
@@ -332,12 +475,117 @@ async function finalizeResult(env: Bindings, row: JobRow, request: GenerationReq
     libraryAssetId,
     name,
     mediaKind: "image",
+    durationSeconds: null,
     jobId: row.id,
   });
   await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
 }
 
+async function finalizeVideoResult(
+  env: Bindings,
+  row: JobRow,
+  request: WorkspaceVideoRequest,
+  output: WorkspaceVideoOutput,
+) {
+  const resultId = `result-${row.id}`;
+  const resultNodeId = `result-node-${row.id}`;
+  const libraryAssetId = `generation-${row.id}`;
+  const finishedAt = new Date().toISOString();
+  const name = request.prompt.trim().replace(/\s+/g, " ").slice(0, 120) || "Vídeo gerado";
+  const r2Key = `generation-results/${row.project_id}/${row.id}/${resultId}.mp4`;
+  await env.MEDIA.put(r2Key, output.bytes, { httpMetadata: { contentType: output.mimeType } });
+
+  const metadata = {
+    ...output.metadata,
+    workspaceVideoConfig: request.workspaceVideoConfig,
+    providerKey: request.workspaceVideoProvider.providerKey,
+  };
+
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO generation_results(
+        id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at
+      ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,NULL,NULL,?9,?10)`,
+    ).bind(resultId,row.id,row.project_id,row.source_node_id,resultNodeId,r2Key,output.mimeType,output.bytes.byteLength,JSON.stringify(metadata),finishedAt),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO library_assets(
+        id,name,kind,identity_variant,identity_role,mime_type,size_bytes,duration_seconds,r2_key,created_at,favorite,source_type,source_ref
+      ) VALUES(?1,?2,'video',NULL,NULL,?3,?4,?5,?6,?7,0,'generated',?8)`,
+    ).bind(libraryAssetId,name,output.mimeType,output.bytes.byteLength,output.durationSeconds,r2Key,finishedAt,resultId),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO generation_provenance(
+        result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at
+      ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
+    ).bind(
+      resultId,
+      JSON.stringify(request),
+      JSON.stringify(request.preflight),
+      request.preflight.dna ? JSON.stringify(request.preflight.dna) : null,
+      JSON.stringify(request.preflight.references),
+      request.workspaceVideoProvider.providerKey,
+      request.workspaceVideoProvider.providerModel,
+      JSON.stringify(request.workspaceVideoConfig),
+      finishedAt,
+    ),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO generation_result_lineage(child_result_id,parent_result_id,relation,created_at) VALUES(?1,NULL,'generated',?2)",
+    ).bind(resultId,finishedAt),
+    env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2,error_code=NULL WHERE id=?1")
+      .bind(row.id,finishedAt),
+  ]);
+
+  const snapshot = await loadWorkspace(env.DB,row.project_id);
+  const source = snapshot?.nodes.find((node) => node.id === row.source_node_id && node.type === "generation");
+  const resultIndex = source?.type === "generation" ? source.jobIds.indexOf(row.id) : 0;
+  await appendResultNode(env.DB,row.project_id,row.source_node_id,{
+    id: resultNodeId,
+    type: "result",
+    x: (source?.x ?? 160) + 280 + Math.max(0,resultIndex) * 34,
+    y: (source?.y ?? 120) + Math.max(0,resultIndex) * 36,
+    resultId,
+    libraryAssetId,
+    name,
+    mediaKind: "video",
+    durationSeconds: output.durationSeconds,
+    jobId: row.id,
+  });
+  await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+}
+
+async function refreshVideoJob(env: Bindings, row: JobRow) {
+  if (row.status !== "running" || !row.provider_task_id) return row;
+  const parsed = parseVideoRequest(row);
+  if (!parsed) {
+    const now = new Date().toISOString();
+    await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code='invalid_video_generation_request',finished_at=?2 WHERE id=?1")
+      .bind(row.id,now).run();
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    return null;
+  }
+
+  const poll = await pollWorkspaceVideo(env,row.provider_task_id,{
+    providerKey: parsed.provider.providerKey,
+    providerModel: parsed.provider.providerModel,
+    estimatedCredits: parsed.provider.estimatedCredits,
+    durationSeconds: parsed.provider.durationSeconds,
+  });
+  if (poll.status === "pending") return row;
+  if (poll.status === "failed") {
+    const now = new Date().toISOString();
+    await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1")
+      .bind(row.id,poll.errorCode,now).run();
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    return null;
+  }
+
+  await finalizeVideoResult(env,row,parsed.request,poll.output);
+  return null;
+}
+
 async function refreshJob(env: Bindings, row: JobRow) {
+  if (row.kind === "video_animate" || row.kind === "video_replicate") {
+    return refreshVideoJob(env,row);
+  }
   if (row.status !== "running" || !row.provider_task_id) return row;
   if (row.cancel_requested === 1) {
     const now = new Date().toISOString();
@@ -370,15 +618,136 @@ async function refreshJob(env: Bindings, row: JobRow) {
   return null;
 }
 
+async function startVideoGeneration(
+  env: Bindings,
+  projectId: string,
+  snapshot: WorkspaceSnapshot,
+  sourceNode: WorkspaceGenerationNode,
+) {
+  if (env.ENABLE_PAID_VIDEO_PROVIDER !== "true" || !env.POYO_API_KEY?.trim()) {
+    throw new Error("video_provider_not_ready");
+  }
+
+  const context = await buildVideoInputs(env,snapshot,sourceNode.id);
+  const config = videoConfig(snapshot);
+  const prompt = `${sourceNode.prompt.trim()}${context.identityPrompt}`;
+  const hasSourceVideo = context.inputs.some((item) => item.mediaKind === "video");
+  const kind: GenerationKind = hasSourceVideo ? "video_replicate" : "video_animate";
+  const preflightId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const preflight: GenerationPreflightSnapshot = {
+    version: 1,
+    id: preflightId,
+    projectId,
+    sourceNodeId: sourceNode.id,
+    kind,
+    prompt,
+    controls: {
+      composition: "preserve",
+      clothes: "preserve",
+      scene: "preserve",
+      identity: context.dna ? "maju" : "free",
+    },
+    videoGenerationConfig: kind === "video_replicate"
+      ? {
+          ...DEFAULT_MOTION_VIDEO_CONFIG,
+          resolution: config.resolution,
+          characterOrientation: "video",
+        }
+      : undefined,
+    references: context.references,
+    dna: context.dna,
+    ready: true,
+    issues: [],
+    provider: null,
+    createdAt: now,
+  };
+
+  await env.DB.prepare(
+    "INSERT INTO generation_preflights(id,project_id,source_node_id,kind,ready,snapshot_json,created_at) VALUES(?1,?2,?3,?4,1,?5,?6)",
+  ).bind(preflightId,projectId,sourceNode.id,kind,JSON.stringify(preflight),now).run();
+
+  const jobIds: string[] = [];
+  for (let index = 0; index < snapshot.settings.quantity; index += 1) {
+    const jobId = crypto.randomUUID();
+    const baseRequest: GenerationRequest = {
+      version: 1,
+      projectId,
+      preflightId,
+      sourceNodeId: sourceNode.id,
+      kind,
+      prompt,
+      preflight,
+      videoGenerationConfig: preflight.videoGenerationConfig,
+    };
+
+    await env.DB.prepare(
+      `INSERT INTO generation_jobs(
+        id,project_id,preflight_id,source_node_id,kind,status,idempotency_key,request_json,provider_key,error_code,created_at
+      ) VALUES(?1,?2,?3,?4,?5,'queued',?6,?7,NULL,NULL,?8)`,
+    ).bind(
+      jobId,
+      projectId,
+      preflightId,
+      sourceNode.id,
+      kind,
+      `workspace:${sourceNode.id}:${index}`,
+      JSON.stringify(baseRequest),
+      now,
+    ).run();
+    jobIds.push(jobId);
+
+    try {
+      const submitted = await submitWorkspaceVideo(env,prompt,config,context.inputs);
+      const request: WorkspaceVideoRequest = {
+        ...baseRequest,
+        kind: submitted.generationKind,
+        workspaceVideoConfig: config,
+        workspaceVideoProvider: {
+          providerKey: submitted.providerKey,
+          providerModel: submitted.providerModel,
+          estimatedCredits: submitted.estimatedCredits,
+          durationSeconds: context.sourceVideoDurationSeconds ?? config.durationSeconds,
+        },
+      };
+      await env.DB.prepare(
+        `UPDATE generation_jobs
+         SET kind=?2,status='running',provider_key=?3,provider_task_id=?4,request_json=?5,started_at=?6
+         WHERE id=?1`,
+      ).bind(
+        jobId,
+        submitted.generationKind,
+        submitted.providerKey,
+        submitted.taskId,
+        JSON.stringify(request),
+        new Date().toISOString(),
+      ).run();
+    } catch (error) {
+      const code = error instanceof Error ? error.message.slice(0,300) : "video_generation_submit_failed";
+      await env.DB.prepare(
+        "UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1",
+      ).bind(jobId,code,new Date().toISOString()).run();
+    }
+  }
+
+  await patchGenerationNode(env.DB,projectId,sourceNode.id,{ status: "running",jobIds,errorCode: null });
+  await updateAggregateStatus(env.DB,projectId,sourceNode.id);
+
+  return (await env.DB.prepare(
+    `SELECT id,project_id,preflight_id,source_node_id,kind,status,request_json,provider_key,provider_task_id,error_code,created_at,started_at,finished_at,cancel_requested
+     FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 ORDER BY created_at ASC`,
+  ).bind(projectId,sourceNode.id).all<JobRow>()).results ?? [];
+}
+
 workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) => {
   const projectId = c.req.param("id");
   const body: { sourceNodeId?: unknown } = await c.req.json().catch(() => ({}));
-  if (typeof body.sourceNodeId !== "string" || !body.sourceNodeId.trim()) return c.json({ error: "source_node_id_required" },400);
-  if (c.env.ENABLE_PAID_IMAGE_PROVIDER !== "true" || !c.env.POYO_API_KEY?.trim()) return c.json({ error: "image_provider_not_ready" },503);
+  if (typeof body.sourceNodeId !== "string" || !body.sourceNodeId.trim()) {
+    return c.json({ error: "source_node_id_required" },400);
+  }
 
   const snapshot = await loadWorkspace(c.env.DB,projectId);
   if (!snapshot) return c.json({ error: "workspace_not_found" },404);
-  if (snapshot.settings.mode !== "image") return c.json({ error: "video_generation_not_ready" },409);
 
   const sourceNode = snapshot.nodes.find(
     (node): node is WorkspaceGenerationNode => node.id === body.sourceNodeId && node.type === "generation",
@@ -386,6 +755,21 @@ workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) 
   if (!sourceNode) return c.json({ error: "generation_node_not_found" },404);
   if (!sourceNode.prompt.trim()) return c.json({ error: "prompt_required" },400);
   if (sourceNode.jobIds.length) return c.json({ error: "generation_node_already_started" },409);
+
+  if (sourceNode.generationKind === "video") {
+    try {
+      const rows = await startVideoGeneration(c.env,projectId,snapshot,sourceNode);
+      return c.json({ sourceNodeId: sourceNode.id,jobs: rows.map(jobDto) },202);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "video_generation_failed";
+      const status = code === "video_provider_not_ready" ? 503 : 400;
+      return c.json({ error: code },status);
+    }
+  }
+
+  if (c.env.ENABLE_PAID_IMAGE_PROVIDER !== "true" || !c.env.POYO_API_KEY?.trim()) {
+    return c.json({ error: "image_provider_not_ready" },503);
+  }
 
   const { references,providerReferences,dna,identityPrompt } = await buildInputs(c.env,snapshot,sourceNode.id);
   const referenceUrls = await prepareWorkspaceImageReferences(c.env,providerReferences);
@@ -462,11 +846,12 @@ workspaceGenerationRoutes.get("/generation-jobs/:id", async (c) => {
 
   const result = await c.env.DB.prepare(
     `SELECT r.id,r.job_id,r.project_id,r.source_node_id,r.result_node_id,r.mime_type,r.size_bytes,r.width,r.height,r.created_at,
-            la.id AS library_asset_id
+            la.id AS library_asset_id,
+            la.duration_seconds AS duration_seconds
      FROM generation_results r
      LEFT JOIN library_assets la ON la.source_type='generated' AND la.source_ref=r.id
      WHERE r.job_id=?1`,
-  ).bind(row.id).first<ResultRow & { library_asset_id: string | null }>();
+  ).bind(row.id).first<ResultRow & { library_asset_id: string | null; duration_seconds: number | null }>();
 
   return c.json({ job: jobDto(row),result: result ? resultDto(result) : null });
 });

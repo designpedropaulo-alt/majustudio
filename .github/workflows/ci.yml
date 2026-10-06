@@ -58,14 +58,14 @@ jobs:
       - name: Verify protected Studio surfaces
         run: |
           base="https://majustudio.designpedropaulo.workers.dev"
-          for path in "/" "/canvas-v42-preview.html" "/api/health"; do
+          for path in "/" "/api/health"; do
             status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$base$path")"
             if [ "$status" != "302" ]; then
               echo "::error::Expected Cloudflare Access redirect for $path, got HTTP $status"
               exit 1
             fi
           done
-          echo "PASS: Studio, Canvas v42 and API remain protected by Cloudflare Access"
+          echo "PASS: Studio and API remain protected by Cloudflare Access"
 
       - name: Verify production generation configuration
         run: node scripts/production-smoke.mjs

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const roots = ["src", "public", "scripts", "tests", "vite.config.ts", "wrangler.toml", "index.html"];
+const roots = ["src", "public", "scripts", "tests", ".github", "vite.config.ts", "wrangler.toml", "index.html"];
 const forbidden = [
   ["canvas-v42", /canvas-v42/i],
   ["v42", /\bv42\b/i],
