@@ -71,13 +71,24 @@ function mediaKind(asset: LibraryAsset): "image" | "video" {
   return asset.kind === "video" || asset.mimeType.startsWith("video/") ? "video" : "image";
 }
 
+type NodeGeometry = {
+  width: number;
+  height: number;
+  in?: { x: number; y: number };
+  out?: { x: number; y: number };
+};
+
 function nodeConnectionPoint(
   node: WorkspaceNode,
   side: "in" | "out",
-  size?: { width: number; height: number },
+  geometry?: NodeGeometry,
 ) {
-  const width = size?.width ?? 210;
-  const height = size?.height ?? 240;
+  const measured = geometry?.[side];
+  if (measured) {
+    return { x: node.x + measured.x, y: node.y + measured.y };
+  }
+  const width = geometry?.width ?? 210;
+  const height = geometry?.height ?? 240;
   return {
     x: side === "out" ? node.x + width + 8 : node.x - 2,
     y: node.y + height / 2,
@@ -193,7 +204,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const stateRef = useRef(state);
-  const [nodeSizes, setNodeSizes] = useState<Record<string, { width: number; height: number }>>({});
+  const [nodeGeometries, setNodeGeometries] = useState<Record<string, NodeGeometry>>({});
 
   useEffect(() => {
     stateRef.current = state;
@@ -971,19 +982,27 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     const stage = stageRef.current;
     if (!stage) return;
     const update = () => {
-      const next: Record<string, { width: number; height: number }> = {};
+      const next: Record<string, NodeGeometry> = {};
       stage.querySelectorAll<HTMLElement>(".canvasNode[data-node-id]").forEach((element) => {
         const id = element.dataset.nodeId;
         if (!id) return;
-        next[id] = { width: element.offsetWidth, height: element.offsetHeight };
+        const input = element.querySelector<HTMLElement>(".canvasPortIn");
+        const output = element.querySelector<HTMLElement>(".canvasPortOut");
+        next[id] = {
+          width: element.offsetWidth,
+          height: element.offsetHeight,
+          in: input ? {
+            x: input.offsetLeft + input.offsetWidth / 2,
+            y: input.offsetTop + input.offsetHeight / 2,
+          } : undefined,
+          out: output ? {
+            x: output.offsetLeft + output.offsetWidth / 2,
+            y: output.offsetTop + output.offsetHeight / 2,
+          } : undefined,
+        };
       });
-      setNodeSizes((current) => {
-        const currentKeys = Object.keys(current);
-        const nextKeys = Object.keys(next);
-        if (
-          currentKeys.length === nextKeys.length &&
-          nextKeys.every((key) => current[key]?.width === next[key]?.width && current[key]?.height === next[key]?.height)
-        ) return current;
+      setNodeGeometries((current) => {
+        if (JSON.stringify(current) === JSON.stringify(next)) return current;
         return next;
       });
     };
@@ -1064,8 +1083,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
               const source = state.nodes.find((node) => node.id === edge.source);
               const target = state.nodes.find((node) => node.id === edge.target);
               if (!source || !target) return null;
-              const from = nodeConnectionPoint(source, "out", nodeSizes[source.id]);
-              const to = nodeConnectionPoint(target, "in", nodeSizes[target.id]);
+              const from = nodeConnectionPoint(source, "out", nodeGeometries[source.id]);
+              const to = nodeConnectionPoint(target, "in", nodeGeometries[target.id]);
               const bend = Math.max(34, Math.abs(to.x - from.x) * .42);
               return (
                 <path
