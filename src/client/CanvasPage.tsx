@@ -306,7 +306,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   }, [resourcesOpen]);
 
   useEffect(() => {
-    const active = state.nodes.filter(
+    if (!activeJobsKey) return;
+    const active = stateRef.current.nodes.filter(
       (node): node is WorkspaceGenerationNode =>
         node.type === "generation" &&
         node.jobIds.length > 0 &&
@@ -331,12 +332,13 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
         for (const payload of payloads) {
           if (!payload.result || !payload.result.libraryAssetId) continue;
-          if (state.nodes.some((node) => node.type === "result" && node.jobId === payload.job.id)) continue;
+          const currentState = stateRef.current;
+          if (currentState.nodes.some((node) => node.type === "result" && node.jobId === payload.job.id)) continue;
 
-          const source = state.nodes.find(
+          const source = currentState.nodes.find(
             (node): node is WorkspaceGenerationNode => node.id === generation.id && node.type === "generation",
           );
-          const resultIndex = state.nodes.filter(
+          const resultIndex = currentState.nodes.filter(
             (node) => node.type === "result" && generation.jobIds.includes(node.jobId),
           ).length;
           const value: WorkspaceResultNode = {
@@ -388,7 +390,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [state.nodes]);
+  }, [activeJobsKey]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -603,12 +605,18 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   function moveNode(event: ReactPointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     if (!drag) return;
-    const zoom = state.viewport.zoom || 1;
-    dispatch({
-      type: "moveNode",
+    const zoom = stateRef.current.viewport.zoom || 1;
+    pendingDragRef.current = {
       id: drag.id,
       x: snapWorldPixel(drag.nodeX + (event.clientX - drag.startX) / zoom, zoom),
       y: snapWorldPixel(drag.nodeY + (event.clientY - drag.startY) / zoom, zoom),
+    };
+    if (dragFrameRef.current !== null) return;
+    dragFrameRef.current = window.requestAnimationFrame(() => {
+      dragFrameRef.current = null;
+      const pending = pendingDragRef.current;
+      if (!pending) return;
+      dispatch({ type: "moveNode", ...pending });
     });
   }
 
@@ -634,10 +642,16 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   function moveCanvas(event: ReactPointerEvent<HTMLElement>) {
     const pan = panRef.current;
     if (!pan) return;
-    dispatch({
-      type: "setViewport",
+    pendingPanRef.current = {
       x: snapScreenPixel(pan.viewportX + event.clientX - pan.startX),
       y: snapScreenPixel(pan.viewportY + event.clientY - pan.startY),
+    };
+    if (panFrameRef.current !== null) return;
+    panFrameRef.current = window.requestAnimationFrame(() => {
+      panFrameRef.current = null;
+      const pending = pendingPanRef.current;
+      if (!pending) return;
+      dispatch({ type: "setViewport", ...pending });
     });
   }
 
