@@ -151,6 +151,14 @@ describe("Canvas node system v2", () => {
     expect(css).toContain(".canvasNodeGeneration");
   });
 
+  it("supports smooth Mac trackpad pan and pinch zoom", () => {
+    expect(page).toContain("handleCanvasWheel");
+    expect(page).toContain("onWheel={handleCanvasWheel}");
+    expect(page).toContain("event.ctrlKey");
+    expect(page).toContain("requestAnimationFrame");
+    expect(page).toContain("wheelPanRef");
+  });
+
   it("throttles drag/pan and keeps loaded content visible", () => {
     expect(page).toContain("requestAnimationFrame");
     expect(page).toContain("activeJobsKey");
