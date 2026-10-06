@@ -59,7 +59,7 @@ async function run(env: Bindings, jobId: string, request: GenerationRequest) {
   let libraryKey: string | null = null;
 
   try {
-    const inputs = provider.key === "mock-image-v1" ? { references: [] } : { references: await loadReferenceInputs(env, request.preflight) };
+    const inputs = { references: await loadReferenceInputs(env, request.preflight) };
     const output = await provider.generate(request, inputs);
     const actualCredits = typeof output.metadata.actualCredits === "number" ? output.metadata.actualCredits : null;
     const resultMetadata = { ...output.metadata, providerKey: provider.key, imageGenerationConfig, estimatedCredits, actualCredits };
