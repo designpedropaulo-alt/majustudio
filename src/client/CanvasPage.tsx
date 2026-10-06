@@ -24,6 +24,9 @@ import type {
   WorkspaceAssetNode,
   WorkspaceEdge,
   WorkspaceGenerationNode,
+  WorkspaceReferenceGroupNode,
+  WorkspaceTextNode,
+  WorkspaceUploadNode,
   WorkspaceNode,
   WorkspaceResultNode,
   WorkspaceSnapshot,
@@ -43,7 +46,7 @@ type Props = {
   onTheme: () => void;
 };
 
-type ResourceTab = "library" | "dna";
+type ResourceTab = "nodes" | "library" | "dna";
 type DragState = { id: string; startX: number; startY: number; nodeX: number; nodeY: number };
 type PanState = { startX: number; startY: number; viewportX: number; viewportY: number };
 type ModelMenu = "image" | "video" | null;
@@ -127,7 +130,10 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState<ModelMenu>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [resourceTab, setResourceTab] = useState<ResourceTab>("library");
+  const [resourceTab, setResourceTab] = useState<ResourceTab>("nodes");
+  const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
+  const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
+  const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [dna, setDna] = useState<DnaProfile | null>(null);
   const [resourceLoading, setResourceLoading] = useState(false);
@@ -140,6 +146,26 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [providerCreditsState, setProviderCreditsState] = useState<"loading" | "ready" | "error">("loading");
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<PanState | null>(null);
+  const dragFrameRef = useRef<number | null>(null);
+  const panFrameRef = useRef<number | null>(null);
+  const pendingDragRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
+  const stateRef = useRef(state);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  const activeJobsKey = useMemo(() => state.nodes
+    .filter((node): node is WorkspaceGenerationNode =>
+      node.type === "generation" &&
+      node.jobIds.length > 0 &&
+      (node.status === "queued" || node.status === "running")
+    )
+    .map((node) => `${node.id}:${node.status}:${node.jobIds.join(",")}`)
+    .join("|"), [state.nodes]);
 
   const hasVideoSource = state.nodes.some((node) => isReusableMediaNode(node) && node.mediaKind === "video");
   const sourceVideoDuration = state.nodes.find(
