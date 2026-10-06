@@ -8,16 +8,15 @@ import "./styles.css";
 import "./projects.css";
 
 type Theme = "light" | "dark";
-type Page = "home" | "projects" | "library" | "dna" | "canvas";
+type Page = "home" | "projects" | "library" | "dna";
 type ProjectModal = { mode: "create" } | { mode: "rename"; project: Project } | null;
 type ProjectFilter = "all" | "recent";
 type ProjectSort = "updated-desc" | "created-desc" | "name-asc" | "name-desc";
-type StoredNavigation = { page: Page; projectId: string | null };
+type StoredNavigation = { page: Page };
 type ProjectPreview = { url: string; mediaKind: "image" | "video" };
 
 const NAVIGATION_KEY = "majustudio-navigation-v1";
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const V42_BACK_MESSAGE = "majustudio:v42-back";
 
 export function sortProjects(projects: Project[], sort: ProjectSort) {
   return [...projects].sort((a, b) => {
@@ -43,39 +42,12 @@ async function createProject(name: string): Promise<Project> {
 function readStoredNavigation(): StoredNavigation {
   try {
     const parsed = JSON.parse(localStorage.getItem(NAVIGATION_KEY) || "null") as Partial<StoredNavigation> | null;
-    const allowed: Page[] = ["home", "projects", "library", "dna", "canvas"];
+    const allowed: Page[] = ["home", "projects", "library", "dna"];
     const page = parsed && allowed.includes(parsed.page as Page) ? parsed.page as Page : "home";
-    return { page, projectId: typeof parsed?.projectId === "string" ? parsed.projectId : null };
+    return { page };
   } catch {
-    return { page: "home", projectId: null };
+    return { page: "home" };
   }
-}
-
-function CanvasV42Frame({ projectId, onExit }: { projectId: string; onExit: () => void }) {
-  const src = useMemo(() => {
-    const target = new URL("/canvas-v42-preview.html", window.location.origin);
-    target.searchParams.set("projectId", projectId);
-    target.searchParams.set("embedded", "1");
-    return `${target.pathname}${target.search}`;
-  }, [projectId]);
-
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.type !== V42_BACK_MESSAGE) return;
-      onExit();
-    };
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, [onExit]);
-
-  return (
-    <iframe
-      title="Canvas v42"
-      src={src}
-      style={{ display: "block", width: "100vw", height: "100vh", border: 0, background: "#000" }}
-    />
-  );
 }
 
 function App() {
@@ -83,7 +55,6 @@ function App() {
     localStorage.getItem("majustudio-theme") === "dark" ? "dark" : "light"
   );
   const [page, setPage] = useState<Page>("home");
-  const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [navigationReady, setNavigationReady] = useState(false);
 
   useEffect(() => {
@@ -93,43 +64,26 @@ function App() {
 
   useEffect(() => {
     const stored = readStoredNavigation();
-    if (stored.page === "canvas") {
-      setPage("home");
-      setActiveProject(null);
-    } else {
-      setPage(stored.page);
-    }
+    setPage(stored.page);
     setNavigationReady(true);
   }, []);
 
   useEffect(() => {
     if (!navigationReady) return;
-    const next: StoredNavigation = {
-      page: page === "canvas" && !activeProject ? "projects" : page,
-      projectId: page === "canvas" ? activeProject?.id ?? null : null,
-    };
-    localStorage.setItem(NAVIGATION_KEY, JSON.stringify(next));
-  }, [activeProject, navigationReady, page]);
+    localStorage.setItem(NAVIGATION_KEY, JSON.stringify({ page } satisfies StoredNavigation));
+  }, [navigationReady, page]);
 
   const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
-  const openProject = (project: Project) => {
-    setActiveProject(project);
-    setPage("canvas");
+  const openProject = (_project: Project) => {
+    setPage("projects");
   };
-  const createBlankCanvas = async () => {
-    const project = await createProject("Nova tela");
-    openProject(project);
-  };
-  const leaveCanvas = () => {
-    setActiveProject(null);
+  const createBlankProject = async () => {
+    await createProject("Novo projeto");
     setPage("projects");
   };
 
   if (!navigationReady) return null;
 
-  if (page === "canvas" && activeProject) {
-    return <CanvasV42Frame projectId={activeProject.id} onExit={leaveCanvas} />;
-  }
 
   return (
     <div className="shell">
@@ -137,10 +91,7 @@ function App() {
         theme={theme}
         page={page}
         onTheme={toggleTheme}
-        onPage={(next) => {
-          setActiveProject(null);
-          setPage(next);
-        }}
+        onPage={(next) => setPage(next)}
       />
 
       {page === "home" && (
@@ -149,7 +100,7 @@ function App() {
           onLibrary={() => setPage("library")}
           onDna={() => setPage("dna")}
           onOpenProject={openProject}
-          onNewCanvas={createBlankCanvas}
+          onNewCanvas={createBlankProject}
         />
       )}
       {page === "projects" && <ProjectsPage onOpen={openProject} />}

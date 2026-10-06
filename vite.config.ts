@@ -4,17 +4,4 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  build: {
-    rollupOptions: {
-      input: {
-        app: "index.html",
-        "croqui-runtime": "src/client/canvas-v42/croqui/bootstrap.ts",
-      },
-      output: {
-        entryFileNames: (chunk) => chunk.name === "croqui-runtime"
-          ? "assets/croqui-runtime.js"
-          : "assets/[name]-[hash].js",
-      },
-    },
-  },
 });
