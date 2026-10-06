@@ -12,7 +12,6 @@ import {
   type DnaAuthorityGroup,
   type DnaAuthorityIds,
 } from "../shared/dna";
-import { drainStorageCleanupQueue, queueStorageCleanup } from "./storage-cleanup";
 
 type Bindings = {
   DB: D1Database;
@@ -59,8 +58,6 @@ type DnaHistoryRow = {
   id: string;
   created_at: string;
 };
-
-type R2KeyRow = { r2_key: string };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -232,16 +229,8 @@ app.delete("/api/projects/:id", async (c) => {
   const project = await c.env.DB.prepare("SELECT id FROM projects WHERE id = ?1").bind(projectId).first<{ id: string }>();
   if (!project) return c.json({ error: "project_not_found" }, 404);
 
-  const assets = await c.env.DB.prepare(
-    "SELECT r2_key FROM canvas_input_assets WHERE project_id = ?1"
-  ).bind(projectId).all<R2KeyRow>();
-  const now = new Date().toISOString();
-  const statements = (assets.results ?? []).map((asset) => queueStorageCleanup(c.env.DB, asset.r2_key, now));
-  statements.push(c.env.DB.prepare("DELETE FROM projects WHERE id = ?1").bind(projectId));
-
-  await c.env.DB.batch(statements);
-  await drainStorageCleanupQueue(c.env);
-  return c.json({ ok: true, queuedAssetCleanup: assets.results?.length ?? 0 });
+  await c.env.DB.prepare("DELETE FROM projects WHERE id = ?1").bind(projectId).run();
+  return c.json({ ok: true });
 });
 
 app.get("/api/dna/maju", async (c) => {

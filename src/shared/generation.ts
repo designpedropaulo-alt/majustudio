@@ -1,4 +1,3 @@
-import type { CanvasEdgeRole, CanvasImageMode, CanvasNodeKind } from "./canvas";
 import type { ImageGenerationConfig } from "./image-generation-config";
 import type { MotionVideoGenerationConfig } from "./video-generation-config";
 
@@ -8,13 +7,13 @@ export type GenerationPreflightIssue = {
   code: string;
   message: string;
   assetId?: string;
-  nodeId?: string;
+  sourceId?: string;
 };
 
 export type GenerationReferenceSnapshot = {
-  sourceNodeId: string;
-  sourceKind: CanvasNodeKind;
-  role: CanvasEdgeRole;
+  sourceId: string;
+  sourceKind: string;
+  role: string;
   assetId: string | null;
   text: string | null;
   name: string;
@@ -27,9 +26,9 @@ export type GenerationReferenceSnapshot = {
 export type GenerationPromptMentionSnapshot = {
   token: string;
   label: string;
-  sourceNodeId: string;
-  sourceKind: CanvasNodeKind;
-  role: CanvasEdgeRole;
+  sourceId: string;
+  sourceKind: string;
+  role: string;
   assetId: string | null;
 };
 
@@ -55,9 +54,9 @@ export type GenerationPreflightSnapshot = {
   prompt: string;
   promptMentions?: GenerationPromptMentionSnapshot[];
   controls: {
-    composition: Exclude<CanvasImageMode, "replace">;
-    clothes: CanvasImageMode;
-    scene: CanvasImageMode;
+    composition: "free" | "preserve";
+    clothes: "free" | "preserve";
+    scene: "free" | "preserve";
     identity: "maju" | "free";
   };
   imageGenerationConfig?: ImageGenerationConfig;

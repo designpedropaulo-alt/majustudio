@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { duplicateProject } from "./project-duplicate";
 
-type Bindings = { DB: D1Database; MEDIA: R2Bucket };
+type Bindings = { DB: D1Database };
 
 export const projectDuplicateRoutes = new Hono<{ Bindings: Bindings }>();
 

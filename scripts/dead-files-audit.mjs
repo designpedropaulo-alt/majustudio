@@ -8,8 +8,6 @@ const sourceExtensions = [".ts", ".tsx", ".mjs", ".js"];
 const sourceRoots = ["src"];
 const entrypoints = [
   "src/client/main.tsx",
-  "src/client/canvas-image-viewer.ts",
-  "src/client/canvas-v42/croqui/bootstrap.ts",
   "src/server/entry.ts",
 ];
 const sourceExempt = new Set(["src/vite-env.d.ts"]);
@@ -104,8 +102,7 @@ for (const file of sourceReachable) {
 }
 
 const indexHtml = readFileSync(join(root, "index.html"), "utf8");
-const previewHtmlPath = join(root, "public", "canvas-v42-preview.html");
-const previewHtml = existsSync(previewHtmlPath) ? readFileSync(previewHtmlPath, "utf8") : "";
+const previewHtml = "";
 for (const css of cssCandidates) {
   if (indexHtml.includes(`/${css}`) || previewHtml.includes(`/${css}`)) visitCss(css);
 }
