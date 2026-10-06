@@ -60,6 +60,9 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(exposure).toContain("getSelectedAsset()");
     expect(exposure).toContain("v42-real-preview");
     expect(exposure).toContain("objectFit='contain'");
+    expect(exposure).toContain("setResourcePreviewVisible(false)");
+    expect(exposure).toContain("child.style.visibility=visible?'':'hidden'");
+    expect(exposure).toContain("clearResourceSelection(message='')");
     expect(runtime).not.toContain('name: "DNA MAJU canônico"');
   });
 });
