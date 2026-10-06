@@ -223,11 +223,39 @@ function waitForVideoEvent(
   });
 }
 
+async function waitForDecodedVideoFrame(video: HTMLVideoElement, timeoutMs = 4_000) {
+  const withFrameCallback = video as HTMLVideoElement & {
+    requestVideoFrameCallback?: (callback: () => void) => number;
+  };
+  if (typeof withFrameCallback.requestVideoFrameCallback === "function") {
+    await Promise.race([
+      new Promise<void>((resolve) => {
+        withFrameCallback.requestVideoFrameCallback!(() => resolve());
+      }),
+      new Promise<void>((_, reject) => {
+        window.setTimeout(() => reject(new Error("frame_decode_timeout")), timeoutMs);
+      }),
+    ]);
+    return;
+  }
+  await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+}
+
 async function seekVideo(video: HTMLVideoElement, time: number) {
-  if (Math.abs(video.currentTime - time) < .015) return;
-  const pending = waitForVideoEvent(video, "seeked");
-  video.currentTime = Math.max(0, Math.min(time, Math.max(0, video.duration - .001)));
-  await pending;
+  const duration = Number.isFinite(video.duration) && video.duration > 0
+    ? video.duration
+    : video.seekable.length
+      ? video.seekable.end(video.seekable.length - 1)
+      : 0;
+  if (!duration) throw new Error("frame_invalid_video");
+
+  const nextTime = Math.max(0, Math.min(time, Math.max(0, duration - .001)));
+  if (Math.abs(video.currentTime - nextTime) >= .015) {
+    const pending = waitForVideoEvent(video, "seeked", 8_000);
+    video.currentTime = nextTime;
+    await pending;
+  }
+  await waitForDecodedVideoFrame(video, 4_000);
 }
 
 function frameScore(context: CanvasRenderingContext2D, width: number, height: number) {
@@ -266,11 +294,26 @@ async function extractBestFrame(file: File) {
   video.playsInline = true;
   video.src = url;
   video.load();
+
   try {
-    if (video.readyState < 1) await waitForVideoEvent(video, "loadedmetadata");
-    if (video.readyState < 2) await waitForVideoEvent(video, "loadeddata");
-    const duration = Number.isFinite(video.duration) ? video.duration : 0;
-    if (!duration || !video.videoWidth || !video.videoHeight) throw new Error("frame_invalid_video");
+    if (video.readyState < 1) await waitForVideoEvent(video, "loadedmetadata", 20_000);
+    if (video.readyState < 2) await waitForVideoEvent(video, "loadeddata", 20_000);
+
+    // Some MP4/MOV files report duration late or only expose it through seekable.
+    let duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    if (!duration && video.seekable.length) {
+      duration = video.seekable.end(video.seekable.length - 1);
+    }
+    if (!video.videoWidth || !video.videoHeight) throw new Error("frame_invalid_video");
+
+    // Prime Chrome/Safari's decoder before doing random seeks.
+    try {
+      await video.play();
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 120));
+      video.pause();
+    } catch {
+      // Muted local video may still refuse play() in some browser states; seeking can still work.
+    }
 
     const previewScale = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
     const sampleWidth = Math.max(48, Math.round(video.videoWidth * previewScale));
@@ -281,34 +324,76 @@ async function extractBestFrame(file: File) {
     const sampleContext = sampleCanvas.getContext("2d", { willReadFrequently: true });
     if (!sampleContext) throw new Error("frame_canvas_unavailable");
 
-    const count = Math.min(18, Math.max(8, Math.ceil(duration * 1.5)));
-    let bestTime = Math.min(duration * .5, Math.max(.05, duration - .05));
+    const safeDuration = duration > 0 ? duration : Math.max(.1, video.currentTime || .1);
+    const count = duration > 0 ? Math.min(18, Math.max(8, Math.ceil(duration * 1.5))) : 1;
+    let bestTime = duration > 0 ? Math.min(duration * .5, Math.max(.05, duration - .05)) : 0;
     let bestScore = -Infinity;
+    let decodedSamples = 0;
+
     for (let index = 0; index < count; index += 1) {
       const fraction = count === 1 ? .5 : .06 + (.88 * index) / (count - 1);
-      const time = Math.max(.01, Math.min(duration - .01, duration * fraction));
-      await seekVideo(video, time);
-      sampleContext.drawImage(video, 0, 0, sampleWidth, sampleHeight);
-      const score = frameScore(sampleContext, sampleWidth, sampleHeight);
-      if (score > bestScore) {
-        bestScore = score;
-        bestTime = time;
+      const time = duration > 0
+        ? Math.max(.01, Math.min(duration - .01, duration * fraction))
+        : 0;
+      try {
+        await seekVideo(video, time);
+        sampleContext.drawImage(video, 0, 0, sampleWidth, sampleHeight);
+        const score = frameScore(sampleContext, sampleWidth, sampleHeight);
+        decodedSamples += 1;
+        if (score > bestScore) {
+          bestScore = score;
+          bestTime = time;
+        }
+      } catch {
+        // One broken seek should not abort the entire video analysis.
       }
     }
 
-    await seekVideo(video, bestTime);
+    // If random-access seeking is flaky, fall back to a simple decodable frame.
+    if (!decodedSamples) {
+      const fallbackTimes = duration > 0
+        ? [Math.min(.1, duration * .05), duration * .5, Math.max(.01, duration - .08)]
+        : [0];
+      let recovered = false;
+      for (const time of fallbackTimes) {
+        try {
+          await seekVideo(video, time);
+          sampleContext.drawImage(video, 0, 0, sampleWidth, sampleHeight);
+          bestTime = time;
+          recovered = true;
+          break;
+        } catch {
+          // Try the next safe point.
+        }
+      }
+      if (!recovered) throw new Error("frame_no_decodable_frame");
+    }
+
+    try {
+      await seekVideo(video, bestTime);
+    } catch {
+      // Keep the last successfully decoded frame if seeking back to the winner fails.
+    }
+
     const output = document.createElement("canvas");
     output.width = video.videoWidth;
     output.height = video.videoHeight;
     const outputContext = output.getContext("2d");
     if (!outputContext) throw new Error("frame_canvas_unavailable");
     outputContext.drawImage(video, 0, 0, output.width, output.height);
+
     const blob = await new Promise<Blob>((resolve, reject) => {
       output.toBlob((value) => value ? resolve(value) : reject(new Error("frame_encode_failed")), "image/jpeg", .96);
     });
-    return { blob, timestampSeconds: bestTime, durationSeconds: duration };
+
+    return {
+      blob,
+      timestampSeconds: bestTime,
+      durationSeconds: duration > 0 ? duration : safeDuration,
+    };
   } finally {
     URL.revokeObjectURL(url);
+    video.pause();
     video.removeAttribute("src");
     video.load();
   }
@@ -981,9 +1066,11 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "failed" } });
       const code = error instanceof Error ? error.message : "frame_failed";
       setGenerationError(
-        code === "frame_video_error" || code === "frame_video_timeout"
-          ? "O navegador não conseguiu decodificar esse vídeo. Tente MP4/H.264 ou outro arquivo."
-          : "Não foi possível extrair o melhor frame desse vídeo."
+        code === "frame_video_error" || code === "frame_video_timeout" || code === "frame_decode_timeout" || code === "frame_no_decodable_frame"
+          ? "O Studio não conseguiu decodificar esse vídeo. Tente novamente; se persistir, use MP4/H.264."
+          : code === "frame_invalid_video"
+            ? "Esse arquivo abriu, mas não trouxe dimensões/duração válidas para extrair um frame."
+            : "Não foi possível extrair o melhor frame desse vídeo."
       );
     }
   }
