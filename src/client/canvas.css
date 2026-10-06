@@ -991,3 +991,21 @@
   pointer-events: auto;
   cursor: default;
 }
+
+
+.canvasGenerationCancel {
+  align-self: flex-start;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  padding: 5px 9px;
+  background: transparent;
+  color: rgba(255,255,255,.5);
+  font-size: 8px;
+  cursor: pointer;
+}
+
+.canvasGenerationCancel:hover {
+  border-color: rgba(255,255,255,.22);
+  background: rgba(255,255,255,.055);
+  color: rgba(255,255,255,.82);
+}
