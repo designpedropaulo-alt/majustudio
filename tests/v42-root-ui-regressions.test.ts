@@ -7,6 +7,7 @@ import { EMPTY_CANVAS_BOARD } from "../src/shared/canvas";
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const resourceState = fs.readFileSync("src/client/canvas-v42/croqui/resource-runtime-state.ts", "utf8");
 
 describe("v42 repeated UI regressions", () => {
   it("reuses canonical settings containers instead of replacing the Studio design", () => {
@@ -57,7 +58,7 @@ describe("v42 repeated UI regressions", () => {
     expect(exposure).not.toContain("#selector{position:relative");
     expect(settings).toContain('.node[data-type="prompt"]{height:auto!important;min-height:150px!important}');
     expect(settings).toContain("overflow-wrap:anywhere");
-    expect(runtime).toContain("withCanonicalDnaMedia");
+    expect(resourceState).toContain("withCanonicalDnaMedia");
     expect(exposure).toContain(".nodePreview.v42-real-media::before");
     expect(exposure).toContain("preview.classList.add('v42-real-media')");
     expect(exposure).toContain("z-index:2!important");
