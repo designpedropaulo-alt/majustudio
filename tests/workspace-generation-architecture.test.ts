@@ -80,7 +80,7 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).not.toContain("/api/common/upload/base64");
     expect(routes).toContain("createProviderMediaUrl");
     expect(routes).toContain("provider_media_tokens");
-    expect(providerMedia).toContain('get("/provider-media/:token"');
+    expect(providerMedia).toContain('get(["/provider-media/:token", "/provider-media/:token/:filename"]');
     expect(providerMedia).toContain("expires_at");
     expect(providerMedia).toContain("accept-ranges");
     expect(entry).toContain("providerMediaRoutes");
