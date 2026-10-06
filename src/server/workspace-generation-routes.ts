@@ -406,6 +406,23 @@ function parseRequest(row: JobRow) {
   }
 }
 
+function parseVideoRequest(row: JobRow) {
+  try {
+    const request = JSON.parse(row.request_json) as WorkspaceVideoRequest;
+    const config = request.workspaceVideoConfig;
+    const provider = request.workspaceVideoProvider;
+    if (!config || !provider) return null;
+    if (config.resolution !== "720p" && config.resolution !== "1080p") return null;
+    if (config.durationSeconds !== 5 && config.durationSeconds !== 10) return null;
+    if (!["subtle","natural","dynamic"].includes(config.movement)) return null;
+    if (provider.providerKey !== "poyo-kling-image-to-video" && provider.providerKey !== "poyo-kling-motion-control") return null;
+    if (typeof provider.providerModel !== "string" || !provider.providerModel) return null;
+    return { request, config, provider };
+  } catch {
+    return null;
+  }
+}
+
 async function finalizeResult(env: Bindings, row: JobRow, request: GenerationRequest, config: ImageGenerationConfig, output: WorkspaceImageOutput) {
   const resultId = `result-${row.id}`;
   const resultNodeId = `result-node-${row.id}`;
@@ -463,7 +480,111 @@ async function finalizeResult(env: Bindings, row: JobRow, request: GenerationReq
   await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
 }
 
+async function finalizeVideoResult(
+  env: Bindings,
+  row: JobRow,
+  request: WorkspaceVideoRequest,
+  output: WorkspaceVideoOutput,
+) {
+  const resultId = `result-${row.id}`;
+  const resultNodeId = `result-node-${row.id}`;
+  const libraryAssetId = `generation-${row.id}`;
+  const finishedAt = new Date().toISOString();
+  const name = request.prompt.trim().replace(/\s+/g, " ").slice(0, 120) || "Vídeo gerado";
+  const r2Key = `generation-results/${row.project_id}/${row.id}/${resultId}.mp4`;
+  await env.MEDIA.put(r2Key, output.bytes, { httpMetadata: { contentType: output.mimeType } });
+
+  const metadata = {
+    ...output.metadata,
+    workspaceVideoConfig: request.workspaceVideoConfig,
+    providerKey: request.workspaceVideoProvider.providerKey,
+  };
+
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO generation_results(
+        id,job_id,project_id,source_node_id,result_node_id,r2_key,mime_type,size_bytes,width,height,metadata_json,created_at
+      ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,NULL,NULL,?9,?10)`,
+    ).bind(resultId,row.id,row.project_id,row.source_node_id,resultNodeId,r2Key,output.mimeType,output.bytes.byteLength,JSON.stringify(metadata),finishedAt),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO library_assets(
+        id,name,kind,identity_variant,identity_role,mime_type,size_bytes,duration_seconds,r2_key,created_at,favorite,source_type,source_ref
+      ) VALUES(?1,?2,'video',NULL,NULL,?3,?4,?5,?6,?7,0,'generated',?8)`,
+    ).bind(libraryAssetId,name,output.mimeType,output.bytes.byteLength,output.durationSeconds,r2Key,finishedAt,resultId),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO generation_provenance(
+        result_id,request_json,preflight_json,dna_json,references_json,provider_key,provider_model,parameters_json,created_at
+      ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
+    ).bind(
+      resultId,
+      JSON.stringify(request),
+      JSON.stringify(request.preflight),
+      request.preflight.dna ? JSON.stringify(request.preflight.dna) : null,
+      JSON.stringify(request.preflight.references),
+      request.workspaceVideoProvider.providerKey,
+      request.workspaceVideoProvider.providerModel,
+      JSON.stringify(request.workspaceVideoConfig),
+      finishedAt,
+    ),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO generation_result_lineage(child_result_id,parent_result_id,relation,created_at) VALUES(?1,NULL,'generated',?2)",
+    ).bind(resultId,finishedAt),
+    env.DB.prepare("UPDATE generation_jobs SET status='succeeded',finished_at=?2,error_code=NULL WHERE id=?1")
+      .bind(row.id,finishedAt),
+  ]);
+
+  const snapshot = await loadWorkspace(env.DB,row.project_id);
+  const source = snapshot?.nodes.find((node) => node.id === row.source_node_id && node.type === "generation");
+  const resultIndex = source?.type === "generation" ? source.jobIds.indexOf(row.id) : 0;
+  await appendResultNode(env.DB,row.project_id,row.source_node_id,{
+    id: resultNodeId,
+    type: "result",
+    x: (source?.x ?? 160) + 280 + Math.max(0,resultIndex) * 34,
+    y: (source?.y ?? 120) + Math.max(0,resultIndex) * 36,
+    resultId,
+    libraryAssetId,
+    name,
+    mediaKind: "video",
+    durationSeconds: output.durationSeconds,
+    jobId: row.id,
+  });
+  await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+}
+
+async function refreshVideoJob(env: Bindings, row: JobRow) {
+  if (row.status !== "running" || !row.provider_task_id) return row;
+  const parsed = parseVideoRequest(row);
+  if (!parsed) {
+    const now = new Date().toISOString();
+    await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code='invalid_video_generation_request',finished_at=?2 WHERE id=?1")
+      .bind(row.id,now).run();
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    return null;
+  }
+
+  const poll = await pollWorkspaceVideo(env,row.provider_task_id,{
+    providerKey: parsed.provider.providerKey,
+    providerModel: parsed.provider.providerModel,
+    estimatedCredits: parsed.provider.estimatedCredits,
+    durationSeconds: parsed.provider.durationSeconds,
+  });
+  if (poll.status === "pending") return row;
+  if (poll.status === "failed") {
+    const now = new Date().toISOString();
+    await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1")
+      .bind(row.id,poll.errorCode,now).run();
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    return null;
+  }
+
+  await finalizeVideoResult(env,row,parsed.request,poll.output);
+  return null;
+}
+
 async function refreshJob(env: Bindings, row: JobRow) {
+  if (row.kind === "video_animate" || row.kind === "video_replicate") {
+    return refreshVideoJob(env,row);
+  }
   if (row.status !== "running" || !row.provider_task_id) return row;
   if (row.cancel_requested === 1) {
     const now = new Date().toISOString();
