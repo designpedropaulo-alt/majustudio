@@ -94,6 +94,10 @@ function ratioGlyph(value: string) {
   };
 }
 
+function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode {
+  return node.type === "asset" || node.type === "result";
+}
+
 function isEditableTarget(target: EventTarget | null) {
   const element = target instanceof HTMLElement ? target : null;
   return Boolean(element?.closest("input,textarea,select,[contenteditable='true'],[contenteditable='']"));
@@ -122,19 +126,20 @@ export function CanvasPage({ project, onBack }: Props) {
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<PanState | null>(null);
 
-  const hasVideoSource = state.nodes.some((node) => node.type === "asset" && node.mediaKind === "video");
+  const hasVideoSource = state.nodes.some((node) => isReusableMediaNode(node) && node.mediaKind === "video");
   const sourceVideoDuration = state.nodes.find(
-    (node): node is WorkspaceAssetNode => node.type === "asset" && node.mediaKind === "video",
+    (node): node is WorkspaceAssetNode | WorkspaceResultNode =>
+      isReusableMediaNode(node) && node.mediaKind === "video",
   )?.durationSeconds ?? null;
 
   const connectedReferenceCount = useMemo(() => {
-    const assets = state.nodes.filter((node) => node.type === "asset");
+    const media = state.nodes.filter(isReusableMediaNode);
     const identity = state.nodes.some((node) => node.type === "dna") ? 1 : 0;
     if (state.settings.mode === "image") {
-      return assets.filter((node) => node.mediaKind === "image").length + identity;
+      return media.filter((node) => node.mediaKind === "image").length + identity;
     }
-    const image = assets.some((node) => node.mediaKind === "image") ? 1 : 0;
-    const video = assets.some((node) => node.mediaKind === "video") ? 1 : 0;
+    const image = media.some((node) => node.mediaKind === "image") ? 1 : 0;
+    const video = media.some((node) => node.mediaKind === "video") ? 1 : 0;
     return image + video + identity;
   }, [state.nodes, state.settings.mode]);
 
@@ -407,18 +412,16 @@ export function CanvasPage({ project, onBack }: Props) {
       errorCode: null,
     };
 
-    const assetNodes = state.nodes.filter(
-      (node): node is WorkspaceAssetNode => node.type === "asset",
-    );
-    const connectedAssets = state.settings.mode === "image"
-      ? assetNodes.filter((node) => node.mediaKind === "image")
+    const mediaNodes = state.nodes.filter(isReusableMediaNode);
+    const connectedMedia = state.settings.mode === "image"
+      ? mediaNodes.filter((node) => node.mediaKind === "image")
       : [
-          assetNodes.find((node) => node.mediaKind === "image"),
-          assetNodes.find((node) => node.mediaKind === "video"),
-        ].filter((node): node is WorkspaceAssetNode => Boolean(node));
+          mediaNodes.find((node) => node.mediaKind === "image"),
+          mediaNodes.find((node) => node.mediaKind === "video"),
+        ].filter((node): node is WorkspaceAssetNode | WorkspaceResultNode => Boolean(node));
 
     const edges: WorkspaceEdge[] = [
-      ...connectedAssets.map((node) => ({
+      ...connectedMedia.map((node) => ({
         id: crypto.randomUUID(),
         source: node.id,
         target: generationId,
