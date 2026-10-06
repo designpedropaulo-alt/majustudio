@@ -108,6 +108,8 @@ describe("v42 generation config and credits", () => {
     expect(runtime).toContain("GPT Image 2.5 · Sunburst");
     expect(runtime).toContain("Kling 3.0 · Motion Control");
     expect(runtime).toContain("IMAGE_ANIMATION_MODELS");
+    expect(runtime).toContain('const legacyLabels = new Set(["Kling", "Runway", "Fast"])');
+    expect(runtime).toContain("hideLegacyVideoModelUi");
     expect(bridge).toContain("coerceV42AnimationConfig");
     expect(bridge).toContain("coerceV42ImageConfig");
     expect(bridge).toContain("coerceV42MotionConfig");
