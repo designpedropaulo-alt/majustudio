@@ -44,6 +44,15 @@ describe("workspace generation architecture", () => {
     expect(imageBlock.indexOf("cancel_requested")).toBeLessThan(imageBlock.indexOf("pollWorkspaceImage"));
   });
 
+  it("keeps retry status and returned jobs scoped to the current preflight attempt", () => {
+    expect(routes).toContain("AND preflight_id=?3 ORDER BY created_at ASC");
+    expect(routes).toContain("updateAggregateStatus(db: D1Database, projectId: string, sourceNodeId: string, preflightId: string)");
+    expect(routes).toContain("updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id)");
+    expect(routes).toContain("updateAggregateStatus(env.DB,projectId,sourceNode.id,preflightId)");
+    expect(routes).toContain("updateAggregateStatus(c.env.DB,projectId,sourceNode.id,preflightId)");
+    expect(routes).toContain(".bind(projectId,sourceNode.id,preflightId).all<JobRow>()");
+  });
+
   it("creates a fresh idempotency key for every generation attempt", () => {
     expect(routes.match(/workspace:\$\{sourceNode\.id\}:\$\{preflightId\}:\$\{index\}/g)?.length).toBe(2);
     expect(routes).not.toContain("`workspace:${sourceNode.id}:${index}`");
@@ -62,6 +71,15 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).toContain("poyo_video_submit_\${response.status}:\${detail}");
     expect(videoProvider).toContain("poyo_video_status_\${response.status}:\${detail}");
     expect(videoProvider).toContain("slice(0, 220)");
+  });
+
+  it("validates Motion media before submit and records safe 400 diagnostics", () => {
+    expect(videoProvider).toContain("poyo_motion_image_dimensions_out_of_range");
+    expect(videoProvider).toContain("poyo_motion_image_aspect_ratio_out_of_range");
+    expect(videoProvider).toContain("mp4CodecHint(video.bytes)");
+    expect(videoProvider).toContain("sanitizedProviderPayload(payload)");
+    expect(videoProvider).toContain("no-provider-detail");
+    expect(routes).toContain('100 * 1024 * 1024');
   });
 
   it("matches the documented Kling 3.0 Motion Control submit contract", () => {
