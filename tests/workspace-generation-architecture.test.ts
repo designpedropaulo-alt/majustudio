@@ -62,8 +62,17 @@ describe("workspace generation architecture", () => {
   it("surfaces PoYo JSON validation details and supports provider HEAD checks", () => {
     expect(videoProvider).toContain("poyo_video_submit_code_");
     expect(videoProvider).toContain("payload.error_message");
-    expect(providerMedia).toContain('on("HEAD", "/provider-media/:token"');
+    expect(providerMedia).toContain('on("HEAD", "/provider-media/:token/:filename", providerMediaHead)');
     expect(providerMedia).toContain('"cache-control": "public, max-age=60"');
+  });
+
+  it("gives provider media URLs a real file extension and keeps legacy token routes compatible", () => {
+    expect(routes).toContain("/provider-media/${token}/source.${extension}");
+    expect(providerMedia).toContain('get("/provider-media/:token/:filename", providerMediaGet)');
+    expect(videoProvider).toContain("MOTION_IMAGE_MIME");
+    expect(videoProvider).toContain("MOTION_VIDEO_MIME");
+    expect(videoProvider).toContain("poyo_motion_image_must_be_jpeg_or_png");
+    expect(videoProvider).toContain("poyo_motion_video_must_be_mp4_or_mov");
   });
 
   it("uses expiring public R2 URLs for provider video inputs instead of base64 uploads", () => {
@@ -71,7 +80,7 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).not.toContain("/api/common/upload/base64");
     expect(routes).toContain("createProviderMediaUrl");
     expect(routes).toContain("provider_media_tokens");
-    expect(providerMedia).toContain('get("/provider-media/:token"');
+    expect(providerMedia).toContain('get("/provider-media/:token", providerMediaGet)');
     expect(providerMedia).toContain("expires_at");
     expect(providerMedia).toContain("accept-ranges");
     expect(entry).toContain("providerMediaRoutes");

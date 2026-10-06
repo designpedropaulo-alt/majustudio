@@ -333,7 +333,16 @@ async function createProviderMediaUrl(
   await env.DB.prepare(
     "INSERT INTO provider_media_tokens(token,asset_id,r2_key,mime_type,expires_at,created_at) VALUES(?1,?2,?3,?4,?5,?6)",
   ).bind(token,asset.id,asset.r2_key,asset.mime_type,expiresAt,new Date().toISOString()).run();
-  return `${origin}/provider-media/${token}`;
+
+  const mimeType = asset.mime_type.split(";")[0].trim().toLowerCase();
+  const extension = mimeType === "image/jpeg" ? "jpg"
+    : mimeType === "image/png" ? "png"
+      : mimeType === "image/webp" ? "webp"
+        : mimeType === "video/quicktime" ? "mov"
+          : mimeType === "video/x-m4v" ? "m4v"
+            : mimeType === "video/mp4" ? "mp4"
+              : "bin";
+  return `${origin}/provider-media/${token}/source.${extension}`;
 }
 
 async function videoInputFromAsset(
