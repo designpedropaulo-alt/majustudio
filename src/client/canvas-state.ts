@@ -1,7 +1,6 @@
 import {
   defaultAnimationResolution,
   maxAnimationDuration,
-  supportedAnimationResolutions,
   type ImageAnimationAspectRatio,
   type ImageAnimationModel,
 } from "../shared/image-animation-config";
