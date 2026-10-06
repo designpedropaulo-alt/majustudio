@@ -51,23 +51,6 @@ function renderRealResources(croqui: CroquiApi, assets: CroquiAsset[]) {
   else setResourcePanelAvailability(true);
 }
 
-function configureProjectResourcePicker() {
-  const hiddenCollections = ["Recentes", "Imagens", "Vídeos", "Referências"];
-  let resultsButton: HTMLButtonElement | null = null;
-  for (const button of document.querySelectorAll<HTMLButtonElement>(".catBtn")) {
-    const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    const hidden = hiddenCollections.some((item) => label.includes(item));
-    if (label.includes("Resultados")) resultsButton = button;
-    const wrapper = button.parentElement;
-    if (wrapper) wrapper.style.display = hidden ? "none" : "";
-    else button.style.display = hidden ? "none" : "";
-  }
-  document.querySelectorAll<HTMLElement>(".catDivider").forEach((divider) => {
-    divider.style.display = "none";
-  });
-  if (resultsButton) resultsButton.click();
-}
-
 function uploadedAssetForCanvas(asset: V42UploadedAsset): CroquiAsset {
   return {
     id: `upload:${asset.assetId}`,
@@ -381,7 +364,6 @@ async function bindProjectChrome() {
 async function start() {
   if (!api || !projectId) return;
   clearResourcePanel();
-  configureProjectResourcePicker();
   const runtime = new V42CroquiRuntimeBridge(projectId);
   let state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>;
   try {

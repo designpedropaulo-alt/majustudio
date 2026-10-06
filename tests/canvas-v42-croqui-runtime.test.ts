@@ -52,10 +52,9 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(catalog).toContain('cats: ["resultados"]');
     expect(catalog).not.toContain("for (const asset of resources.assets)");
     expect(catalog).not.toContain("for (const reference of resources.references)");
-    expect(runtime).toContain('const hiddenCollections = ["Recentes", "Imagens", "Vídeos", "Referências"]');
-    expect(runtime).toContain('label.includes("Resultados")');
-    expect(runtime).toContain('hidden ? "none" : ""');
-    expect(runtime).toContain("if (resultsButton) resultsButton.click()");
+    expect(runtime).not.toContain("configureProjectResourcePicker");
+    expect(runtime).not.toContain("hiddenCollections");
+    expect(runtime).not.toContain("resultsButton");
     expect(exposure).toContain("categories.includes(currentCat)");
     expect(exposure).toContain("paintResourcePreview");
     expect(exposure).toContain("getSelectedAsset()");
