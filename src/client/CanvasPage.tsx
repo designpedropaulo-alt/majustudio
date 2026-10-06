@@ -3,6 +3,7 @@ import type { DnaProfile } from "../shared/dna";
 import type { LibraryAsset } from "../shared/library";
 import type { Project } from "../shared/projects";
 import type {
+  WorkspaceAssetNode,
   WorkspaceEdge,
   WorkspaceGenerationNode,
   WorkspaceNode,
@@ -309,18 +310,23 @@ export function CanvasPage({ project, onBack }: Props) {
       jobIds: [],
       errorCode: null,
     };
+    const assetNodes = state.nodes.filter(
+      (node): node is WorkspaceAssetNode => node.type === "asset",
+    );
+    const connectedAssets = state.settings.mode === "image"
+      ? assetNodes.filter((node) => node.mediaKind === "image")
+      : [
+          assetNodes.find((node) => node.mediaKind === "image"),
+          assetNodes.find((node) => node.mediaKind === "video"),
+        ].filter((node): node is WorkspaceAssetNode => Boolean(node));
+
     const edges: WorkspaceEdge[] = [
-      ...state.nodes
-        .filter((node) =>
-          node.type === "asset" &&
-          (state.settings.mode === "video" || node.mediaKind === "image")
-        )
-        .map((node) => ({
-          id: crypto.randomUUID(),
-          source: node.id,
-          target: generationId,
-          role: "reference" as const,
-        })),
+      ...connectedAssets.map((node) => ({
+        id: crypto.randomUUID(),
+        source: node.id,
+        target: generationId,
+        role: "reference" as const,
+      })),
       ...state.nodes
         .filter((node) => node.type === "dna")
         .slice(0, 1)
