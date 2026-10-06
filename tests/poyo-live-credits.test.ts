@@ -36,16 +36,17 @@ describe("PoYo live credits backend", () => {
     expect(page).toContain('window.setInterval');
     expect(page).toContain('window.addEventListener("focus"');
     expect(page).toContain('document.addEventListener("visibilitychange"');
-    expect(page).toContain('window.setTimeout(() => void refreshProviderCredits(true), 2500)');
-    expect(page).toContain('window.setTimeout(() => void refreshProviderCredits(true), 6000)');
+    expect(page).toContain('window.setTimeout(() => void refreshProviderCredits(true), 3000)');
+    expect(page).toContain('refreshProviderCredits(false)');
   });
 
   it("recovers the real balance after transient provider failures", () => {
     const page = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
     const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
-    expect(page).toContain("providerCredits === null ? 10_000 : 60_000");
+    expect(page).toContain("providerCreditsRef");
     expect(page).toContain("retryAfterSeconds");
-    expect(page).toContain("if (providerCredits === null) setProviderCreditsState");
+    expect(page).toContain("response.status === 429");
+    expect(page).toContain("60_000");
     expect(route).toContain('Accept: "application/json"');
     expect(route).toContain("const raw = await response.text()");
   });
