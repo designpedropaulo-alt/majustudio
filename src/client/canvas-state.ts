@@ -2,16 +2,13 @@ import {
   EMPTY_WORKSPACE_SNAPSHOT,
   type WorkspaceAssetNode,
   type WorkspaceDnaNode,
-  type WorkspaceGenerationNode,
-  type WorkspaceResultNode,
   type WorkspaceEdge,
+  type WorkspaceGenerationNode,
   type WorkspaceMode,
-  type WorkspaceGenerationNode,
-  type WorkspaceResultNode,
-  type WorkspaceEdge,
   type WorkspaceNode,
   type WorkspaceRatio,
   type WorkspaceResolution,
+  type WorkspaceResultNode,
   type WorkspaceSettings,
   type WorkspaceSnapshot,
 } from "../shared/workspace";
@@ -35,9 +32,12 @@ export type CanvasWorkspaceAction =
   | { type: "addAssetNode"; value: WorkspaceAssetNode }
   | { type: "addDnaNode"; value: WorkspaceDnaNode }
   | { type: "addGenerationNode"; value: WorkspaceGenerationNode; edges: WorkspaceEdge[] }
-  | { type: "setGenerationJobs"; id: string; jobIds: string[] }
-  | { type: "setGenerationStatus"; id: string; status: WorkspaceGenerationNode["status"]; errorCode: string | null }
-  | { type: "addResultNode"; value: WorkspaceResultNode; edge: WorkspaceEdge }
+  | { type: "upsertResultNode"; value: WorkspaceResultNode; edge: WorkspaceEdge }
+  | {
+      type: "patchGenerationNode";
+      id: string;
+      patch: Partial<Pick<WorkspaceGenerationNode, "status" | "jobIds" | "errorCode">>;
+    }
   | { type: "moveNode"; id: string; x: number; y: number }
   | { type: "removeNode"; id: string };
 
@@ -65,12 +65,18 @@ export function canvasWorkspaceReducer(
   if (action.type === "setViewport") {
     return { ...state, viewport: { ...state.viewport, x: action.x, y: action.y } };
   }
-  if (action.type === "resetViewport") return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
+  if (action.type === "resetViewport") {
+    return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
+  }
   if (action.type === "addAssetNode" || action.type === "addDnaNode") {
     return { ...state, nodes: [...state.nodes, action.value] };
   }
   if (action.type === "addGenerationNode") {
-    return { ...state, nodes: [...state.nodes, action.value], edges: [...state.edges, ...action.edges] };
+    return {
+      ...state,
+      nodes: [...state.nodes, action.value],
+      edges: [...state.edges, ...action.edges],
+    };
   }
   if (action.type === "upsertResultNode") {
     const nodes = state.nodes.some((node) => node.id === action.value.id)
@@ -85,34 +91,11 @@ export function canvasWorkspaceReducer(
     return {
       ...state,
       nodes: state.nodes.map((node): WorkspaceNode =>
-        node.id === action.id && node.type === "generation" ? { ...node, ...action.patch } : node
-      ),
-    };
-  }
-  if (action.type === "addGenerationNode") {
-    return { ...state, nodes: [...state.nodes, action.value], edges: [...state.edges, ...action.edges] };
-  }
-  if (action.type === "setGenerationJobs") {
-    return {
-      ...state,
-      nodes: state.nodes.map((node): WorkspaceNode =>
-        node.id === action.id && node.type === "generation" ? { ...node, jobIds: action.jobIds } : node
-      ),
-    };
-  }
-  if (action.type === "setGenerationStatus") {
-    return {
-      ...state,
-      nodes: state.nodes.map((node): WorkspaceNode =>
         node.id === action.id && node.type === "generation"
-          ? { ...node, status: action.status, errorCode: action.errorCode }
+          ? { ...node, ...action.patch }
           : node
       ),
     };
-  }
-  if (action.type === "addResultNode") {
-    if (state.nodes.some((node) => node.id === action.value.id)) return state;
-    return { ...state, nodes: [...state.nodes, action.value], edges: [...state.edges, action.edge] };
   }
   if (action.type === "moveNode") {
     return {
@@ -135,7 +118,6 @@ export function canvasWorkspaceReducer(
 export function canvasSettingsSummary(settings: CanvasSettings) {
   return `${settings.mode === "image" ? "Imagem" : "Vídeo"} · ${settings.ratio} · ${settings.resolution} · x${settings.quantity}`;
 }
-
 
 export function nextCanvasNodePosition(count: number, viewportWidth: number) {
   const mobile = viewportWidth <= 720;
