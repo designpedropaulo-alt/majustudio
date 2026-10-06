@@ -73,6 +73,34 @@ export type WorkspaceAssetNode = {
   durationSeconds: number | null;
 };
 
+export type WorkspaceUploadNode = {
+  id: string;
+  type: "upload";
+  x: number;
+  y: number;
+  assetId: string | null;
+  name: string;
+  mediaKind: "image" | "video" | null;
+  durationSeconds: number | null;
+};
+
+export type WorkspaceTextNode = {
+  id: string;
+  type: "text";
+  x: number;
+  y: number;
+  text: string;
+};
+
+export type WorkspaceReferenceGroupNode = {
+  id: string;
+  type: "references";
+  x: number;
+  y: number;
+  name: string;
+  memberNodeIds: string[];
+};
+
 export type WorkspaceDnaNode = {
   id: string;
   type: "dna";
@@ -110,6 +138,9 @@ export type WorkspaceResultNode = {
 
 export type WorkspaceNode =
   | WorkspaceAssetNode
+  | WorkspaceUploadNode
+  | WorkspaceTextNode
+  | WorkspaceReferenceGroupNode
   | WorkspaceDnaNode
   | WorkspaceGenerationNode
   | WorkspaceResultNode;
@@ -283,6 +314,44 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
       continue;
     }
 
+    if (nodeSource.type === "upload") {
+      const assetId = nodeSource.assetId === null ? null : cleanId(nodeSource.assetId);
+      const name = cleanName(nodeSource.name) ?? "Upload";
+      const mediaKind = nodeSource.mediaKind === null
+        ? null
+        : nodeSource.mediaKind === "image" || nodeSource.mediaKind === "video"
+          ? nodeSource.mediaKind
+          : null;
+      const durationSeconds = nodeSource.durationSeconds === null || nodeSource.durationSeconds === undefined
+        ? null
+        : typeof nodeSource.durationSeconds === "number" && Number.isFinite(nodeSource.durationSeconds) && nodeSource.durationSeconds >= 0
+          ? nodeSource.durationSeconds
+          : null;
+      if (nodeSource.assetId !== null && !assetId) return null;
+      if (nodeSource.mediaKind !== null && !mediaKind) return null;
+      nodes.push({ id, type: "upload", x: nodeX, y: nodeY, assetId, name, mediaKind, durationSeconds });
+      continue;
+    }
+
+    if (nodeSource.type === "text") {
+      if (typeof nodeSource.text !== "string" || nodeSource.text.length > 12000) return null;
+      nodes.push({ id, type: "text", x: nodeX, y: nodeY, text: nodeSource.text });
+      continue;
+    }
+
+    if (nodeSource.type === "references") {
+      const name = cleanName(nodeSource.name) ?? "Várias Referências";
+      if (!Array.isArray(nodeSource.memberNodeIds) || nodeSource.memberNodeIds.length > 32) return null;
+      const memberNodeIds: string[] = [];
+      for (const rawMemberId of nodeSource.memberNodeIds) {
+        const memberId = cleanId(rawMemberId);
+        if (!memberId || memberNodeIds.includes(memberId)) return null;
+        memberNodeIds.push(memberId);
+      }
+      nodes.push({ id, type: "references", x: nodeX, y: nodeY, name, memberNodeIds });
+      continue;
+    }
+
     if (nodeSource.type === "dna") {
       if (nodeSource.profileId !== "maju" || nodeSource.name !== "MAJU") return null;
       const board = nodeSource.identityBoardAssetId === null ? null : cleanId(nodeSource.identityBoardAssetId);
@@ -347,6 +416,12 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     }
 
     return null;
+  }
+
+  const validNodeIds = new Set(nodes.map((node) => node.id));
+  for (const node of nodes) {
+    if (node.type !== "references") continue;
+    node.memberNodeIds = node.memberNodeIds.filter((memberId) => validNodeIds.has(memberId) && memberId !== node.id);
   }
 
   const rawEdges = source.edges === undefined ? [] : source.edges;
