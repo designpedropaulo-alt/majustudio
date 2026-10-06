@@ -533,6 +533,7 @@
   gap: 5px;
 }
 
+.canvasSegmentedTwo { grid-template-columns: repeat(2,1fr); }
 .canvasSegmentedThree { grid-template-columns: repeat(3,1fr); }
 
 .canvasSegmented button {
@@ -983,4 +984,10 @@
     scroll-behavior: auto !important;
     transition: none !important;
   }
+}
+
+
+.canvasNodeResult .canvasNodeMedia video {
+  pointer-events: auto;
+  cursor: default;
 }
