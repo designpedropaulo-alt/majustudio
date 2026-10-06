@@ -1617,7 +1617,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             ? "Esse vídeo é grande demais para importar no Studio."
             : code.startsWith("tiktok_transcode")
               ? "Não foi possível remover o áudio deste vídeo no navegador. Tente a opção Com áudio."
-              : "Não foi possível baixar esse vídeo do TikTok agora."
+              : `Não foi possível baixar esse vídeo do TikTok. Código: ${code}`
       );
     }
   }

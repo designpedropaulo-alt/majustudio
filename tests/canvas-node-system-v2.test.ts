@@ -216,9 +216,13 @@ describe("Canvas node system v2", () => {
     expect(generationRoutes).toContain('"tiktok"');
     expect(route).toContain("https://www.tikwm.com/api/");
     expect(route).toContain("https://tdownv4.sl-bjs.workers.dev/");
+    expect(route).toContain("__UNIVERSAL_DATA_FOR_REHYDRATION__");
+    expect(route).toContain("resolveWithTikTokPage");
+    expect(route).toContain("resolved.cookie");
     expect(route).toContain("fetchResolvedVideo");
     expect(page).toContain("Resolve and fetch in one backend request");
     expect(page).not.toContain('fetch("/api/tiktok/resolve"');
+    expect(page).toContain("Código: ${code}");
     expect(route).toContain('post("/tiktok/video"');
     expect(entry).toContain('root.route("/api", tiktokDownloadRoutes)');
   });
