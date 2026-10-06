@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import "./intelligence.css";
 
 type Platform="tiktok"|"instagram"|"youtube"|"other";
-type ReferenceProfile={id:string;name:string;handle:string|null;platform:Platform;category:string;profileUrl:string|null;avatarUrl:string|null;bio:string|null;followersCount:number|null;metadataStatus:"fetched"|"fallback"|string;favorite:boolean;createdAt:string;updatedAt:string;assets:[]};
+type ReferenceProfile={id:string;name:string;handle:string|null;platform:Platform;category:string;profileUrl:string|null;avatarUrl:string|null;bio:string|null;followersCount:number|null;metadataStatus:"fetched"|"fallback"|string;favorite:boolean;createdAt:string;updatedAt:string};
 const PLATFORMS:Array<{value:Platform;label:string}>=[{value:"tiktok",label:"TikTok"},{value:"instagram",label:"Instagram"},{value:"youtube",label:"YouTube"},{value:"other",label:"Outro"}];
 
 function fallbackTikTokAvatar(handle:string|null){
@@ -56,10 +56,7 @@ export function ReferencesPage(){
   finally{setAddingProfile(false);}
  }
  async function save(){if(!editing||!name.trim())return;const body={name,handle,platform,category,profileUrl:url};const endpoint=editing==="new"?"/api/references":`/api/references/${editing.id}`;const r=await fetch(endpoint,{method:editing==="new"?"POST":"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify(body)});if(!r.ok){setError("Não foi possível salvar a referência.");return;}setEditing(null);await load();}
- async function toggle(ref:ReferenceProfile){const r=await fetch(`/api/references/${ref.id}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({favorite:!ref.favorite})});if(r.ok)setRefs(current=>current.map(item=>item.id===ref.id?{...item,favorite:!item.favorite}:item));}
  async function remove(ref:ReferenceProfile){if(!window.confirm(`Excluir “${ref.name}”?`))return;const r=await fetch(`/api/references/${ref.id}`,{method:"DELETE"});if(r.ok)setRefs(current=>current.filter(item=>item.id!==ref.id));}
- async function addAsset(){if(!assetProfile||!assetId)return;const r=await fetch(`/api/references/${assetProfile.id}/assets`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({assetId})});if(r.ok){setAssetProfile(null);setAssetId("");await load();}}
- async function detach(profileId:string,id:string){const r=await fetch(`/api/references/${profileId}/assets/${id}`,{method:"DELETE"});if(r.ok)await load();}
  return <section className="intelligenceSection referencesPage"><div className="intelligenceHead"><div><h2>Referências</h2><p>Cole o link de um perfil do TikTok e o Studio monta o card automaticamente.</p></div></div>
  <div className="referenceLinkComposer"><span className="referenceLinkTikTok">♪</span><input value={profileLink} onChange={e=>setProfileLink(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void addProfileLink()}} placeholder="https://www.tiktok.com/@usuario" inputMode="url" autoCapitalize="none" autoCorrect="off"/><button className="primaryButton" type="button" disabled={addingProfile||!profileLink.trim()} onClick={()=>void addProfileLink()}>{addingProfile?"Adicionando…":"Adicionar perfil"}</button></div>
  <div className="intelligenceToolbar"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar nome, @ ou categoria..." /></div>{error&&<div className="errorBanner">{error}</div>}{notice&&<div className="intelligenceNotice">{notice}</div>}
