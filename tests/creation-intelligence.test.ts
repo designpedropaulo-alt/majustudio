@@ -77,6 +77,19 @@ describe("creation intelligence workspace", () => {
     expect(page).toContain(">Excluir</button>");
   });
 
+  it("groups references by category in a denser card grid", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    const css=fs.readFileSync("src/client/intelligence.css","utf8");
+    expect(page).toContain("primaryCategory");
+    expect(page).toContain("referenceCategoryList");
+    expect(page).toContain("referenceCategoryTags");
+    expect(page).toContain('["Outros"]');
+    expect(page).toContain("fallbackUrl");
+    expect(css).toContain("repeat(5,minmax(0,1fr))");
+    expect(css).toContain("width:62px");
+    expect(css).toContain(".referenceCategoryHead");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);
