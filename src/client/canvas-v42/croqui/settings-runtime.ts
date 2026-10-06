@@ -482,16 +482,18 @@ function openCanonicalSettings(
 export function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRuntimeState | null) {
   installResponsiveRuntimeStyles();
   syncConnectedSummary(croqui);
-  document.addEventListener("click", (event) => {
-    const target = event.target as Element | null;
-    const trigger = target?.closest<HTMLElement>("#modeSummary,#nodeSettingsBtn,.modeBtn,.nodeSettingsBtn");
-    if (!trigger || trigger.closest(".v42CanonicalSettings")) return;
-    const label = trigger.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    const isNodeSettings = trigger.id === "nodeSettingsBtn" || trigger.matches(".nodeSettingsBtn") || (label === "Configurações" && Boolean(trigger.closest(".nodeComposer,.nodeComposerBox,.manualComposer")));
-    const isGlobalSettings = trigger.id === "modeSummary" || (trigger.matches(".modeBtn") && Boolean(trigger.closest(".promptBox")));
-    if (!isNodeSettings && !isGlobalSettings) return;
+  const modeSummary = document.getElementById("modeSummary");
+  modeSummary?.addEventListener("click", (event) => {
     event.preventDefault();
-    openCanonicalSettings(croqui, getState(), trigger, isNodeSettings ? croqui.getActiveManualNodeId() : null);
+    event.stopPropagation();
+    openCanonicalSettings(croqui, getState(), modeSummary, null);
+  });
+
+  const nodeSettingsBtn = document.getElementById("nodeSettingsBtn");
+  nodeSettingsBtn?.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openCanonicalSettings(croqui, getState(), nodeSettingsBtn, croqui.getActiveManualNodeId());
   });
   window.addEventListener("resize", () => closeCanonicalSettings());
   document.addEventListener("pointerdown", (event) => {
