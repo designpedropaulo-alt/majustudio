@@ -77,6 +77,7 @@ function nodeCenter(node: WorkspaceNode) {
 }
 
 function generationLabel(status: WorkspaceGenerationNode["status"]) {
+  if (status === "draft") return "Rascunho";
   if (status === "queued") return "Na fila";
   if (status === "running") return "Gerando…";
   if (status === "succeeded") return "Concluído";
@@ -621,6 +622,113 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   }
 
 
+  function createDraftGenerationNode(kind: "image" | "video", position = visibleNodePosition()) {
+    const value: WorkspaceGenerationNode = {
+      id: crypto.randomUUID(),
+      type: "generation",
+      x: position.x,
+      y: position.y,
+      prompt: "",
+      generationKind: kind,
+      status: "draft",
+      jobIds: [],
+      errorCode: null,
+    };
+    dispatch({ type: "addGenerationNode", value, edges: [] });
+    setSelectedNodeId(value.id);
+    setResourcesOpen(false);
+  }
+
+  function autoEdgesForGeneration(targetId: string, kind: "image" | "video") {
+    const current = stateRef.current;
+    const media = current.nodes.filter(isReusableMediaNode);
+    const connectedMedia = kind === "image"
+      ? media.filter((node) => node.mediaKind === "image")
+      : [
+          media.find((node) => node.mediaKind === "image"),
+          media.find((node) => node.mediaKind === "video"),
+        ].filter((node): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode => Boolean(node));
+
+    return [
+      ...connectedMedia.map((node): WorkspaceEdge => ({
+        id: crypto.randomUUID(),
+        source: node.id,
+        target: targetId,
+        role: "reference",
+      })),
+      ...current.nodes
+        .filter((node) => node.type === "text" || node.type === "references")
+        .map((node): WorkspaceEdge => ({
+          id: crypto.randomUUID(),
+          source: node.id,
+          target: targetId,
+          role: "reference",
+        })),
+      ...current.nodes
+        .filter((node) => node.type === "dna")
+        .slice(0, 1)
+        .map((node): WorkspaceEdge => ({
+          id: crypto.randomUUID(),
+          source: node.id,
+          target: targetId,
+          role: "identity",
+        })),
+    ];
+  }
+
+  async function runDraftGeneration(node: WorkspaceGenerationNode) {
+    if (node.status !== "draft" || generationSubmitting) return;
+    const prompt = node.prompt.trim();
+    if (!prompt) {
+      setGenerationError("Escreva o prompt dentro do node antes de gerar.");
+      return;
+    }
+
+    setGenerationSubmitting(true);
+    setGenerationError("");
+    const current = stateRef.current;
+    const existingIncoming = current.edges.filter((edge) => edge.target === node.id);
+    const addedEdges = existingIncoming.length ? [] : autoEdgesForGeneration(node.id, node.generationKind);
+    const snapshot: WorkspaceSnapshot = {
+      ...current,
+      edges: [...current.edges, ...addedEdges],
+    };
+
+    try {
+      const saved = await fetch(`/api/projects/${project.id}/workspace`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ snapshot }),
+      });
+      if (!saved.ok) throw new Error("workspace_save_failed");
+      for (const edge of addedEdges) dispatch({ type: "addEdge", value: edge });
+
+      const response = await fetch(`/api/projects/${project.id}/workspace-generations`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sourceNodeId: node.id }),
+      });
+      const payload = await response.json() as { jobs?: Array<{ id: string }>; error?: string };
+      if (!response.ok || !payload.jobs?.length) throw new Error(payload.error || "generation_start_failed");
+
+      dispatch({
+        type: "patchGenerationNode",
+        id: node.id,
+        patch: {
+          jobIds: payload.jobs.map((job) => job.id),
+          status: "queued",
+          errorCode: null,
+        },
+      });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "generation_start_failed";
+      dispatch({ type: "patchGenerationNode", id: node.id, patch: { status: "failed", errorCode: code } });
+      setGenerationError("Não foi possível iniciar a geração deste node.");
+    } finally {
+      setGenerationSubmitting(false);
+    }
+  }
+
   async function startGeneration(options?: {
     prompt?: string;
     kind?: "image" | "video";
@@ -678,6 +786,14 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         target: generationId,
         role: "reference" as const,
       })),
+      ...state.nodes
+        .filter((node) => node.type === "text" || node.type === "references")
+        .map((node) => ({
+          id: crypto.randomUUID(),
+          source: node.id,
+          target: generationId,
+          role: "reference" as const,
+        })),
       ...state.nodes
         .filter((node) => node.type === "dna")
         .slice(0, 1)
@@ -1050,23 +1166,47 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
                 {node.type === "generation" && (
                   <div className="canvasGenerationBody">
-                    <p>{node.prompt}</p>
-                    <span className={`canvasGenerationStatus ${node.status}`}>{generationLabel(node.status)}</span>
-                    {(node.status === "queued" || node.status === "running") && node.jobIds.length > 0 && (
-                      <button className="canvasGenerationCancel" type="button" onClick={() => void cancelGeneration(node)}>Cancelar</button>
+                    {node.status === "draft" ? (
+                      <>
+                        <textarea
+                          className="canvasDraftPrompt"
+                          value={node.prompt}
+                          placeholder={node.generationKind === "video" ? "Descreva o vídeo…" : "Descreva a imagem…"}
+                          maxLength={12000}
+                          onChange={(event) => dispatch({
+                            type: "patchGenerationNode",
+                            id: node.id,
+                            patch: { prompt: event.target.value },
+                          })}
+                        />
+                        <button
+                          className="canvasDraftGenerate"
+                          type="button"
+                          disabled={!node.prompt.trim() || generationSubmitting}
+                          onClick={() => void runDraftGeneration(node)}
+                        >{generationSubmitting ? "Iniciando…" : node.generationKind === "video" ? "Gerar vídeo" : "Gerar imagem"}</button>
+                      </>
+                    ) : (
+                      <>
+                        <p>{node.prompt}</p>
+                        <span className={`canvasGenerationStatus ${node.status}`}>{generationLabel(node.status)}</span>
+                        {(node.status === "queued" || node.status === "running") && node.jobIds.length > 0 && (
+                          <button className="canvasGenerationCancel" type="button" onClick={() => void cancelGeneration(node)}>Cancelar</button>
+                        )}
+                        {node.status === "failed" && (
+                          <button
+                            className="canvasGenerationRetry"
+                            type="button"
+                            onClick={() => void startGeneration({
+                              prompt: node.prompt,
+                              kind: node.generationKind,
+                              inheritedFromNodeId: node.id,
+                            })}
+                          >Tentar novamente</button>
+                        )}
+                        {node.errorCode && <small>{node.errorCode}</small>}
+                      </>
                     )}
-                    {node.status === "failed" && (
-                      <button
-                        className="canvasGenerationRetry"
-                        type="button"
-                        onClick={() => void startGeneration({
-                          prompt: node.prompt,
-                          kind: node.generationKind,
-                          inheritedFromNodeId: node.id,
-                        })}
-                      >Tentar novamente</button>
-                    )}
-                    {node.errorCode && <small>{node.errorCode}</small>}
                   </div>
                 )}
 
@@ -1139,8 +1279,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 {resourceTab === "nodes" && (
                   <div className="canvasNodePalette">
                     <button type="button" onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
-                    <button type="button" onClick={() => setResourceTab("library")}><b>▧</b><span><strong>Imagem</strong><small>Escolher imagem da Biblioteca</small></span></button>
-                    <button type="button" onClick={() => setResourceTab("library")}><b>▶</b><span><strong>Vídeo</strong><small>Escolher vídeo da Biblioteca</small></span></button>
+                    <button type="button" onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
+                    <button type="button" onClick={() => createDraftGenerationNode("video")}><b>▶</b><span><strong>Vídeo</strong><small>Node de geração de vídeo</small></span></button>
                     <button type="button" onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>
                     <button type="button" onClick={() => addReferenceGroupNode()}><b>▦</b><span><strong>Várias Referências</strong><small>Agrupar mídias do Canvas</small></span></button>
                   </div>
