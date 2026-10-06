@@ -14,6 +14,7 @@ import { operationsRoutes } from "./operations-routes";
 import { workspaceRoutes } from "./workspace-routes";
 import { workspaceGenerationRoutes } from "./workspace-generation-routes";
 import { tiktokDownloadRoutes } from "./tiktok-download-routes";
+import { providerMediaRoutes } from "./provider-media-routes";
 import { requireStudioAccess, type AccessBindings } from "./access-auth";
 
 type RootBindings = AccessBindings & {
@@ -27,6 +28,8 @@ type RootBindings = AccessBindings & {
 };
 
 const root = new Hono<{ Bindings: RootBindings }>();
+
+root.route("/", providerMediaRoutes);
 
 root.use("/api/*", async (c, next) => {
   const denial = await requireStudioAccess(c.req.raw, c.env);
