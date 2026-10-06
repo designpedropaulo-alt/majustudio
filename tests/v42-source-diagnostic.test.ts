@@ -36,7 +36,8 @@ describe("canonical v42 production resource isolation", () => {
     expect(loader).toContain("Carregando recursos reais…");
     expect(exposure).toContain("assets.splice(0,assets.length)");
     expect(exposure).toContain("selected=null");
-    expect(exposure).toContain("categories.includes(currentCat)");
+    expect(exposure).toContain("const catOk=categories.includes(currentCat);");
+    expect(exposure).not.toContain("currentCat==='recentes'||");
     expect(exposure).toContain("clearResourceSelection");
     expect(exposure).toContain("visible[0]||null");
     expect(exposure).not.toContain("visible[0]||assets[0]");
