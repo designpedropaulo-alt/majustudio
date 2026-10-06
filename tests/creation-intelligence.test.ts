@@ -20,6 +20,21 @@ describe("creation intelligence workspace", () => {
     const page=fs.readFileSync("src/client/DNAPage.tsx","utf8");
     for(const label of ["DNA Maju","Referências","Resultados","Versões"]) expect(page).toContain(label);
   });
+  it("creates clickable TikTok reference cards directly from profile links", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    const routes=fs.readFileSync("src/server/reference-routes.ts","utf8");
+    const css=fs.readFileSync("src/client/intelligence.css","utf8");
+    expect(page).toContain("referenceLinkComposer");
+    expect(page).toContain("addProfileLink");
+    expect(page).toContain("https://www.tiktok.com/@usuario");
+    expect(page).toContain("referenceTopLink");
+    expect(routes).toContain("normalizeProfileLink");
+    expect(routes).toContain("invalid_tiktok_profile_url");
+    expect(routes).toContain("duplicate:true");
+    expect(css).toContain(".referenceLinkComposer");
+    expect(css).toContain(".referenceTopLink");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);
