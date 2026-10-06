@@ -124,8 +124,6 @@ function App() {
       <CanvasPage
         project={activeProject}
         onBack={leaveCanvas}
-        onLibrary={() => { setActiveProject(null); setPage("library"); }}
-        onDna={() => { setActiveProject(null); setPage("dna"); }}
       />
     );
   }
