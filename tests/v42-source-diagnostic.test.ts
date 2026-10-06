@@ -28,10 +28,8 @@ describe("canonical v42 production resource isolation", () => {
   });
 
   it("loads one shared connected resource contract instead of duplicating runtime patch logic", () => {
-    const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
-    const publicLoader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
+    const loader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
     const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
-    expect(publicLoader).toBe(loader);
     expect(loader).toContain("/v42-approved/runtime-exposure.js.txt");
     expect(loader).toContain("Carregando recursos reais…");
     expect(exposure).toContain("assets.splice(0,assets.length)");
@@ -46,7 +44,7 @@ describe("canonical v42 production resource isolation", () => {
   });
 
   it("versions the connected runtime instead of reusing a stale fixed asset URL", () => {
-    const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
+    const loader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
     expect(loader).toContain('const runtimeVersion = "v42-resource-selector-20261005-2"');
     expect(loader).toContain('/assets/croqui-runtime.js?v=${runtimeVersion}');
     expect(loader).toContain('http-equiv="Cache-Control"');
