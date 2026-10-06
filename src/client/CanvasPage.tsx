@@ -71,8 +71,17 @@ function mediaKind(asset: LibraryAsset): "image" | "video" {
   return asset.kind === "video" || asset.mimeType.startsWith("video/") ? "video" : "image";
 }
 
-function nodeCenter(node: WorkspaceNode) {
-  return { x: node.x + 105, y: node.y + 120 };
+function nodeConnectionPoint(
+  node: WorkspaceNode,
+  side: "in" | "out",
+  size?: { width: number; height: number },
+) {
+  const width = size?.width ?? 210;
+  const height = size?.height ?? 240;
+  return {
+    x: side === "out" ? node.x + width + 8 : node.x - 2,
+    y: node.y + height / 2,
+  };
 }
 
 function generationLabel(status: WorkspaceGenerationNode["status"]) {
@@ -161,6 +170,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [modelMenuOpen, setModelMenuOpen] = useState<ModelMenu>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
+  const [nodeSettingsOpenId, setNodeSettingsOpenId] = useState<string | null>(null);
   const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
   const [uploadReferenceGroupId, setUploadReferenceGroupId] = useState<string | null>(null);
@@ -183,6 +193,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const stateRef = useRef(state);
+  const [nodeSizes, setNodeSizes] = useState<Record<string, { width: number; height: number }>>({});
 
   useEffect(() => {
     stateRef.current = state;
@@ -308,7 +319,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   }, [hydrated, project.id, state]);
 
   useEffect(() => {
-    if (!resourcesOpen) return;
     const controller = new AbortController();
     setResourceLoading(true);
     setResourceError("");
@@ -333,7 +343,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     });
 
     return () => controller.abort();
-  }, [resourcesOpen]);
+  }, []);
 
   useEffect(() => {
     if (!activeJobsKey) return;
