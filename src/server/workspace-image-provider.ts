@@ -1,4 +1,4 @@
-import { estimatedImageCredits, type ImageGenerationConfig } from "../shared/image-generation-config";
+import { estimatedImageCredits, imageModelSupportsQuality, type ImageGenerationConfig } from "../shared/image-generation-config";
 
 export type WorkspaceImageReference = {
   assetId: string;
@@ -80,6 +80,18 @@ function fileUrl(file: PoyoFile | undefined) {
   return typeof file === "string" ? file : file?.file_url;
 }
 
+function providerImageModel(config: ImageGenerationConfig, hasReferences: boolean) {
+  if (config.model === "nano-banana-pro") return hasReferences ? "nano-banana-pro-edit" : "nano-banana-pro";
+  if (config.model === "flux-2-pro") return hasReferences ? "flux-2-pro-edit" : "flux-2-pro";
+  return config.model;
+}
+
+function maxReferences(config: ImageGenerationConfig) {
+  if (config.model === "nano-banana-pro") return 14;
+  if (config.model === "flux-2-pro") return 8;
+  return 16;
+}
+
 async function uploadReference(env: Env, reference: WorkspaceImageReference) {
   if (!SUPPORTED_REFERENCE_MIME.has(reference.mimeType)) throw new Error("poyo_unsupported_reference_mime");
   if (!reference.bytes.byteLength || reference.bytes.byteLength > MAX_REFERENCE_BYTES) throw new Error("poyo_invalid_reference_size");
@@ -111,26 +123,36 @@ export async function submitWorkspaceImage(
   config: ImageGenerationConfig,
   referenceUrls: string[],
 ) {
+  if (referenceUrls.length > maxReferences(config)) throw new Error("poyo_too_many_image_references");
+
+  const model = providerImageModel(config, referenceUrls.length > 0);
   const input: Record<string, unknown> = {
     prompt,
-    quality: config.quality,
     size: config.aspectRatio,
     resolution: config.resolution,
-    output_format: "png",
   };
+  if (imageModelSupportsQuality(config.model)) input.quality = config.quality;
+  if (config.model === "nano-banana-pro" || imageModelSupportsQuality(config.model)) input.output_format = "png";
   if (referenceUrls.length) input.image_urls = referenceUrls;
 
   const response = await fetch(`${providerBase(env)}/api/generate/submit`, {
     method: "POST",
     headers: providerHeaders(env),
-    body: JSON.stringify({ model: config.model, input }),
+    body: JSON.stringify({ model, input }),
   });
-  if (!response.ok) throw new Error(`poyo_submit_${response.status}`);
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => ""))
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 220);
+    throw new Error(detail ? `poyo_submit_${response.status}:${detail}` : `poyo_submit_${response.status}`);
+  }
   const payload = await response.json<SubmitResponse>();
   if (payload.code && payload.code >= 400) throw new Error(`poyo_submit_code_${payload.code}`);
   const taskId = payload.data?.task_id ?? payload.task_id;
   if (!taskId) throw new Error("poyo_task_id_missing");
-  return { taskId, estimatedCredits: estimatedImageCredits(config) };
+  return { taskId, providerModel: model, estimatedCredits: estimatedImageCredits(config) };
 }
 
 export async function pollWorkspaceImage(
