@@ -479,14 +479,15 @@ export function bindRealSettingsControls(croqui: CroquiApi, getState: () => Croq
   installResponsiveRuntimeStyles();
   syncConnectedSummary(croqui);
   document.addEventListener("click", (event) => {
-    const button = (event.target as Element | null)?.closest<HTMLButtonElement>("button");
-    if (!button || button.closest(".v42CanonicalSettings")) return;
-    const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    const isNodeSettings = button.id === "nodeSettingsBtn" || (label === "Configurações" && Boolean(button.closest(".nodeComposer,.nodeComposerBox,.manualComposer")));
-    const isGlobalSettings = button.id === "modeSummary" || (button.matches(".modeBtn") && Boolean(button.closest(".promptBox")));
+    const target = event.target as Element | null;
+    const trigger = target?.closest<HTMLElement>("#modeSummary,#nodeSettingsBtn,.modeBtn,.nodeSettingsBtn");
+    if (!trigger || trigger.closest(".v42CanonicalSettings")) return;
+    const label = trigger.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    const isNodeSettings = trigger.id === "nodeSettingsBtn" || trigger.matches(".nodeSettingsBtn") || (label === "Configurações" && Boolean(trigger.closest(".nodeComposer,.nodeComposerBox,.manualComposer")));
+    const isGlobalSettings = trigger.id === "modeSummary" || (trigger.matches(".modeBtn") && Boolean(trigger.closest(".promptBox")));
     if (!isNodeSettings && !isGlobalSettings) return;
     event.preventDefault();
-    openCanonicalSettings(croqui, getState(), button, isNodeSettings ? croqui.getActiveManualNodeId() : null);
+    openCanonicalSettings(croqui, getState(), trigger, isNodeSettings ? croqui.getActiveManualNodeId() : null);
   });
   window.addEventListener("resize", () => closeCanonicalSettings());
   document.addEventListener("pointerdown", (event) => {
