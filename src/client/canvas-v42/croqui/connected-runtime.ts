@@ -167,22 +167,25 @@ function installResponsiveRuntimeStyles() {
     }
     .v42CanonicalModelWrap{position:relative}
     .v42CanonicalModelMenu{
-      position:absolute;left:0;right:0;top:46px;z-index:250;padding:4px;
-      grid-template-columns:1fr!important;max-height:250px;overflow:auto;
-      border:1px solid rgba(255,255,255,.075);box-shadow:0 18px 50px rgba(0,0,0,.5)
+      position:fixed!important;z-index:2147483640!important;padding:4px;
+      grid-template-columns:1fr!important;max-height:min(280px,calc(100vh - 24px));overflow:auto;
+      border:1px solid rgba(255,255,255,.075);box-shadow:0 18px 50px rgba(0,0,0,.5);
+      background:#242527;border-radius:13px
     }
     .v42CanonicalModelMenu .settingsChoice{text-align:left;min-height:36px}
     .node[data-type="prompt"]{height:auto!important;min-height:150px!important}
     .node[data-type="prompt"] .nodePreview{height:auto!important;min-height:104px!important}
     .promptNodeTextarea{min-height:104px!important;max-height:280px!important;resize:vertical!important}
+    .createSettings.v42CanonicalSettings,
     #nodeSettingsPopover.v42CanonicalSettings{
       position:fixed!important;width:min(310px,calc(100vw - 24px))!important;
-      max-height:min(620px,calc(100vh - 24px));overflow:auto!important;
+      max-height:min(620px,calc(100vh - 96px));overflow:auto!important;
       opacity:1!important;pointer-events:auto!important;transform:none!important;z-index:2147483000!important
     }
     @media (max-width:760px){
       .createSettings.v42CanonicalSettings{
-        right:10px!important;left:10px!important;width:auto!important;max-height:68vh;overflow:auto!important
+        right:12px!important;left:12px!important;top:auto!important;bottom:78px!important;
+        width:auto!important;max-height:68vh!important;overflow:auto!important
       }
       #nodeSettingsPopover.v42CanonicalSettings{
         left:12px!important;right:12px!important;bottom:12px!important;top:auto!important;
@@ -220,9 +223,45 @@ function syncConnectedSummary(croqui: CroquiApi) {
   }
 }
 
+function closeCanonicalModelMenu() {
+  document.querySelector("[data-v42-canonical-model-menu]")?.remove();
+}
+
+function viewportSafeTop() {
+  const topbar = document.querySelector<HTMLElement>(".topbar");
+  return Math.max(12, (topbar?.getBoundingClientRect().bottom ?? 0) + 12);
+}
+
+function positionCanonicalSettings(panel: HTMLElement, trigger: HTMLElement) {
+  if (window.innerWidth <= 760) return;
+  const safeTop = viewportSafeTop();
+  const rect = trigger.getBoundingClientRect();
+  const width = Math.min(310, window.innerWidth - 24);
+  panel.style.width = `${width}px`;
+  panel.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.right - width))}px`;
+  panel.style.right = "auto";
+  panel.style.bottom = "auto";
+  requestAnimationFrame(() => {
+    const available = Math.max(180, rect.top - safeTop - 8);
+    panel.style.maxHeight = `${Math.min(620, available)}px`;
+    const height = Math.min(panel.scrollHeight, Math.min(620, available));
+    panel.style.top = `${Math.max(safeTop, rect.top - height - 8)}px`;
+  });
+}
+
 function closeCanonicalSettings() {
+  closeCanonicalModelMenu();
   const create = document.getElementById("createSettings");
   create?.classList.remove("open", "v42CanonicalSettings");
+  if (create instanceof HTMLElement) {
+    create.style.removeProperty("display");
+    create.style.removeProperty("left");
+    create.style.removeProperty("top");
+    create.style.removeProperty("right");
+    create.style.removeProperty("bottom");
+    create.style.removeProperty("width");
+    create.style.removeProperty("max-height");
+  }
   const node = document.getElementById("nodeSettingsPopover");
   node?.classList.remove("open", "v42CanonicalSettings", "createSettings");
   if (node instanceof HTMLElement) {
@@ -308,29 +347,29 @@ function modelField(
       old.remove();
       return;
     }
+    closeCanonicalModelMenu();
     const menu = segmentField(values, current, (value) => {
       onChange(value);
-      menu.remove();
+      closeCanonicalModelMenu();
     }, 2);
     menu.classList.add("v42CanonicalModelMenu");
-    wrap.appendChild(menu);
+    menu.dataset.v42CanonicalModelMenu = "1";
+    document.body.appendChild(menu);
+    const rect = button.getBoundingClientRect();
+    const width = Math.max(180, Math.min(rect.width, window.innerWidth - 24));
+    menu.style.width = `${width}px`;
+    menu.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.left))}px`;
+    requestAnimationFrame(() => {
+      const menuHeight = Math.min(menu.scrollHeight, 280);
+      const below = window.innerHeight - rect.bottom - 12;
+      const top = below >= Math.min(160, menuHeight)
+        ? rect.bottom + 6
+        : Math.max(viewportSafeTop(), rect.top - menuHeight - 6);
+      menu.style.top = `${top}px`;
+    });
   });
   wrap.appendChild(button);
   return wrap;
-}
-
-function positionNodeCanonicalSettings(panel: HTMLElement, trigger: HTMLElement) {
-  if (window.innerWidth <= 760) return;
-  const rect = trigger.getBoundingClientRect();
-  const width = Math.min(310, window.innerWidth - 24);
-  panel.style.width = `${width}px`;
-  panel.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.right - width))}px`;
-  panel.style.right = "auto";
-  requestAnimationFrame(() => {
-    const height = Math.min(panel.scrollHeight, window.innerHeight - 24);
-    const top = rect.top - height - 8 >= 12 ? rect.top - height - 8 : Math.min(window.innerHeight - height - 12, rect.bottom + 8);
-    panel.style.top = `${Math.max(12, top)}px`;
-  });
 }
 
 function openCanonicalSettings(
@@ -356,10 +395,10 @@ function openCanonicalSettings(
   if (nodeId) {
     panel.classList.add("createSettings");
     panel.style.display = "block";
-    positionNodeCanonicalSettings(panel, trigger);
   } else {
     document.getElementById("modeSummary")?.classList.add("open");
   }
+  positionCanonicalSettings(panel, trigger);
 
   const read = () => nodeId ? (croqui.getManualConfig(nodeId) ?? {}) : croqui.getCreateState().config;
   const write = (patch: Record<string, unknown>) => {
@@ -516,9 +555,11 @@ function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRunti
   }, true);
   window.addEventListener("resize", () => closeCanonicalSettings());
   document.addEventListener("pointerdown", (event) => {
-    const panel = (event.target as Element | null)?.closest?.(".v42CanonicalSettings");
+    const target = event.target as Element | null;
+    const panel = target?.closest?.(".v42CanonicalSettings");
     if (panel) return;
-    const trigger = (event.target as Element | null)?.closest?.(".modeBtn,.nodeSettingsBtn");
+    if (target?.closest?.("[data-v42-canonical-model-menu]")) return;
+    const trigger = target?.closest?.(".modeBtn,.nodeSettingsBtn");
     if (trigger) return;
     closeCanonicalSettings();
   }, true);

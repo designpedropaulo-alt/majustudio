@@ -31,7 +31,7 @@ describe("v42 responsive canonical settings", () => {
     expect(runtime).toContain("glyph.style.height");
     expect(runtime).toContain("@media (max-width:760px)");
     expect(runtime).toContain("width:min(310px,calc(100vw - 24px))");
-    expect(runtime).toContain("max-height:min(620px,calc(100vh - 24px))");
+    expect(runtime).toContain("max-height:min(620px,calc(100vh - 96px))");
     expect(runtime).toContain("overflow-wrap:anywhere");
     expect(runtime).toContain("text-overflow:ellipsis");
     expect(runtime).toContain(".node{max-width:calc(100vw - 24px)!important}");
@@ -40,6 +40,10 @@ describe("v42 responsive canonical settings", () => {
   it("uses the canonical model dropdown button and segmented controls", () => {
     expect(runtime).toContain("v42CanonicalModelMenu");
     expect(runtime).toContain("v42CanonicalModelWrap");
+    expect(runtime).toContain("data-v42-canonical-model-menu");
+    expect(runtime).toContain("position:fixed!important;z-index:2147483640!important");
+    expect(runtime).toContain("positionCanonicalSettings");
+    expect(runtime).toContain("viewportSafeTop");
     expect(runtime).toContain('settingBlock("Modelo"');
     expect(runtime).toContain('settingBlock("Qualidade"');
     expect(runtime).toContain('settingBlock("Proporção"');

@@ -57,5 +57,8 @@ describe("v42 repeated UI regressions", () => {
     expect(runtime).toContain('.node[data-type="prompt"]{height:auto!important;min-height:150px!important}');
     expect(runtime).toContain("overflow-wrap:anywhere");
     expect(runtime).toContain("withCanonicalDnaMedia");
+    expect(exposure).toContain(".nodePreview.v42-real-media::before");
+    expect(exposure).toContain("preview.classList.add('v42-real-media')");
+    expect(exposure).toContain("z-index:2!important");
   });
 });
