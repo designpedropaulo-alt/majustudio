@@ -13,6 +13,8 @@ type ReferenceProfile={
   bio:string|null;
   followersCount:number|null;
   metadataStatus:"fetched"|"fallback"|string;
+  collection:"brasil"|"internacional";
+  country:string|null;
   favorite:boolean;
   createdAt:string;
   updatedAt:string;
@@ -43,6 +45,7 @@ type SortMode="relevant"|"followers_desc"|"followers_asc"|"name";
 
 export function ReferencesPage(){
   const[refs,setRefs]=useState<ReferenceProfile[]>([]);
+  const[collection,setCollection]=useState<"brasil"|"internacional">("brasil");
   const[query,setQuery]=useState("");
   const[selectedCategory,setSelectedCategory]=useState("Todas");
   const[followerRange,setFollowerRange]=useState("all");
@@ -60,7 +63,7 @@ export function ReferencesPage(){
 
   async function load(){
     try{
-      const r=await fetch("/api/references",{cache:"no-store"});
+      const r=await fetch(`/api/references?collection=${collection}`,{cache:"no-store"});
       if(!r.ok)throw new Error();
       setRefs((await r.json() as {references:ReferenceProfile[]}).references??[]);
     }catch{
@@ -84,7 +87,7 @@ export function ReferencesPage(){
     }
     void enrichImportedProfiles();
     return()=>{cancelled=true};
-  },[]);
+  },[collection]);
 
   const categories=useMemo(()=>{
     const counts=new Map<string,number>();
@@ -164,7 +167,7 @@ export function ReferencesPage(){
     setError("");
     setNotice("");
     try{
-      const r=await fetch("/api/references",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({profileUrl:link})});
+      const r=await fetch("/api/references",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({profileUrl:link,collection})});
       const payload=await r.json().catch(()=>({})) as {reference?:ReferenceProfile;duplicate?:boolean};
       if(!r.ok||!payload.reference)throw new Error();
       setProfileLink("");
@@ -179,7 +182,7 @@ export function ReferencesPage(){
 
   async function save(){
     if(!editing||!name.trim())return;
-    const body={name,handle,platform,category,profileUrl:url};
+    const body={name,handle,platform,category,profileUrl:url,collection};
     const endpoint=editing==="new"?"/api/references":`/api/references/${editing.id}`;
     const r=await fetch(endpoint,{method:editing==="new"?"POST":"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
     if(!r.ok){setError("Não foi possível salvar a referência.");return;}
@@ -232,10 +235,15 @@ export function ReferencesPage(){
     </aside>
 
     <main className="referencesMain">
+      <div className="referencesCollectionTabs" role="tablist" aria-label="Coleção de referências">
+        <button type="button" className={collection==="brasil"?"active":""} onClick={()=>{setCollection("brasil");setSelectedCategory("Todas");}}>Brasil</button>
+        <button type="button" className={collection==="internacional"?"active":""} onClick={()=>{setCollection("internacional");setSelectedCategory("Todas");}}>Internacionais</button>
+      </div>
+
       <div className="referencesMainHead">
         <div>
-          <h2>Referências</h2>
-          <p>Explore criadores do TikTok para se inspirar, analisar estilos e encontrar referências para seus projetos.</p>
+          <h2>{collection==="internacional"?"Referências · Internacionais":"Referências · Brasil"}</h2>
+          <p>{collection==="internacional"?"Criadores internacionais selecionados para inspiração, formatos, looks, rotina e fitness.":"Explore criadores do TikTok para se inspirar, analisar estilos e encontrar referências para seus projetos."}</p>
         </div>
         <div className="referencesSearchSort">
           <label className="referencesSearch">
@@ -283,7 +291,7 @@ export function ReferencesPage(){
               </a>
               <div className="referencesVisualInfo">
                 <strong>{ref.name}</strong>
-                <span>{ref.handle||"sem @"} · TikTok</span>
+                <span>{ref.handle||"sem @"} · TikTok{ref.country?` · ${ref.country}`:""}</span>
                 <small>{formatFollowers(ref.followersCount)}</small>
                 <div className="referenceCategoryTags">
                   {(categoryParts(ref.category).length?categoryParts(ref.category):["Outros"]).slice(0,3).map(tag=><i key={tag}>{tag}</i>)}

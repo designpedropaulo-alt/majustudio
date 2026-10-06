@@ -114,6 +114,21 @@ describe("creation intelligence workspace", () => {
     expect(css).toContain("aspect-ratio:16/10");
   });
 
+  it("separates Brazilian and international reference collections", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    const routes=fs.readFileSync("src/server/reference-routes.ts","utf8");
+    const migration=fs.readFileSync("migrations/0035_international_references.sql","utf8");
+    expect(page).toContain("Referências · Internacionais");
+    expect(page).toContain('setCollection("internacional")');
+    expect(page).toContain("referencesCollectionTabs");
+    expect(page).toContain("ref.country");
+    expect(routes).toContain('c.req.query("collection")');
+    expect(routes).toContain("collection,country");
+    expect(migration).toContain("ADD COLUMN collection");
+    expect(migration).toContain("'internacional'");
+    expect(migration).toContain("curadoria-intl-030-reginabarceloo");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);
