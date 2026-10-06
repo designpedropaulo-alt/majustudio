@@ -147,6 +147,15 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("Number.isFinite(video.duration)");
   });
 
+  it("falls back to FFmpeg WASM for local HEVC/H.265 Frame extraction", () => {
+    expect(page).toContain("extractBestFrameWithFfmpeg");
+    expect(page).toContain("@ffmpeg/ffmpeg@0.12.15");
+    expect(page).toContain("@ffmpeg/core@0.12.10");
+    expect(page).toContain("frame_ffmpeg_decode_failed");
+    expect(page).toContain("frame_invalid_dimensions");
+    expect(page).toContain("shouldFallback");
+  });
+
   it("uses a compact media preview for Frame and Upscale results", () => {
     expect(page).toContain("mediaPreview");
     expect(page).toContain("canvasMediaPreviewBackdrop");
