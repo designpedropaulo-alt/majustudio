@@ -54,7 +54,7 @@ describe("V42 node/model/credit readiness", () => {
     expect(runtime).toContain("estimateV42AnimationCredits");
     expect(runtime).toContain("estimateV42MotionCredits");
     expect(runtime).toContain("connectedReferenceCount");
-    expect(runtime).toContain("refs incluída");
+    expect(runtime).toContain('ref${references === 1 ? "" : "s"} incluída');
     expect(runtime).toContain("As referências/DNA fazem parte do pedido");
     expect(runtime).toContain("provider registra o custo real");
   });
