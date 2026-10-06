@@ -22,7 +22,7 @@ import {
 } from "../shared/image-generation-config";
 import type { LibraryAsset } from "../shared/library";
 import type { Project } from "../shared/projects";
-import { MOTION_CHARACTER_ORIENTATIONS, MOTION_VIDEO_RESOLUTIONS, estimatedMotionCredits } from "../shared/video-generation-config";
+import { MOTION_CHARACTER_ORIENTATIONS, MOTION_VIDEO_RESOLUTIONS, estimatedMotionCredits, motionCreditsPerSecond } from "../shared/video-generation-config";
 import type {
   WorkspaceAssetNode,
   WorkspaceEdge,
@@ -3349,7 +3349,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 setModelMenuOpen(null);
               }}
             >
-              {canvasSettingsSummary(state.settings)}
+              {canvasSettingsSummary(state.settings, hasVideoSource)}
               <span>⌄</span>
             </button>
 
@@ -3446,7 +3446,10 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       <span>Resolução</span>
                       <div className="canvasSegmented canvasSegmentedTwo">
                         {MOTION_VIDEO_RESOLUTIONS.map((resolution) => (
-                          <button key={resolution} className={state.settings.video.motionResolution === resolution ? "active" : ""} type="button" onClick={() => dispatch({ type: "motionResolution", value: resolution })}>{resolution}</button>
+                          <button key={resolution} className={state.settings.video.motionResolution === resolution ? "active" : ""} type="button" onClick={() => dispatch({ type: "motionResolution", value: resolution })}>
+                            <span>{resolution}</span>
+                            <small>{motionCreditsPerSecond(resolution)} cr/s</small>
+                          </button>
                         ))}
                       </div>
                     </div>
