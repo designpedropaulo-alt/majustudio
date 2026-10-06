@@ -11,7 +11,7 @@ function decodeBase64(encoded: string) {
 
 async function readApprovedSource() {
   const compressedParts = [0, 1, 2].map((index) =>
-    decodeBase64(fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8")),
+    decodeBase64(fs.readFileSync(`canonical/v42-approved/source-0${index}.b64`, "utf8")),
   );
   const compressed = new Uint8Array(compressedParts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
@@ -42,7 +42,7 @@ describe("Canvas v42 approved canonical source", () => {
   });
 
   it("keeps the canonical source byte-locked and loads one shared runtime hook contract", () => {
-    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+    const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
     const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
     expect(materializer).toContain(EXPECTED_SHA256);
     expect(materializer).toContain("gunzipSync");
