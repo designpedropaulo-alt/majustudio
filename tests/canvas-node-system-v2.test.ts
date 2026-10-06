@@ -94,6 +94,18 @@ describe("Canvas node system v2", () => {
     expect(css).toContain('.canvasNodeResult');
   });
 
+  it("shows simplified image quality, feed/story format, quantity and real credit estimate", () => {
+    expect(page).toContain("canvasNodeCost");
+    expect(page).toContain("Custo estimado");
+    expect(page).toContain("créditos cada");
+    expect(page).toContain("canvasNodeInlineQuantity");
+    expect(page).toContain("Story · 9:16");
+    expect(page).toContain("Feed · 4:5");
+    expect(page).toContain("IMAGE_RESOLUTIONS.map");
+    expect(css).toContain(".canvasNodeInlineQuantity");
+    expect(css).toContain("stroke-dasharray: none");
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
