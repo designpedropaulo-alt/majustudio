@@ -10,7 +10,7 @@ type TokenRow = {
 export const providerMediaRoutes = new Hono<{ Bindings: Bindings }>();
 
 const providerMediaHead: Handler<{ Bindings: Bindings }> = async (c) => {
-  const token = c.req.param("token");
+  const token = c.req.param("token") ?? "";
   if (!/^[a-f0-9]{64}$/.test(token)) return new Response(null, { status: 404 });
 
   const row = await c.env.DB.prepare(
@@ -36,7 +36,7 @@ providerMediaRoutes.on("HEAD", "/provider-media/:token", providerMediaHead);
 providerMediaRoutes.on("HEAD", "/provider-media/:token/:filename", providerMediaHead);
 
 const providerMediaGet: Handler<{ Bindings: Bindings }> = async (c) => {
-  const token = c.req.param("token");
+  const token = c.req.param("token") ?? "";
   if (!/^[a-f0-9]{64}$/.test(token)) return c.json({ error: "media_token_invalid" }, 404);
 
   const row = await c.env.DB.prepare(
