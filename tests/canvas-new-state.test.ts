@@ -60,6 +60,26 @@ describe("new Canvas workspace state", () => {
     expect(state.edges).toHaveLength(0);
   });
 
+  it("tracks generation jobs, result nodes and graph cleanup", () => {
+    let state = canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, {
+      type: "addGenerationNode",
+      value: { id: "gen", type: "generation", x: 100, y: 100, prompt: "crie", status: "queued", jobIds: [], errorCode: null },
+      edges: [],
+    });
+    state = canvasWorkspaceReducer(state, { type: "setGenerationJobs", id: "gen", jobIds: ["job-1"] });
+    expect(state.nodes.find((node) => node.id === "gen")).toMatchObject({ jobIds: ["job-1"] });
+
+    state = canvasWorkspaceReducer(state, {
+      type: "addResultNode",
+      value: { id: "result-node-job-1", type: "result", x: 380, y: 100, resultId: "result-job-1", libraryAssetId: "generation-job-1", name: "Resultado", mediaKind: "image", jobId: "job-1" },
+      edge: { id: "result-edge", source: "gen", target: "result-node-job-1", role: "result" },
+    });
+    expect(state.edges).toHaveLength(1);
+
+    state = canvasWorkspaceReducer(state, { type: "removeNode", id: "gen" });
+    expect(state.edges).toHaveLength(0);
+  });
+
   it("clamps zoom to the supported workspace range", () => {
     expect(canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, { type: "zoom", value: 8 }).viewport.zoom).toBe(2);
     expect(canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, { type: "zoom", value: 0 }).viewport.zoom).toBe(.25);
