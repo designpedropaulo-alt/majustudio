@@ -53,9 +53,11 @@ function renderRealResources(croqui: CroquiApi, assets: CroquiAsset[]) {
 
 function configureProjectResourcePicker() {
   const allowed = ["DNA Maju", "Resultados"];
+  let resultsButton: HTMLButtonElement | null = null;
   for (const button of document.querySelectorAll<HTMLButtonElement>(".catBtn")) {
     const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
     const visible = allowed.some((item) => label.includes(item));
+    if (label.includes("Resultados")) resultsButton = button;
     const wrapper = button.parentElement;
     if (wrapper) wrapper.style.display = visible ? "" : "none";
     else button.style.display = visible ? "" : "none";
@@ -63,6 +65,7 @@ function configureProjectResourcePicker() {
   document.querySelectorAll<HTMLElement>(".catDivider").forEach((divider) => {
     divider.style.display = "none";
   });
+  if (resultsButton) resultsButton.click();
 }
 
 function uploadedAssetForCanvas(asset: V42UploadedAsset): CroquiAsset {
