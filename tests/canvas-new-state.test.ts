@@ -66,11 +66,15 @@ describe("new Canvas workspace state", () => {
       value: { id: "gen", type: "generation", x: 100, y: 100, prompt: "crie", status: "queued", jobIds: [], errorCode: null },
       edges: [],
     });
-    state = canvasWorkspaceReducer(state, { type: "setGenerationJobs", id: "gen", jobIds: ["job-1"] });
+    state = canvasWorkspaceReducer(state, {
+      type: "patchGenerationNode",
+      id: "gen",
+      patch: { jobIds: ["job-1"] },
+    });
     expect(state.nodes.find((node) => node.id === "gen")).toMatchObject({ jobIds: ["job-1"] });
 
     state = canvasWorkspaceReducer(state, {
-      type: "addResultNode",
+      type: "upsertResultNode",
       value: { id: "result-node-job-1", type: "result", x: 380, y: 100, resultId: "result-job-1", libraryAssetId: "generation-job-1", name: "Resultado", mediaKind: "image", jobId: "job-1" },
       edge: { id: "result-edge", source: "gen", target: "result-node-job-1", role: "result" },
     });
