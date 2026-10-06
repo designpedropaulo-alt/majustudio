@@ -5,7 +5,7 @@ const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 
 describe("v42 single handler authority", () => {
-  it("disables the proven canonical handlers now owned by connected runtime", () => {
+  it("disables canonical handlers owned by connected runtime", () => {
     for (const target of ["send", "nodeGenerateArrow", "modeSummary", "nodeSettingsBtn"]) {
       expect(materializer).toContain(`"${target}"`);
     }
@@ -14,16 +14,26 @@ describe("v42 single handler authority", () => {
     }
     expect(materializer).toContain("v42_runtime_owned_listener_missing");
     expect(materializer).toContain("v42_runtime_owned_onclick_missing");
-    expect(materializer).toContain("if(false)");
+    expect(materializer).toContain("v42_quick_actions_block_missing");
+    expect(materializer).toContain("v42_simulated_upload_preview_missing");
+    expect(materializer).toContain("v42_multiref_fake_controls_missing");
+    expect(materializer).toContain("v42_multiref_fake_preview_handler_missing");
   });
 
-  it("keeps the real control handlers in connected runtime without propagation interception", () => {
+  it("keeps real handlers in connected runtime without propagation interception", () => {
     expect(runtime).toContain('document.getElementById("openCanvas")?.addEventListener("click"');
     expect(runtime).toContain('document.getElementById("addPrompt")?.addEventListener("click"');
     expect(runtime).toContain('document.getElementById("send")?.addEventListener("click"');
     expect(runtime).toContain('document.querySelector(".nodeGenerateArrow")?.addEventListener("click"');
     expect(runtime).toContain('document.getElementById("uploadBtn")?.addEventListener("click"');
     expect(runtime).toContain("bindRealSettingsControls");
-    expect(runtime).not.toMatch(/openCanonicalSettings[\s\S]{0,800}stopImmediatePropagation/);
+    expect(runtime).not.toContain("stopImmediatePropagation");
+  });
+
+  it("routes multiref add/remove through persisted runtime state instead of fake local refs", () => {
+    expect(runtime).toContain('target?.closest<HTMLButtonElement>(".multiRefGroupRemove")');
+    expect(runtime).toContain('refs: boardNode.refs.filter((_, refIndex) => refIndex !== index)');
+    expect(runtime).toContain('!node.classList.contains("hasRefsGroup")');
+    expect(runtime).toContain('target?.closest(".multiRefGroupAddCard,.multiRefFloatingAdd,.multiRefAddSolo")');
   });
 });
