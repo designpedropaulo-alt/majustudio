@@ -139,43 +139,80 @@ function installResponsiveRuntimeStyles() {
   const style = document.createElement("style");
   style.id = "v42-responsive-runtime-style";
   style.textContent = `
+    :root{
+      --v42-studio-bg:#111214;
+      --v42-studio-surface:#17181b;
+      --v42-studio-surface-2:#1d1e21;
+      --v42-studio-line:#2a2c30;
+      --v42-studio-text:#f3f3f0;
+      --v42-studio-muted:#a6a7aa;
+      --v42-studio-soft:#74767b;
+      --v42-studio-chip:#24262a;
+      --v42-studio-button:#f1f1ee;
+      --v42-studio-button-text:#131416;
+    }
     *{box-sizing:border-box}
     .node,.asset,.assetCard,.promptBox,.nodeComposerBox{min-width:0!important}
     .node *,.asset *,.assetCard *,.promptBox *,.nodeComposerBox *{min-width:0}
     .node strong,.node span,.node p,.asset strong,.asset span,.asset p,.assetCard strong,.assetCard span,.assetCard p{
-      overflow-wrap:anywhere;word-break:break-word;white-space:normal
+      overflow-wrap:anywhere;word-break:break-word
     }
     .nodeHead,.nodeTitle,.assetMeta,.assetTitle,.project,.promptRight,.nodeComposerRight{min-width:0}
-    .nodeTitle,.assetTitle,.project strong{overflow:hidden;text-overflow:ellipsis}
-    select,input,textarea,button{max-width:100%}
+    .nodeTitle,.assetTitle,.project strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    textarea,input,button{max-width:100%;font:inherit}
+    #createSettings,#imageSettings,#videoSettings,#imageModelSelect,#videoModelSelect,
+    #nodeSettingsPopover,#nodeImageSettings,#nodeVideoSettings{display:none!important;pointer-events:none!important}
+    #overlay{z-index:2147482000!important}
+    #selector{position:relative!important;z-index:2147482001!important}
+    .node[data-type="prompt"]{height:auto!important;min-height:150px!important}
+    .node[data-type="prompt"] .nodePreview{height:auto!important;min-height:104px!important}
+    .promptNodeTextarea{min-height:104px!important;max-height:280px!important;resize:vertical!important}
     [data-v42-real-settings]{
-      position:fixed;z-index:2147483000;width:min(440px,calc(100vw - 24px));
+      position:fixed;z-index:2147483000;width:min(430px,calc(100vw - 24px));
       max-height:min(620px,calc(100vh - 24px));overflow:auto;
-      background:#111214;border:1px solid rgba(255,255,255,.12);border-radius:18px;
-      box-shadow:0 24px 80px rgba(0,0,0,.55);padding:16px;color:#fff
+      background:var(--v42-studio-surface);border:1px solid var(--v42-studio-line);border-radius:20px;
+      box-shadow:0 28px 90px rgba(0,0,0,.58);padding:16px;color:var(--v42-studio-text);
+      font-family:"Space Grotesk",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
     }
     [data-v42-real-settings] .v42SettingsHead{
-      display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px
+      display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px
     }
-    [data-v42-real-settings] .v42SettingsTitle{font-size:14px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+    [data-v42-real-settings] .v42SettingsTitle{font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.3;overflow-wrap:anywhere}
     [data-v42-real-settings] .v42SettingsClose{
-      flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.12);
-      background:#1a1b1e;color:#fff;font-size:18px;cursor:pointer
+      flex:0 0 auto;width:32px;height:32px;border-radius:999px;border:1px solid var(--v42-studio-line);
+      background:var(--v42-studio-surface-2);color:var(--v42-studio-text);font-size:18px;cursor:pointer
     }
     [data-v42-real-settings] .v42SettingsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    [data-v42-real-settings] .v42Field{display:flex;flex-direction:column;gap:6px;min-width:0}
+    [data-v42-real-settings] .v42Field{display:flex;flex-direction:column;gap:7px;min-width:0;position:relative}
     [data-v42-real-settings] .v42Field.full{grid-column:1/-1}
-    [data-v42-real-settings] .v42Field label{font-size:11px;color:#9ba0a8;font-weight:600}
-    [data-v42-real-settings] select,[data-v42-real-settings] input{
-      width:100%;min-width:0;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.12);
-      background:#1a1b1e;color:#fff;padding:0 11px;font:inherit;text-overflow:ellipsis;outline:none
+    [data-v42-real-settings] .v42Field label{font-size:11px;color:var(--v42-studio-muted);font-weight:600;letter-spacing:.01em}
+    [data-v42-real-settings] input,
+    [data-v42-real-settings] .v42SelectButton{
+      width:100%;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--v42-studio-line);
+      background:var(--v42-studio-surface-2);color:var(--v42-studio-text);padding:0 12px;
+      outline:none;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer
     }
-    [data-v42-real-settings] select:focus,[data-v42-real-settings] input:focus{border-color:rgba(255,255,255,.35)}
+    [data-v42-real-settings] .v42SelectText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    [data-v42-real-settings] .v42SelectChevron{flex:0 0 auto;color:var(--v42-studio-soft);font-size:12px}
+    [data-v42-real-settings] input:focus,[data-v42-real-settings] .v42SelectButton:focus-visible{
+      border-color:#55585f;box-shadow:0 0 0 3px rgba(255,255,255,.06)
+    }
     [data-v42-real-settings] .v42SettingsHint{
-      grid-column:1/-1;font-size:11px;line-height:1.45;color:#8f949b;overflow-wrap:anywhere
+      grid-column:1/-1;font-size:11px;line-height:1.5;color:var(--v42-studio-soft);overflow-wrap:anywhere
     }
+    [data-v42-choice-menu]{
+      position:fixed;z-index:2147483640;max-height:min(280px,calc(100vh - 24px));overflow:auto;
+      padding:6px;background:var(--v42-studio-surface);border:1px solid var(--v42-studio-line);border-radius:14px;
+      box-shadow:0 22px 70px rgba(0,0,0,.62);font-family:"Space Grotesk",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
+    }
+    [data-v42-choice-menu] button{
+      width:100%;border:0;border-radius:10px;background:transparent;color:var(--v42-studio-text);
+      padding:10px 11px;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
+      gap:12px;white-space:normal;overflow-wrap:anywhere
+    }
+    [data-v42-choice-menu] button:hover,[data-v42-choice-menu] button[aria-selected="true"]{background:var(--v42-studio-chip)}
+    [data-v42-choice-menu] .v42ChoiceCheck{color:var(--v42-studio-muted);flex:0 0 auto}
     [data-v42-model-select]{display:none!important}
-    .settingsPanel{display:none!important}
     @media (max-width:760px){
       [data-v42-real-settings]{left:12px!important;right:12px!important;top:auto!important;bottom:12px!important;width:auto!important;max-height:72vh}
       [data-v42-real-settings] .v42SettingsGrid{grid-template-columns:1fr}
@@ -192,6 +229,22 @@ function installResponsiveRuntimeStyles() {
     }
   `;
   document.head.appendChild(style);
+}
+
+function suppressLegacySettingsUi() {
+  [
+    "createSettings","imageSettings","videoSettings","imageModelSelect","videoModelSelect",
+    "nodeSettingsPopover","nodeImageSettings","nodeVideoSettings"
+  ].forEach((id) => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    element.setAttribute("aria-hidden", "true");
+    (element as HTMLElement).style.display = "none";
+  });
+}
+
+function closeChoiceMenu() {
+  document.querySelector("[data-v42-choice-menu]")?.remove();
 }
 
 function ensureGlobalModelControl(croqui: CroquiApi) {
@@ -211,7 +264,23 @@ function ensureGlobalModelControl(croqui: CroquiApi) {
   button.title = "Modelo real conectado ao provider.";
 }
 
+function syncConnectedSummary(croqui: CroquiApi) {
+  const create = croqui.getCreateState();
+  const summaryText = document.getElementById("summaryText");
+  const summaryCount = document.getElementById("summaryCount");
+  if (create.mode === "image") {
+    const ratio = String(create.config.aspectRatio ?? create.config.imageRatio ?? "4:5");
+    const resolution = String(create.config.resolution ?? create.config.imageRes ?? "2K");
+    if (summaryText) summaryText.textContent = `Imagem · ${ratio} · ${resolution}`;
+    if (summaryCount) summaryCount.textContent = `x${v42GenerationCount(create.config)}`;
+  } else {
+    if (summaryText) summaryText.textContent = "Vídeo · use Animar ou Replicar";
+    if (summaryCount) summaryCount.textContent = "";
+  }
+}
+
 function closeRealSettings() {
+  closeChoiceMenu();
   document.querySelector("[data-v42-real-settings]")?.remove();
 }
 
@@ -226,17 +295,61 @@ function selectField(
   field.className = `v42Field${full ? " full" : ""}`;
   const caption = document.createElement("label");
   caption.textContent = label;
-  const select = document.createElement("select");
-  for (const item of values) {
-    const option = document.createElement("option");
-    option.value = item.value;
-    option.textContent = item.label;
-    select.appendChild(option);
-  }
-  if (values.some((item) => item.value === current)) select.value = current;
-  select.addEventListener("change", () => onChange(select.value));
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "v42SelectButton";
+  button.setAttribute("aria-haspopup", "listbox");
+  const text = document.createElement("span");
+  text.className = "v42SelectText";
+  const selected = values.find((item) => item.value === current) ?? values[0];
+  text.textContent = selected?.label ?? "Selecionar";
+  const chevron = document.createElement("span");
+  chevron.className = "v42SelectChevron";
+  chevron.textContent = "⌄";
+  button.appendChild(text);
+  button.appendChild(chevron);
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeChoiceMenu();
+    const rect = button.getBoundingClientRect();
+    const menu = document.createElement("div");
+    menu.dataset.v42ChoiceMenu = "1";
+    menu.setAttribute("role", "listbox");
+    const width = Math.max(180, Math.min(rect.width, window.innerWidth - 24));
+    menu.style.width = `${width}px`;
+    menu.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.left))}px`;
+    document.body.appendChild(menu);
+    for (const item of values) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", item.value === current ? "true" : "false");
+      const optionText = document.createElement("span");
+      optionText.textContent = item.label;
+      const check = document.createElement("span");
+      check.className = "v42ChoiceCheck";
+      check.textContent = item.value === current ? "✓" : "";
+      option.appendChild(optionText);
+      option.appendChild(check);
+      option.addEventListener("click", (optionEvent) => {
+        optionEvent.preventDefault();
+        optionEvent.stopPropagation();
+        text.textContent = item.label;
+        closeChoiceMenu();
+        onChange(item.value);
+      });
+      menu.appendChild(option);
+    }
+    const menuHeight = Math.min(menu.scrollHeight, 280);
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const top = spaceBelow >= Math.min(menuHeight, 180)
+      ? rect.bottom + 6
+      : Math.max(12, rect.top - menuHeight - 6);
+    menu.style.top = `${top}px`;
+  });
   field.appendChild(caption);
-  field.appendChild(select);
+  field.appendChild(button);
   return field;
 }
 
@@ -329,6 +442,7 @@ function openRealSettings(
     } else {
       croqui.setCreateConfig(patch);
       ensureGlobalModelControl(croqui);
+      syncConnectedSummary(croqui);
     }
   };
   const rerender = () => openRealSettings(croqui, state, trigger, nodeId);
@@ -384,12 +498,14 @@ function openRealSettings(
 
 function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRuntimeState) {
   installResponsiveRuntimeStyles();
+  suppressLegacySettingsUi();
+  syncConnectedSummary(croqui);
   document.addEventListener("click", (event) => {
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>("button");
     if (!button || button.closest("[data-v42-real-settings]")) return;
     const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
-    const isNodeSettings = label === "Configurações" && Boolean(button.closest(".nodeComposer,.nodeComposerBox,.manualComposer"));
-    const isGlobalSettings = button.matches(".modeBtn") && Boolean(button.closest(".promptBox"));
+    const isNodeSettings = button.id === "nodeSettingsBtn" || (label === "Configurações" && Boolean(button.closest(".nodeComposer,.nodeComposerBox,.manualComposer")));
+    const isGlobalSettings = button.id === "modeSummary" || (button.matches(".modeBtn") && Boolean(button.closest(".promptBox")));
     if (!isNodeSettings && !isGlobalSettings) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -398,7 +514,10 @@ function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRunti
   window.addEventListener("resize", () => closeRealSettings());
   document.addEventListener("pointerdown", (event) => {
     const panel = document.querySelector<HTMLElement>("[data-v42-real-settings]");
-    if (!panel) return;
+    if (!panel) {
+      if (!(event.target as Element | null)?.closest?.("[data-v42-choice-menu],.v42SelectButton")) closeChoiceMenu();
+      return;
+    }
     const target = event.target as Node | null;
     if (target && panel.contains(target)) return;
     if ((event.target as Element | null)?.closest?.(".modeBtn,.nodeSettingsBtn")) return;
@@ -408,6 +527,7 @@ function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRunti
 
 function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
   ensureGlobalModelControl(croqui);
+  syncConnectedSummary(croqui);
   const create = croqui.getCreateState();
   const globalCredit = document.querySelector<HTMLElement>(".settingsFooter .creditText");
   if (globalCredit) {
