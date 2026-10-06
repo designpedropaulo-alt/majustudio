@@ -55,13 +55,6 @@ jobs:
       - name: Deploy production
         run: npm run deploy
 
-      - name: Diagnose provider balance cache
-        run: |
-          echo "provider_balance_cache:"
-          npx wrangler d1 execute majustudio-db --remote --command "SELECT provider, credits, fetched_at, updated_at FROM provider_balance_cache ORDER BY updated_at DESC LIMIT 3;"
-          echo "provider_balance_cooldown:"
-          npx wrangler d1 execute majustudio-db --remote --command "SELECT retry_at, updated_at FROM provider_balance_cooldown ORDER BY updated_at DESC LIMIT 3;"
-
       - name: Verify protected Studio surfaces
         run: |
           base="https://majustudio.designpedropaulo.workers.dev"

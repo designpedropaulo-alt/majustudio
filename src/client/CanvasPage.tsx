@@ -195,6 +195,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [hydrated, setHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [providerCredits, setProviderCredits] = useState<number | null>(null);
+  const providerCreditsRef = useRef<number | null>(null);
   const [providerCreditsState, setProviderCreditsState] = useState<"loading" | "ready" | "error">("loading");
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<PanState | null>(null);
@@ -208,7 +209,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [nodeGeometries, setNodeGeometries] = useState<Record<string, NodeGeometry>>({});
 
   async function refreshProviderCredits(force = false) {
-    if (providerCredits === null) setProviderCreditsState("loading");
+    if (providerCreditsRef.current === null) setProviderCreditsState("loading");
     try {
       const response = await fetch(`/api/provider-account${force ? "?refresh=1" : ""}`, { cache: "no-store" });
       const payload = await response.json().catch(() => ({})) as {
@@ -217,18 +218,23 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       };
       if (!response.ok) {
         const retryAfter = Number(payload.retryAfterSeconds);
-        if (Number.isFinite(retryAfter) && retryAfter > 0) {
-          window.setTimeout(() => void refreshProviderCredits(true), Math.min(120, Math.max(2, retryAfter)) * 1000);
+        if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
+          setProviderCreditsState(providerCreditsRef.current === null ? "loading" : "ready");
+          window.setTimeout(
+            () => void refreshProviderCredits(false),
+            (Math.min(180, Math.max(2, retryAfter)) + 1) * 1000,
+          );
+          return null;
         }
         throw new Error("provider_credits_failed");
       }
       if (typeof payload.credits !== "number" || !Number.isFinite(payload.credits)) throw new Error("provider_credits_missing");
+      providerCreditsRef.current = payload.credits;
       setProviderCredits(payload.credits);
       setProviderCreditsState("ready");
       return payload.credits;
     } catch {
-      if (providerCredits === null) setProviderCreditsState("error");
-      else setProviderCreditsState("ready");
+      setProviderCreditsState(providerCreditsRef.current === null ? "error" : "ready");
       return null;
     }
   }
@@ -322,14 +328,14 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     void refreshProviderCredits(false);
 
     const timer = window.setInterval(() => {
-      if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(true);
-    }, providerCredits === null ? 10_000 : 60_000);
+      if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(false);
+    }, 60_000);
 
     function onVisible() {
-      if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(true);
+      if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(false);
     }
     function onFocus() {
-      if (!cancelled) void refreshProviderCredits(true);
+      if (!cancelled) void refreshProviderCredits(false);
     }
 
     document.addEventListener("visibilitychange", onVisible);
@@ -340,7 +346,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
     };
-  }, [providerCredits]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -485,12 +491,13 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             },
           });
 
-          // Provider billing can settle a moment after a completed generation.
-          // Force-refresh the real balance now, then retry shortly after.
-          void refreshProviderCredits(true);
+          // Ask for the real provider balance once billing has had a moment to settle.
+          // If PoYo rate-limits the balance endpoint, refreshProviderCredits respects Retry-After
+          // and schedules the next safe read instead of hammering the provider.
           if (!failed) {
-            window.setTimeout(() => void refreshProviderCredits(true), 2500);
-            window.setTimeout(() => void refreshProviderCredits(true), 6000);
+            window.setTimeout(() => void refreshProviderCredits(true), 3000);
+          } else {
+            void refreshProviderCredits(false);
           }
         } else if (statuses.some((status) => status === "running")) {
           dispatch({ type: "patchGenerationNode", id: generation.id, patch: { status: "running", errorCode: null } });
