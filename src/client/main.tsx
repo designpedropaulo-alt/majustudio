@@ -124,6 +124,8 @@ function App() {
       <CanvasPage
         project={activeProject}
         onBack={leaveCanvas}
+        theme={theme}
+        onTheme={toggleTheme}
       />
     );
   }

@@ -140,23 +140,72 @@ async function providerReference(env: Bindings, asset: LibraryRow, role: string)
   };
 }
 
-async function buildInputs(env: Bindings, snapshot: WorkspaceSnapshot, sourceNodeId: string) {
-  const incoming = snapshot.edges.filter((edge) => edge.target === sourceNodeId);
-  const references: GenerationReferenceSnapshot[] = [];
-  const providerReferences: WorkspaceImageReference[] = [];
+function expandReferenceNodes(snapshot: WorkspaceSnapshot, sourceNodeId: string) {
+  const incoming = snapshot.edges.filter((edge) => edge.target === sourceNodeId && edge.role === "reference");
+  const expanded: WorkspaceSnapshot["nodes"] = [];
   const seen = new Set<string>();
 
-  for (const edge of incoming.filter((item) => item.role === "reference")) {
-    const node = snapshot.nodes.find((item) => item.id === edge.source);
-    if (!node || (node.type !== "asset" && node.type !== "result") || node.mediaKind !== "image") continue;
-    const assetId = node.type === "asset" ? node.assetId : node.libraryAssetId;
-    if (seen.has(assetId)) continue;
+  const addNode = (node: WorkspaceSnapshot["nodes"][number] | undefined) => {
+    if (!node || seen.has(node.id)) return;
+    if (node.type === "references") {
+      for (const memberId of node.memberNodeIds) {
+        addNode(snapshot.nodes.find((item) => item.id === memberId));
+      }
+      return;
+    }
+    seen.add(node.id);
+    expanded.push(node);
+  };
+
+  for (const edge of incoming) {
+    addNode(snapshot.nodes.find((item) => item.id === edge.source));
+  }
+  return expanded;
+}
+
+async function buildInputs(env: Bindings, snapshot: WorkspaceSnapshot, sourceNodeId: string) {
+  const incoming = snapshot.edges.filter((edge) => edge.target === sourceNodeId);
+  const referenceNodes = expandReferenceNodes(snapshot, sourceNodeId);
+  const references: GenerationReferenceSnapshot[] = [];
+  const providerReferences: WorkspaceImageReference[] = [];
+  const textParts: string[] = [];
+  const seen = new Set<string>();
+
+  for (const node of referenceNodes) {
+    if (node.type === "text") {
+      const text = node.text.trim();
+      if (!text) continue;
+      textParts.push(text);
+      references.push({
+        sourceId: node.id,
+        sourceKind: "workspace_text",
+        role: "instruction",
+        assetId: null,
+        text,
+        name: "Texto",
+        mediaKind: null,
+        mimeType: "text/plain",
+        sizeBytes: new TextEncoder().encode(text).byteLength,
+        durationSeconds: null,
+      });
+      continue;
+    }
+
+    if (node.type !== "asset" && node.type !== "result" && node.type !== "upload") continue;
+    if (node.type === "upload" && (!node.assetId || !node.mediaKind)) continue;
+    if (node.mediaKind !== "image") continue;
+    const assetId = node.type === "asset"
+      ? node.assetId
+      : node.type === "result"
+        ? node.libraryAssetId
+        : node.assetId;
+    if (!assetId || seen.has(assetId)) continue;
     const asset = await loadLibraryAsset(env.DB, assetId);
     if (!asset) throw new Error("generation_reference_not_found");
     seen.add(asset.id);
     references.push({
       sourceId: node.id,
-      sourceKind: node.type === "asset" ? "workspace_asset" : "workspace_result",
+      sourceKind: node.type === "result" ? "workspace_result" : node.type === "upload" ? "workspace_upload" : "workspace_asset",
       role: "reference",
       assetId: asset.id,
       text: null,
@@ -239,7 +288,11 @@ async function buildInputs(env: Bindings, snapshot: WorkspaceSnapshot, sourceNod
     ].join("\n");
   }
 
-  return { references, providerReferences, dna, identityPrompt };
+  const referenceTextPrompt = textParts.length
+    ? ["", "CONNECTED TEXT CONTEXT:", ...textParts.map((text, index) => `${index + 1}. ${text}`)].join("\n")
+    : "";
+
+  return { references, providerReferences, dna, identityPrompt, referenceTextPrompt };
 }
 
 function imageConfig(snapshot: WorkspaceSnapshot): ImageGenerationConfig {
@@ -291,20 +344,21 @@ async function buildVideoInputs(
   sourceNodeId: string,
 ) {
   const base = await buildInputs(env, snapshot, sourceNodeId);
-  const incoming = snapshot.edges.filter((edge) => edge.target === sourceNodeId && edge.role === "reference");
-  const mediaNodes = incoming
-    .map((edge) => snapshot.nodes.find((node) => node.id === edge.source))
-    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" | "result" }> =>
-      Boolean(node && (node.type === "asset" || node.type === "result"))
+  const mediaNodes = expandReferenceNodes(snapshot, sourceNodeId)
+    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" | "result" | "upload" }> =>
+      Boolean(
+        (node.type === "asset" || node.type === "result") ||
+        (node.type === "upload" && node.assetId && node.mediaKind)
+      )
     );
 
   const imageNode = mediaNodes.find((node) => node.mediaKind === "image");
   const videoNode = mediaNodes.find((node) => node.mediaKind === "video");
   const imageAssetId = imageNode
-    ? imageNode.type === "asset" ? imageNode.assetId : imageNode.libraryAssetId
+    ? imageNode.type === "asset" ? imageNode.assetId : imageNode.type === "result" ? imageNode.libraryAssetId : imageNode.assetId
     : null;
   const videoAssetId = videoNode
-    ? videoNode.type === "asset" ? videoNode.assetId : videoNode.libraryAssetId
+    ? videoNode.type === "asset" ? videoNode.assetId : videoNode.type === "result" ? videoNode.libraryAssetId : videoNode.assetId
     : null;
   let anchor: WorkspaceVideoInput | null = imageAssetId
     ? await videoInputFromAsset(env, imageAssetId, "image")
@@ -341,7 +395,7 @@ async function buildVideoInputs(
     const asset = await loadLibraryAsset(env.DB, videoAssetId);
     references.push({
       sourceId: videoNode.id,
-      sourceKind: videoNode.type === "asset" ? "workspace_asset" : "workspace_result",
+      sourceKind: videoNode.type === "asset" ? "workspace_asset" : videoNode.type === "result" ? "workspace_result" : "workspace_upload",
       role: "source",
       assetId: videoAssetId,
       text: null,
@@ -661,7 +715,7 @@ async function startVideoGeneration(
 
   const context = await buildVideoInputs(env,snapshot,sourceNode.id);
   const config = videoConfig(snapshot);
-  const prompt = `${sourceNode.prompt.trim()}${context.identityPrompt}`;
+  const prompt = `${sourceNode.prompt.trim()}${context.referenceTextPrompt}${context.identityPrompt}`;
   const hasSourceVideo = context.inputs.some((item) => item.mediaKind === "video");
   const kind: GenerationKind = hasSourceVideo ? "video_replicate" : "video_animate";
   const preflightId = crypto.randomUUID();
@@ -802,10 +856,10 @@ workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) 
     return c.json({ error: "image_provider_not_ready" },503);
   }
 
-  const { references,providerReferences,dna,identityPrompt } = await buildInputs(c.env,snapshot,sourceNode.id);
+  const { references,providerReferences,dna,identityPrompt,referenceTextPrompt } = await buildInputs(c.env,snapshot,sourceNode.id);
   const referenceUrls = await prepareWorkspaceImageReferences(c.env,providerReferences);
   const config = imageConfig(snapshot);
-  const prompt = `${sourceNode.prompt.trim()}${identityPrompt}`;
+  const prompt = `${sourceNode.prompt.trim()}${referenceTextPrompt}${identityPrompt}`;
   const preflightId = crypto.randomUUID();
   const now = new Date().toISOString();
   const preflight: GenerationPreflightSnapshot = {

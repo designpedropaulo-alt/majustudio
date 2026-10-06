@@ -1,0 +1,57 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import { EMPTY_WORKSPACE_SNAPSHOT, normalizeWorkspaceSnapshot } from "../src/shared/workspace";
+
+describe("Canvas node system v2", () => {
+  const page = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+  const css = fs.readFileSync("src/client/canvas.css", "utf8");
+
+  it("accepts upload, text, multi-reference and draft generation nodes", () => {
+    const snapshot = normalizeWorkspaceSnapshot({
+      ...EMPTY_WORKSPACE_SNAPSHOT,
+      nodes: [
+        { id: "upload", type: "upload", x: 10, y: 10, assetId: null, name: "Upload", mediaKind: null, durationSeconds: null },
+        { id: "text", type: "text", x: 240, y: 10, text: "contexto" },
+        { id: "refs", type: "references", x: 470, y: 10, name: "Várias Referências", memberNodeIds: ["upload"] },
+        { id: "gen", type: "generation", x: 700, y: 10, prompt: "", generationKind: "image", status: "draft", jobIds: [], errorCode: null },
+      ],
+      edges: [
+        { id: "edge-1", source: "text", target: "gen", role: "reference" },
+      ],
+    });
+    expect(snapshot?.nodes.map((node) => node.type)).toEqual(["upload", "text", "references", "generation"]);
+    expect(snapshot?.nodes[3]).toMatchObject({ status: "draft", generationKind: "image" });
+  });
+
+  it("exposes semantic palette, drag-drop and manual connections", () => {
+    expect(page).toContain("Várias Referências");
+    expect(page).toContain("addUploadNode");
+    expect(page).toContain("addTextNode");
+    expect(page).toContain("createDraftGenerationNode");
+    expect(page).toContain("handleCanvasDrop");
+    expect(page).toContain("onDragStart");
+    expect(page).toContain("canvasPortOut");
+    expect(page).toContain("canvasPortIn");
+  });
+
+  it("keeps Studio chrome inside Canvas", () => {
+    expect(page).toContain("/api/provider-account");
+    expect(page).toContain("canvasCredits");
+    expect(page).toContain("canvasThemeToggle");
+  });
+
+  it("supports expandable media and animated node UX", () => {
+    expect(page).toContain("expandedNodeId");
+    expect(page).toContain("Ampliar mídia");
+    expect(css).toContain(".canvasNode.expanded");
+    expect(css).toContain("@keyframes canvasNodeEnter");
+    expect(css).toContain("@keyframes canvasPopoverIn");
+  });
+
+  it("throttles drag/pan and keeps loaded content visible", () => {
+    expect(page).toContain("requestAnimationFrame");
+    expect(page).toContain("activeJobsKey");
+    expect(page).toContain("stateRef.current");
+    expect(page).toContain("keepWorkspaceVisible");
+  });
+});

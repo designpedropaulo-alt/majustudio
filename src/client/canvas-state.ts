@@ -12,6 +12,9 @@ import {
   type WorkspaceDnaNode,
   type WorkspaceEdge,
   type WorkspaceGenerationNode,
+  type WorkspaceReferenceGroupNode,
+  type WorkspaceTextNode,
+  type WorkspaceUploadNode,
   type WorkspaceMode,
   type WorkspaceNode,
   type WorkspaceRatio,
@@ -49,13 +52,21 @@ export type CanvasWorkspaceAction =
   | { type: "setViewport"; x: number; y: number }
   | { type: "resetViewport" }
   | { type: "addAssetNode"; value: WorkspaceAssetNode }
+  | { type: "addUploadNode"; value: WorkspaceUploadNode }
+  | { type: "patchUploadNode"; id: string; patch: Partial<Pick<WorkspaceUploadNode, "assetId" | "name" | "mediaKind" | "durationSeconds">> }
+  | { type: "addTextNode"; value: WorkspaceTextNode }
+  | { type: "patchTextNode"; id: string; text: string }
+  | { type: "addReferenceGroupNode"; value: WorkspaceReferenceGroupNode }
+  | { type: "patchReferenceGroupNode"; id: string; memberNodeIds: string[] }
   | { type: "addDnaNode"; value: WorkspaceDnaNode }
+  | { type: "addEdge"; value: WorkspaceEdge }
+  | { type: "removeEdge"; id: string }
   | { type: "addGenerationNode"; value: WorkspaceGenerationNode; edges: WorkspaceEdge[] }
   | { type: "upsertResultNode"; value: WorkspaceResultNode; edge: WorkspaceEdge }
   | {
       type: "patchGenerationNode";
       id: string;
-      patch: Partial<Pick<WorkspaceGenerationNode, "status" | "jobIds" | "errorCode">>;
+      patch: Partial<Pick<WorkspaceGenerationNode, "prompt" | "generationKind" | "status" | "jobIds" | "errorCode">>;
     }
   | { type: "moveNode"; id: string; x: number; y: number }
   | { type: "removeNode"; id: string };
@@ -153,8 +164,41 @@ export function canvasWorkspaceReducer(
   if (action.type === "resetViewport") {
     return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
   }
-  if (action.type === "addAssetNode" || action.type === "addDnaNode") {
+  if (action.type === "addAssetNode" || action.type === "addUploadNode" || action.type === "addTextNode" || action.type === "addReferenceGroupNode" || action.type === "addDnaNode") {
     return { ...state, nodes: [...state.nodes, action.value] };
+  }
+  if (action.type === "patchUploadNode") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "upload" ? { ...node, ...action.patch } : node
+      ),
+    };
+  }
+  if (action.type === "patchTextNode") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "text" ? { ...node, text: action.text } : node
+      ),
+    };
+  }
+  if (action.type === "patchReferenceGroupNode") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "references" ? { ...node, memberNodeIds: action.memberNodeIds } : node
+      ),
+    };
+  }
+  if (action.type === "addEdge") {
+    if (state.edges.some((edge) => edge.source === action.value.source && edge.target === action.value.target && edge.role === action.value.role)) {
+      return state;
+    }
+    return { ...state, edges: [...state.edges, action.value] };
+  }
+  if (action.type === "removeEdge") {
+    return { ...state, edges: state.edges.filter((edge) => edge.id !== action.id) };
   }
   if (action.type === "addGenerationNode") {
     return {
