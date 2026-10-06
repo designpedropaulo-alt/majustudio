@@ -78,6 +78,17 @@ function generationLabel(status: WorkspaceGenerationNode["status"]) {
   return "Falhou";
 }
 
+function snapScreenPixel(value: number) {
+  const ratio = Math.max(1, window.devicePixelRatio || 1);
+  return Math.round(value * ratio) / ratio;
+}
+
+function snapWorldPixel(value: number, zoom: number) {
+  const ratio = Math.max(1, window.devicePixelRatio || 1);
+  const safeZoom = zoom || 1;
+  return Math.round(value * safeZoom * ratio) / (safeZoom * ratio);
+}
+
 function imageModelLabel(model: ImageModel) {
   return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
 }
@@ -545,8 +556,8 @@ export function CanvasPage({ project, onBack }: Props) {
     dispatch({
       type: "moveNode",
       id: drag.id,
-      x: drag.nodeX + (event.clientX - drag.startX) / zoom,
-      y: drag.nodeY + (event.clientY - drag.startY) / zoom,
+      x: snapWorldPixel(drag.nodeX + (event.clientX - drag.startX) / zoom, zoom),
+      y: snapWorldPixel(drag.nodeY + (event.clientY - drag.startY) / zoom, zoom),
     });
   }
 
@@ -574,8 +585,8 @@ export function CanvasPage({ project, onBack }: Props) {
     if (!pan) return;
     dispatch({
       type: "setViewport",
-      x: pan.viewportX + event.clientX - pan.startX,
-      y: pan.viewportY + event.clientY - pan.startY,
+      x: snapScreenPixel(pan.viewportX + event.clientX - pan.startX),
+      y: snapScreenPixel(pan.viewportY + event.clientY - pan.startY),
     });
   }
 
@@ -589,6 +600,20 @@ export function CanvasPage({ project, onBack }: Props) {
     { length: maxAnimationDuration(state.settings.video.model) - minAnimationDuration + 1 },
     (_, index) => minAnimationDuration + index,
   );
+
+  const worldX = snapScreenPixel(state.viewport.x);
+  const worldY = snapScreenPixel(state.viewport.y);
+  const isNativeScale = Math.abs(state.viewport.zoom - 1) < 0.0001;
+  const worldStyle = isNativeScale
+    ? {
+        left: worldX,
+        top: worldY,
+        right: -worldX,
+        bottom: -worldY,
+      }
+    : {
+        transform: `translate(${worldX}px, ${worldY}px) scale(${state.viewport.zoom})`,
+      };
 
   return (
     <main className="canvasWorkspace" aria-label={`Canvas do projeto ${project.name}`}>
@@ -611,7 +636,7 @@ export function CanvasPage({ project, onBack }: Props) {
       </header>
 
       <section className="canvasStage" onPointerDown={beginCanvasPan} onPointerMove={moveCanvas} onPointerUp={endCanvasPan} onPointerCancel={endCanvasPan}>
-        <div className="canvasWorld" style={{ transform: `translate(${state.viewport.x}px, ${state.viewport.y}px) scale(${state.viewport.zoom})` }}>
+        <div className="canvasWorld" style={worldStyle}>
           <div className="canvasGrid" aria-hidden="true" />
           <svg className="canvasEdges" aria-hidden="true">
             {state.edges.map((edge) => {
