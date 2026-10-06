@@ -8,7 +8,7 @@ function decodeBase64(encoded: string) {
 
 async function canonicalSource() {
   const compressedParts = [0, 1, 2].map((index) =>
-    decodeBase64(fs.readFileSync(`public/v42-approved/source-0${index}.b64`, "utf8")),
+    decodeBase64(fs.readFileSync(`canonical/v42-approved/source-0${index}.b64`, "utf8")),
   );
   const compressed = new Uint8Array(compressedParts.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;
@@ -28,7 +28,7 @@ describe("canonical v42 production resource isolation", () => {
   });
 
   it("loads one shared connected resource contract instead of duplicating runtime patch logic", () => {
-    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+    const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
     const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
     expect(materializer).toContain("runtime-exposure.js.txt");
     expect(materializer).toContain("Carregando recursos reais…");
