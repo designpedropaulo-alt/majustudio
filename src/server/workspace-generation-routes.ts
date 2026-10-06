@@ -90,7 +90,7 @@ function jobDto(row: JobRow) {
   };
 }
 
-function resultDto(row: ResultRow & { library_asset_id?: string | null }) {
+function resultDto(row: ResultRow & { library_asset_id?: string | null; duration_seconds?: number | null }) {
   return {
     id: row.id,
     jobId: row.job_id,
@@ -100,7 +100,7 @@ function resultDto(row: ResultRow & { library_asset_id?: string | null }) {
     libraryAssetId: row.library_asset_id ?? null,
     mimeType: row.mime_type,
     mediaKind: row.mime_type.startsWith("video/") ? "video" as const : "image" as const,
-    durationSeconds: null,
+    durationSeconds: row.duration_seconds ?? null,
     sizeBytes: row.size_bytes,
     width: row.width,
     height: row.height,
@@ -845,11 +845,12 @@ workspaceGenerationRoutes.get("/generation-jobs/:id", async (c) => {
 
   const result = await c.env.DB.prepare(
     `SELECT r.id,r.job_id,r.project_id,r.source_node_id,r.result_node_id,r.mime_type,r.size_bytes,r.width,r.height,r.created_at,
-            la.id AS library_asset_id
+            la.id AS library_asset_id,
+            la.duration_seconds AS duration_seconds
      FROM generation_results r
      LEFT JOIN library_assets la ON la.source_type='generated' AND la.source_ref=r.id
      WHERE r.job_id=?1`,
-  ).bind(row.id).first<ResultRow & { library_asset_id: string | null }>();
+  ).bind(row.id).first<ResultRow & { library_asset_id: string | null; duration_seconds: number | null }>();
 
   return c.json({ job: jobDto(row),result: result ? resultDto(result) : null });
 });
