@@ -136,7 +136,10 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("Ver maior");
     expect(page).toContain("Fechar visualização");
     expect(css).toContain(".canvasMediaPreview");
-    expect(css).toContain("width: min(620px, calc(100vw - 56px))");
+    expect(css).toContain("width: fit-content");
+    expect(css).toContain("width: auto");
+    expect(css).toContain("height: auto");
+    expect(css).toContain("object-fit: contain");
     expect(css).toContain(".canvasUpscaleActionsThree");
   });
 

@@ -2997,7 +2997,8 @@ html[data-theme="light"] .canvasUpscaleActions button {
 }
 
 .canvasMediaPreview {
-  width: min(620px, calc(100vw - 56px));
+  width: fit-content;
+  max-width: min(620px, calc(100vw - 56px));
   max-height: min(76vh, 720px);
   overflow: hidden;
   border: 1px solid rgba(255,255,255,.14);
@@ -3008,6 +3009,7 @@ html[data-theme="light"] .canvasUpscaleActions button {
 
 .canvasMediaPreview > header {
   height: 44px;
+  min-width: min(360px, calc(100vw - 56px));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3045,19 +3047,22 @@ html[data-theme="light"] .canvasUpscaleActions button {
 }
 
 .canvasMediaPreviewBody {
-  height: min(62vh, 620px);
-  min-height: 280px;
   display: grid;
   place-items: center;
+  min-width: 0;
+  min-height: 0;
   padding: 14px;
   background: #080809;
 }
 
 .canvasMediaPreviewBody img {
-  max-width: 100%;
-  max-height: 100%;
+  width: auto;
+  height: auto;
+  max-width: min(592px, calc(100vw - 84px));
+  max-height: min(64vh, 640px);
   display: block;
   object-fit: contain;
+  object-position: center;
   border-radius: 8px;
 }
 
@@ -3088,12 +3093,17 @@ html[data-theme="light"] .canvasMediaPreview > header button {
   }
 
   .canvasMediaPreview {
-    width: calc(100vw - 36px);
+    width: fit-content;
+    max-width: calc(100vw - 36px);
     max-height: 72vh;
   }
 
-  .canvasMediaPreviewBody {
-    height: 54vh;
-    min-height: 220px;
+  .canvasMediaPreview > header {
+    min-width: min(320px, calc(100vw - 36px));
+  }
+
+  .canvasMediaPreviewBody img {
+    max-width: calc(100vw - 64px);
+    max-height: 58vh;
   }
 }
