@@ -35,7 +35,43 @@ export type WorkspaceDnaNode = {
   identityBoardAssetId: string | null;
 };
 
-export type WorkspaceNode = WorkspaceAssetNode | WorkspaceDnaNode;
+export type WorkspaceGenerationNode = {
+  id: string;
+  type: "generation";
+  x: number;
+  y: number;
+  prompt: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  jobId: string | null;
+  errorCode: string | null;
+};
+
+export type WorkspaceResultNode = {
+  id: string;
+  type: "result";
+  x: number;
+  y: number;
+  resultId: string;
+  libraryAssetId: string;
+  name: string;
+  mediaKind: "image";
+  jobId: string;
+};
+
+export type WorkspaceNode =
+  | WorkspaceAssetNode
+  | WorkspaceDnaNode
+  | WorkspaceGenerationNode
+  | WorkspaceResultNode;
+
+export type WorkspaceEdgeRole = "reference" | "identity" | "result";
+
+export type WorkspaceEdge = {
+  id: string;
+  source: string;
+  target: string;
+  role: WorkspaceEdgeRole;
+};
 
 export type WorkspaceSnapshot = {
   version: 1;
@@ -43,6 +79,7 @@ export type WorkspaceSnapshot = {
   settings: WorkspaceSettings;
   viewport: WorkspaceViewport;
   nodes: WorkspaceNode[];
+  edges: WorkspaceEdge[];
 };
 
 export const EMPTY_WORKSPACE_SNAPSHOT: WorkspaceSnapshot = {
@@ -56,10 +93,12 @@ export const EMPTY_WORKSPACE_SNAPSHOT: WorkspaceSnapshot = {
   },
   viewport: { x: 0, y: 0, zoom: 1 },
   nodes: [],
+  edges: [],
 };
 
 const RATIOS = new Set<WorkspaceRatio>(["1:1", "4:5", "3:4", "9:16", "16:9"]);
 const RESOLUTIONS = new Set<WorkspaceResolution>(["1K", "2K", "4K"]);
+const EDGE_ROLES = new Set<WorkspaceEdgeRole>(["reference", "identity", "result"]);
 
 function cleanId(value: unknown) {
   if (typeof value !== "string") return null;
@@ -110,7 +149,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     : null;
   if (x === null || y === null || zoom === null) return null;
 
-  if (!Array.isArray(source.nodes) || source.nodes.length > 200) return null;
+  if (!Array.isArray(source.nodes) || source.nodes.length > 240) return null;
   const nodes: WorkspaceNode[] = [];
   const ids = new Set<string>();
 
@@ -148,7 +187,57 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
       continue;
     }
 
+    if (nodeSource.type === "generation") {
+      const generationPrompt = typeof nodeSource.prompt === "string" && nodeSource.prompt.length <= 12000 ? nodeSource.prompt : null;
+      const status = nodeSource.status === "queued" || nodeSource.status === "running" || nodeSource.status === "succeeded" || nodeSource.status === "failed"
+        ? nodeSource.status
+        : null;
+      const jobId = nodeSource.jobId === null ? null : cleanId(nodeSource.jobId);
+      const errorCode = nodeSource.errorCode === null ? null : cleanName(nodeSource.errorCode, 300);
+      if (generationPrompt === null || !status || (nodeSource.jobId !== null && !jobId) || (nodeSource.errorCode !== null && !errorCode)) return null;
+      nodes.push({ id, type: "generation", x: nodeX, y: nodeY, prompt: generationPrompt, status, jobId, errorCode });
+      continue;
+    }
+
+    if (nodeSource.type === "result") {
+      const resultId = cleanId(nodeSource.resultId);
+      const libraryAssetId = cleanId(nodeSource.libraryAssetId);
+      const name = cleanName(nodeSource.name);
+      const jobId = cleanId(nodeSource.jobId);
+      if (!resultId || !libraryAssetId || !name || !jobId || nodeSource.mediaKind !== "image") return null;
+      nodes.push({
+        id,
+        type: "result",
+        x: nodeX,
+        y: nodeY,
+        resultId,
+        libraryAssetId,
+        name,
+        mediaKind: "image",
+        jobId,
+      });
+      continue;
+    }
+
     return null;
+  }
+
+  const rawEdges = source.edges === undefined ? [] : source.edges;
+  if (!Array.isArray(rawEdges) || rawEdges.length > 500) return null;
+  const edges: WorkspaceEdge[] = [];
+  const edgeIds = new Set<string>();
+  for (const rawEdge of rawEdges) {
+    if (!rawEdge || typeof rawEdge !== "object") return null;
+    const edgeSource = rawEdge as Record<string, unknown>;
+    const id = cleanId(edgeSource.id);
+    const edgeSourceId = cleanId(edgeSource.source);
+    const target = cleanId(edgeSource.target);
+    const role = typeof edgeSource.role === "string" && EDGE_ROLES.has(edgeSource.role as WorkspaceEdgeRole)
+      ? edgeSource.role as WorkspaceEdgeRole
+      : null;
+    if (!id || edgeIds.has(id) || !edgeSourceId || !target || !role || !ids.has(edgeSourceId) || !ids.has(target)) return null;
+    edgeIds.add(id);
+    edges.push({ id, source: edgeSourceId, target, role });
   }
 
   return {
@@ -157,5 +246,6 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     settings: { mode, ratio, resolution, quantity },
     viewport: { x, y, zoom },
     nodes,
+    edges,
   };
 }
