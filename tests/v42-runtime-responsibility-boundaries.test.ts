@@ -6,6 +6,7 @@ const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.
 const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-runtime.ts", "utf8");
 const chrome = fs.readFileSync("src/client/canvas-v42/croqui/project-chrome.ts", "utf8");
 const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
+const generation = fs.readFileSync("src/client/canvas-v42/croqui/generation-runtime.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("v42 runtime responsibility boundaries", () => {
@@ -42,6 +43,17 @@ describe("v42 runtime responsibility boundaries", () => {
     expect(interactions).toContain("uploadedAssetForCanvas");
     expect(interactions).toContain("multiRefGroupRemove");
     expect(interactions).toContain('"[data-menu],[data-tool]"');
+  });
+
+  it("keeps generation handlers out of connected runtime orchestration", () => {
+    expect(runtime).toContain('from "./generation-runtime"');
+    expect(runtime).toContain("bindGenerationRuntime");
+    expect(runtime).not.toContain('document.getElementById("send")?.addEventListener');
+    expect(runtime).not.toContain('document.querySelector(".nodeGenerateArrow")?.addEventListener');
+    expect(generation).toContain('document.getElementById("send")?.addEventListener');
+    expect(generation).toContain('document.querySelector(".nodeGenerateArrow")?.addEventListener');
+    expect(generation).toContain("runtime.generateImage");
+    expect(generation).toContain("runtime.generateVideo");
   });
 
   it("limits runtime exposure to canonical adapter overrides, not business click handlers", () => {
