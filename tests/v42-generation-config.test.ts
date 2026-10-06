@@ -109,11 +109,11 @@ describe("v42 generation config and credits", () => {
     expect(runtime).toContain("Kling 3.0 · Motion Control");
     expect(runtime).toContain("IMAGE_ANIMATION_MODELS");
     expect(runtime).toContain("bindRealSettingsControls");
-    expect(runtime).toContain("openRealSettings");
-    expect(runtime).toContain("data-v42-real-settings");
-    expect(runtime).toContain("Configurações · Animar");
-    expect(runtime).toContain("Configurações · Replicar movimento");
-    expect(runtime).toContain("Somente configurações realmente conectadas ao provider são exibidas aqui.");
+    expect(runtime).toContain("openCanonicalSettings");
+    expect(runtime).toContain("v42CanonicalSettings");
+    expect(runtime).toContain('kind === "video_animate" ? "▶ Animar"');
+    expect(runtime).toContain('"▶ Replicar"');
+    expect(runtime).toContain("v42AspectGlyph");
     expect(runtime).not.toContain('const legacyLabels = new Set(["Kling", "Runway", "Fast"])');
     expect(runtime).not.toContain("hideLegacyVideoModelUi");
     expect(bridge).toContain("coerceV42AnimationConfig");
