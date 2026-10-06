@@ -249,11 +249,15 @@ describe("Canvas node system v2", () => {
     expect(css).toContain(".canvasNodeGeneration");
   });
 
-  it("supports smooth Mac trackpad pan and pinch zoom", () => {
+  it("supports smooth Mac trackpad pan and pinch zoom without browser gesture leakage", () => {
     expect(page).toContain("handleCanvasWheel");
-    expect(page).toContain("onWheel={handleCanvasWheel}");
+    expect(page).toContain('addEventListener("wheel", onWheel, { passive: false })');
+    expect(page).toContain('removeEventListener("wheel", onWheel)');
+    expect(page).not.toContain("onWheel={handleCanvasWheel}");
+    expect(page).toContain("event.preventDefault()");
     expect(page).toContain("event.ctrlKey");
     expect(page).toContain("requestAnimationFrame");
+    expect(css).toContain("overscroll-behavior: none");
     expect(page).toContain("wheelPanRef");
   });
 
