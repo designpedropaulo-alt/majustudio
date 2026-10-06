@@ -172,10 +172,14 @@ referenceRoutes.post("/references/enrich-missing", async (c) => {
 
   if (!rows.length) return c.json({ processed:0, enriched:0, remaining:0 });
 
-  let enriched = 0;
-  for (const row of rows) {
-    if (!row.profile_url || !row.handle) continue;
+  const collected = await Promise.all(rows.map(async (row) => {
+    if (!row.profile_url || !row.handle) return { row, metadata:null };
     const metadata = await fetchTikTokMetadata(row.profile_url, row.handle);
+    return { row, metadata };
+  }));
+
+  let enriched = 0;
+  for (const { row, metadata } of collected) {
     const now = new Date().toISOString();
     if (!metadata) {
       await c.env.DB.prepare("UPDATE reference_profiles SET metadata_status='blocked',updated_at=?1 WHERE id=?2").bind(now,row.id).run();
