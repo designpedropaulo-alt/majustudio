@@ -253,6 +253,15 @@ function closeCanonicalSettings() {
   closeCanonicalModelMenu();
   const create = document.getElementById("createSettings");
   create?.classList.remove("open", "v42CanonicalSettings");
+  if (create instanceof HTMLElement) {
+    create.style.removeProperty("display");
+    create.style.removeProperty("left");
+    create.style.removeProperty("top");
+    create.style.removeProperty("right");
+    create.style.removeProperty("bottom");
+    create.style.removeProperty("width");
+    create.style.removeProperty("max-height");
+  }
   const node = document.getElementById("nodeSettingsPopover");
   node?.classList.remove("open", "v42CanonicalSettings", "createSettings");
   if (node instanceof HTMLElement) {
