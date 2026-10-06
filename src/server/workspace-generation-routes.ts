@@ -554,6 +554,14 @@ async function finalizeVideoResult(
 
 async function refreshVideoJob(env: Bindings, row: JobRow) {
   if (row.status !== "running" || !row.provider_task_id) return row;
+  if (row.cancel_requested === 1) {
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE generation_jobs SET status='failed',error_code='generation_cancelled',finished_at=?2 WHERE id=?1",
+    ).bind(row.id,now).run();
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    return null;
+  }
   const parsed = parseVideoRequest(row);
   if (!parsed) {
     const now = new Date().toISOString();
