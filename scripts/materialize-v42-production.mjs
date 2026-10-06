@@ -62,12 +62,21 @@ html = html.replace(sampleAssetsSource, bootstrapAssetsSource);
 html = html.replace('<strong id="previewTitle">MAJU editorial 01</strong>', '<strong id="previewTitle">Carregando recursos reais…</strong>');
 html = html.replace('<span id="previewType">Imagem · Resultado gerado</span>', '<span id="previewType"></span>');
 
-const demoSend = "send.addEventListener('click', runGenerationDemo);";
-const demoNode = "nodeGenerateArrow.addEventListener('click',()=>{";
-if (!html.includes(demoSend)) throw new Error("v42_demo_send_target_missing");
-if (!html.includes(demoNode)) throw new Error("v42_demo_node_target_missing");
-html = html.replace(demoSend, "/* production: generation is bound by croqui-runtime */");
-html = html.replace(demoNode, "if(false) nodeGenerateArrow.addEventListener('click',()=>{");
+const runtimeOwnedClickTargets = [
+  "send",
+  "nodeGenerateArrow",
+  "openCanvas",
+  "addPrompt",
+  "uploadBtn",
+  "modeSummary",
+  "nodeSettingsBtn",
+];
+for (const target of runtimeOwnedClickTargets) {
+  const pattern = new RegExp(`\\b${target}\\.addEventListener\\((['"])click\\1,`, "g");
+  const matches = html.match(pattern) ?? [];
+  if (!matches.length) throw new Error(`v42_runtime_owned_click_target_missing:${target}`);
+  html = html.replace(pattern, (match) => `if(false) ${match}`);
+}
 html = html.replace("    let refs=[];", "    let refs=Array.isArray(def.refs)?[...def.refs]:[];");
 
 const lowerHtml = html.toLowerCase();
