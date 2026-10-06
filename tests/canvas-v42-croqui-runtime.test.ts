@@ -72,6 +72,7 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(settings).toContain("overflow-wrap:anywhere");
     expect(settings).toContain("text-overflow:ellipsis");
     expect(settings).toContain("openCanonicalSettings");
-    expect(settings).toContain('button.id === "modeSummary"');
+    expect(settings).toContain('#modeSummary,#nodeSettingsBtn,.modeBtn,.nodeSettingsBtn');
+    expect(settings).toContain('trigger.id === "modeSummary"');
   });
 });
