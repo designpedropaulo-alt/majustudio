@@ -79,6 +79,29 @@ for (const target of runtimeOwnedOnclickTargets) {
 }
 
 
+const canonicalQuickActionsSource = "function bindQuickActions(node){ const toolbar=node.querySelector('.mediaToolbar'); const menu=node.querySelector('.mediaMenu'); if(!toolbar || !menu) return; toolbar.addEventListener('pointerdown',e=>e.stopPropagation()); menu.addEventListener('pointerdown',e=>e.stopPropagation()); toolbar.querySelectorAll('.mediaToolBtn').forEach(btn=>{ btn.addEventListener('click',e=>{ e.stopPropagation(); const tool=btn.dataset.tool; if(tool==='menu'){ document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); return; } if(tool==='favorite') showToast('Favoritado'); if(tool==='reuse') showToast('Comando reutilizado'); }); }); menu.querySelectorAll('.mediaMenuItem').forEach(btn=>{ btn.addEventListener('click',e=>{ e.stopPropagation(); const action=btn.dataset.menu; if(action==='favorite') showToast('Favoritado'); if(action==='reuse') showToast('Comando reutilizado'); if(action==='animate') showToast('Preparando animação'); if(action==='addPrompt') showToast('Incluído no comando'); if(action==='download') showToast('Download simulado'); if(action==='copy') showToast('Mídia copiada'); if(action==='rename') showToast('Renomear'); if(action==='share') showToast('Compartilhar'); if(action==='delete') showToast('Movido para a lixeira'); node.classList.remove('menuOpen'); }); }); }";
+const connectedQuickActions = "function bindQuickActions(node){ const toolbar=node.querySelector('.mediaToolbar'); const menu=node.querySelector('.mediaMenu'); if(!toolbar || !menu) return; toolbar.addEventListener('pointerdown',e=>e.stopPropagation()); menu.addEventListener('pointerdown',e=>e.stopPropagation()); toolbar.querySelectorAll('.mediaToolBtn').forEach(btn=>{ btn.addEventListener('click',e=>{ const tool=btn.dataset.tool; if(tool==='menu'){ e.stopPropagation(); document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); } }); }); menu.querySelectorAll('.mediaMenuItem').forEach(btn=>{ btn.addEventListener('click',()=>{ node.classList.remove('menuOpen'); }); }); }";
+if (!html.includes(canonicalQuickActionsSource)) throw new Error("v42_legacy_quick_actions_missing");
+html = html.replace(canonicalQuickActionsSource, connectedQuickActions);
+
+const manualMediaUploadSource = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); if(type==='upload'){ showToast('Upload simulado'); return; } openManualComposer(node); });";
+const manualMediaUploadReplacement = "if(type!=='upload') node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); openManualComposer(node); });";
+if (!html.includes(manualMediaUploadSource)) throw new Error("v42_legacy_node_upload_handler_missing");
+html = html.replace(manualMediaUploadSource, manualMediaUploadReplacement);
+
+const multiRefRemoveSource = "btn.addEventListener('click',e=>{ e.stopPropagation(); const idx = Number(btn.dataset.index); refs.splice(idx,1); renderRefs(); showToast(`Referência removida · ${refs.length}`); });";
+const multiRefAddSource = "addCard?.addEventListener('click',e=>{ e.stopPropagation(); refs.push({id:`ref_${Date.now()}_${refs.length}`}); renderRefs(); showToast(`Referência adicionada · ${refs.length}`); });";
+const multiRefPreviewSource = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(node.classList.contains('dragging') || node.dataset.justDragged==='1') return; if(e.target.closest('.multiRefGroupAddCard') || e.target.closest('.multiRefGroupRemove')) return; if(refs.length===0){ e.stopPropagation(); refs.push({id:`ref_${Date.now()}_${refs.length}`}); renderRefs(); showToast(`Referência adicionada · ${refs.length}`); } });";
+for (const [label, source] of [
+  ["remove", multiRefRemoveSource],
+  ["add", multiRefAddSource],
+  ["preview", multiRefPreviewSource],
+]) {
+  if (!html.includes(source)) throw new Error(`v42_legacy_multiref_${label}_handler_missing`);
+  html = html.replace(source, `/* production: multiref ${label} is bound by croqui-runtime */`);
+}
+
+
 function replaceCanonicalHandler(name, pattern, replacement) {
   const matches = html.match(pattern) ?? [];
   if (matches.length !== 1) throw new Error("v42_" + name + "_match_count:" + matches.length);
