@@ -56,7 +56,15 @@ export type WorkspaceVideoPoll =
 
 type Env = { POYO_API_KEY?: string; POYO_BASE_URL?: string };
 type PoyoFile = string | { file_url?: string };
-type SubmitResponse = { code?: number; data?: { task_id?: string }; task_id?: string };
+type SubmitResponse = {
+  code?: number;
+  message?: string;
+  msg?: string;
+  error?: string;
+  error_message?: string;
+  data?: { task_id?: string; message?: string; error?: string; error_message?: string };
+  task_id?: string;
+};
 type TaskData = {
   status?: string;
   files?: PoyoFile[];
@@ -197,7 +205,18 @@ export async function submitWorkspaceVideo(
       : `poyo_video_submit_${response.status}`);
   }
   const payload = await response.json<SubmitResponse>();
-  if (payload.code && payload.code >= 400) throw new Error(`poyo_video_submit_code_${payload.code}`);
+  if (payload.code && payload.code >= 400) {
+    const detail = [
+      payload.error_message,
+      payload.error,
+      payload.message,
+      payload.msg,
+      payload.data?.error_message,
+      payload.data?.error,
+      payload.data?.message,
+    ].find((value) => typeof value === "string" && value.trim())?.trim().replace(/[\r\n\t]+/g, " ").slice(0, 220);
+    throw new Error(detail ? `poyo_video_submit_code_${payload.code}:${detail}` : `poyo_video_submit_code_${payload.code}`);
+  }
   const taskId = payload.data?.task_id ?? payload.task_id;
   if (!taskId) throw new Error("poyo_video_task_id_missing");
 
