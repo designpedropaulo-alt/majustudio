@@ -5,6 +5,7 @@ const store = fs.readFileSync("src/client/canvas-v42/canvas-v42-store.ts", "utf8
 const adapter = fs.readFileSync("src/client/canvas-v42/canvas-v42-adapter.ts", "utf8");
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-runtime.ts", "utf8");
 const resources = fs.readFileSync("src/client/canvas-v42/canvas-v42-resources.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
@@ -53,7 +54,7 @@ describe("v42 production persistence", () => {
   it("persists through the single croqui runtime bridge", () => {
     expect(runtime).toContain("new V42CroquiRuntimeBridge(projectId)");
     expect(runtime).toContain("runtime.saveSnapshot");
-    expect(runtime).toContain('console.error("v42 autosave", error)');
+    expect(persistence).toContain('console.error("v42 autosave", error)');
     expect(exposure).toContain("getActiveManualNodeId");
   });
 });
