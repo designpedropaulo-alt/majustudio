@@ -1142,6 +1142,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         dispatch({ type: "removeNode", id: node.id });
                         if (selectedNodeId === node.id) setSelectedNodeId(null);
                         if (expandedNodeId === node.id) setExpandedNodeId(null);
+                        if (nodeSettingsOpenId === node.id) setNodeSettingsOpenId(null);
                       }}>×</button>
                     )}
                   </div>
@@ -1235,7 +1236,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           onClick={(event) => {
                             event.stopPropagation();
                             dispatch({ type: "mode", value: node.generationKind });
-                            setSettingsOpen(true);
+                            setNodeSettingsOpenId((current) => current === node.id ? null : node.id);
+                            setSettingsOpen(false);
                             setResourcesOpen(false);
                             setModelMenuOpen(null);
                           }}
@@ -1243,8 +1245,41 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           <span>{node.generationKind === "image"
                             ? `${imageModelLabel(state.settings.image.model)} · ${state.settings.image.quality} · ${state.settings.ratio}`
                             : `${imageAnimationModelLabel(state.settings.video.model)} · ${state.settings.video.resolution} · ${state.settings.video.durationSeconds}s`}</span>
-                          <b>⚙</b>
+                          <b>{nodeSettingsOpenId === node.id ? "⌃" : "⚙"}</b>
                         </button>
+                        {nodeSettingsOpenId === node.id && (
+                          <div className="canvasNodeInlineSettings" onPointerDown={(event) => event.stopPropagation()}>
+                            {node.generationKind === "image" ? (
+                              <>
+                                <div className="canvasNodeInlineSegments">
+                                  {IMAGE_QUALITIES.map((quality) => (
+                                    <button key={quality} type="button" className={state.settings.image.quality === quality ? "active" : ""} onClick={() => dispatch({ type: "imageQuality", value: quality })}>
+                                      {quality === "xhigh" ? "XH" : quality === "max" ? "Max" : quality[0].toUpperCase()}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="canvasNodeInlineRatios">
+                                  {IMAGE_ASPECT_RATIOS.map((ratio) => (
+                                    <button key={ratio} type="button" className={state.settings.ratio === ratio ? "active" : ""} onClick={() => dispatch({ type: "ratio", value: ratio })}>{ratio}</button>
+                                  ))}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="canvasNodeInlineSegments">
+                                  {animationResolutions.map((resolution) => (
+                                    <button key={resolution} type="button" className={state.settings.video.resolution === resolution ? "active" : ""} onClick={() => dispatch({ type: "videoResolution", value: resolution })}>{resolution}</button>
+                                  ))}
+                                </div>
+                                <div className="canvasNodeInlineSegments">
+                                  {animationDurations.slice(0, 6).map((duration) => (
+                                    <button key={duration} type="button" className={state.settings.video.durationSeconds === duration ? "active" : ""} onClick={() => dispatch({ type: "videoDuration", value: duration })}>{duration}s</button>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
                         <button
                           className="canvasDraftGenerate"
                           type="button"
@@ -1339,8 +1374,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   <strong>Adicionar node</strong>
                   <button className="canvasResourceClose" type="button" onClick={() => setResourcesOpen(false)}>×</button>
                 </div>
-                {resourceLoading && <div className="canvasResourceState">Carregando recursos reais…</div>}
-                {resourceError && <div className="canvasResourceState error">{resourceError}</div>}
                 <div className="canvasNodePalette">
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upload" })} onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "image" })} onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
