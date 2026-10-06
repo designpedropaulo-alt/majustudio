@@ -298,7 +298,8 @@ function modelField(
   label.textContent = values.find((item) => item.value === current)?.label ?? values[0]?.label ?? "Modelo";
   const chevron = document.createElement("span");
   chevron.textContent = "⌄";
-  button.append(label, chevron);
+  button.appendChild(label);
+  button.appendChild(chevron);
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -493,7 +494,8 @@ function openCanonicalSettings(
     event.preventDefault();
     closeCanonicalSettings();
   });
-  footer.append(credit, done);
+  footer.appendChild(credit);
+  footer.appendChild(done);
   panel.appendChild(footer);
   paintCreditEstimates(croqui, state);
 }
