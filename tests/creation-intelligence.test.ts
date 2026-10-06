@@ -102,6 +102,21 @@ describe("creation intelligence workspace", () => {
     expect(css).toContain("width:88px");
   });
 
+  it("implements the approved References sidebar/card layout", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    const css=fs.readFileSync("src/client/intelligence.css","utf8");
+    expect(page).toContain("referencesSelectedLayout");
+    expect(page).toContain("referencesSidebar");
+    expect(page).toContain("referencesVisualGrid");
+    expect(page).toContain("Faixa de seguidores");
+    expect(page).toContain("Mais relevantes");
+    expect(page).toContain("Limpar filtros");
+    expect(page).toContain("Ver perfil ↗");
+    expect(css).toContain("grid-template-columns:250px minmax(0,1fr)");
+    expect(css).toContain("grid-template-columns:repeat(4,minmax(0,1fr))");
+    expect(css).toContain("aspect-ratio:16/10");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);
