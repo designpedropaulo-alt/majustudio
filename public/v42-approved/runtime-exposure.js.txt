@@ -9,7 +9,7 @@ pType.textContent='';
 if(!document.getElementById('v42-real-preview-style')){
   const style=document.createElement('style');
   style.id='v42-real-preview-style';
-  style.textContent='#overlay{z-index:2147482000!important}#selector{position:relative;z-index:2147482001!important}.previewVisual.v42-real-preview::before,.previewVisual.v42-real-preview::after{content:none!important;display:none!important}.previewVisual.v42-real-preview{background:transparent!important;box-shadow:none!important;max-width:100%!important;max-height:100%!important}';
+  style.textContent='#overlay{z-index:2147482000!important}#selector{z-index:2147482001!important}.previewVisual.v42-real-preview::before,.previewVisual.v42-real-preview::after{content:none!important;display:none!important}.previewVisual.v42-real-preview{background:transparent!important;box-shadow:none!important;max-width:100%!important;max-height:100%!important}';
   document.head.appendChild(style);
 }
 
@@ -154,6 +154,22 @@ createNode=function(def,x,y){
     node.dataset.assetUrl=String(def.url);
     node.dataset.mediaKind=def.mediaKind==='video'?'video':'image';
     node.dataset.resourceId=String(def.id||def.assetId);
+    if(def.type==='dna'){
+      const preview=node.querySelector('.nodePreview');
+      if(preview){
+        preview.innerHTML='';
+        const img=document.createElement('img');
+        img.src=def.url;
+        img.alt='DNA Maju';
+        img.style.width='100%';
+        img.style.height='100%';
+        img.style.objectFit='cover';
+        img.style.display='block';
+        preview.appendChild(img);
+      }
+      node.classList.remove('empty');
+      node.classList.add('dnaReady','ready');
+    }
   }
   return node;
 };
@@ -266,7 +282,7 @@ window.__V42_CROQUI_API__ = {
     media.src=result.assetUrl;
     media.style.width='100%';
     media.style.height='100%';
-    media.style.objectFit='cover';
+    media.style.objectFit=node.dataset.type==='dna'?'cover':'cover';
     media.style.display='block';
     if(media.tagName==='VIDEO'){
       media.muted=true;
