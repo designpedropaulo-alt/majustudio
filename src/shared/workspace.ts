@@ -203,6 +203,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     ? settingsSource.quantity
     : null;
   if (!mode || !ratio || !resolution || !quantity) return null;
+  const normalizedResolution: WorkspaceResolution = ratio === "auto" ? "1K" : resolution;
 
   const rawImage = settingsSource.image;
   const imageSource = rawImage && typeof rawImage === "object" ? rawImage as Record<string, unknown> : {};
@@ -370,7 +371,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     settings: {
       mode,
       ratio,
-      resolution,
+      resolution: normalizedResolution,
       quantity,
       image: {
         model: imageModel,
