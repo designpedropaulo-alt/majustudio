@@ -173,6 +173,25 @@ function ensureGlobalModelControl(croqui: CroquiApi) {
   }
 }
 
+function hideLegacyVideoModelUi(arrow: HTMLElement, kind: "image" | "video_animate" | "video_replicate") {
+  const scope = arrow.closest(".nodeManualComposer,.nodeComposer,.manualComposer,.nodeSettings,.composer") ?? arrow.parentElement?.parentElement ?? document.body;
+  const legacyLabels = new Set(["Kling", "Runway", "Fast"]);
+  for (const button of scope.querySelectorAll<HTMLButtonElement>("button")) {
+    const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    if (legacyLabels.has(label)) {
+      button.style.display = "none";
+      button.setAttribute("aria-hidden", "true");
+      button.tabIndex = -1;
+    }
+  }
+  if (kind === "video_animate") {
+    for (const popup of scope.querySelectorAll<HTMLElement>(".modelPopup,.modelMenu,.settingsPopup,.nodeSettingsPopup")) {
+      const text = popup.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      if (text.includes("Runway") || (text.includes("Kling") && text.includes("Fast"))) popup.style.display = "none";
+    }
+  }
+}
+
 function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, activeNodeId: string, arrow: HTMLElement) {
   const baseNode = state.board.nodes.find((node) => node.id === activeNodeId);
   let select = document.querySelector("[data-v42-model-select]") as HTMLSelectElement | null;
@@ -182,7 +201,7 @@ function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, ac
   }
 
   if (!select) {
-    arrow.insertAdjacentHTML("beforebegin", '<select data-v42-model-select="1" class="nodeSettingsBtn" style="max-width:190px;margin-right:8px"></select>');
+    arrow.insertAdjacentHTML("beforebegin", '<select data-v42-model-select="1" class="nodeSettingsBtn" style="max-width:280px;margin-right:8px"></select>');
     select = document.querySelector("[data-v42-model-select]") as HTMLSelectElement | null;
     if (!select) return;
     select.addEventListener("change", () => {
@@ -193,6 +212,7 @@ function ensureNodeModelControl(croqui: CroquiApi, state: CroquiRuntimeState, ac
     });
   }
 
+  hideLegacyVideoModelUi(arrow, baseNode.kind as "image" | "video_animate" | "video_replicate");
   const config = croqui.getManualConfig(activeNodeId) ?? {};
   const choices: Array<{ value: string; label: string }> = baseNode.kind === "image"
     ? IMAGE_MODELS.map((model) => ({ value: model, label: imageModelLabel(model) }))
