@@ -44,7 +44,8 @@ export function imageAnimationModelLabel(model: ImageAnimationModel) {
   if (model === "seedance-2") return "Seedance 2.0";
   if (model === "seedance-2-fast") return "Seedance 2.0 Fast";
   if (model === "seedance-2-mini") return "Seedance 2.0 Mini";
-  return "Kling 3.0 Turbo";
+  if (model === "kling-3.0-turbo/pro") return "Kling 3.0 Turbo · Pro (1080p)";
+  return "Kling 3.0 Turbo · Standard (720p)";
 }
 
 export function supportedAnimationResolutions(model: ImageAnimationModel): ImageAnimationResolution[] {
