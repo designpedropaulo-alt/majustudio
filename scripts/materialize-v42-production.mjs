@@ -78,6 +78,49 @@ for (const target of runtimeOwnedOnclickTargets) {
   html = html.replace(pattern, (match) => `if(false) ${match}`);
 }
 
+
+function replaceCanonicalHandler(name, pattern, replacement) {
+  const matches = html.match(pattern) ?? [];
+  if (matches.length !== 1) throw new Error("v42_" + name + "_match_count:" + matches.length);
+  html = html.replace(pattern, replacement);
+}
+
+replaceCanonicalHandler(
+  "legacy_manual_upload_handler",
+  /node\.querySelector\('\.nodePreview'\)\?\.addEventListener\('click',e=>\{[\s\S]{0,360}?if\(type==='upload'\)\{[\s\S]{0,120}?showToast\('Upload simulado'\);[\s\S]{0,180}?openManualComposer\(node\);[\s\S]{0,40}?\}\);/g,
+  "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(type==='upload') return; if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); openManualComposer(node); });",
+);
+
+replaceCanonicalHandler(
+  "legacy_quick_toolbar_handler",
+  /toolbar\.querySelectorAll\('\.mediaToolBtn'\)\.forEach\(btn=>\{[\s\S]{0,900}?if\(tool==='reuse'\)\s*showToast\('Comando reutilizado'\);[\s\S]{0,80}?\}\);/g,
+  "toolbar.querySelectorAll('.mediaToolBtn').forEach(btn=>{ btn.addEventListener('click',e=>{ const tool=btn.dataset.tool; if(tool==='menu'){ e.stopPropagation(); document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); return; } }); });",
+);
+
+replaceCanonicalHandler(
+  "legacy_quick_menu_handler",
+  /menu\.querySelectorAll\('\.mediaMenuItem'\)\.forEach\(btn=>\{[\s\S]{0,1400}?if\(action==='delete'\)\s*showToast\('Movido para a lixeira'\);[\s\S]{0,120}?node\.classList\.remove\('menuOpen'\);[\s\S]{0,80}?\}\);/g,
+  "menu.querySelectorAll('.mediaMenuItem').forEach(btn=>{ btn.addEventListener('click',()=>{ node.classList.remove('menuOpen'); }); });",
+);
+
+replaceCanonicalHandler(
+  "legacy_multiref_remove_handler",
+  /preview\.querySelectorAll\('\.multiRefGroupRemove'\)\.forEach\(btn=>\{[\s\S]{0,700}?showToast\(`Referência removida · \$\{refs\.length\}`\);[\s\S]{0,80}?\}\);/g,
+  "preview.querySelectorAll('.multiRefGroupRemove').forEach(btn=>{ btn.addEventListener('pointerdown',e=>e.stopPropagation()); btn.addEventListener('click',()=>{}); });",
+);
+
+replaceCanonicalHandler(
+  "legacy_multiref_add_handler",
+  /const addCard=preview\.querySelector\('\.multiRefGroupAddCard'\);[\s\S]{0,600}?showToast\(`Referência adicionada · \$\{refs\.length\}`\);[\s\S]{0,80}?\}\);/g,
+  "const addCard=preview.querySelector('.multiRefGroupAddCard'); addCard?.addEventListener('pointerdown',e=>e.stopPropagation()); addCard?.addEventListener('click',()=>{});",
+);
+
+replaceCanonicalHandler(
+  "legacy_multiref_preview_handler",
+  /node\.querySelector\('\.nodePreview'\)\?\.addEventListener\('click',e=>\{[\s\S]{0,700}?showToast\(`Referência adicionada · \$\{refs\.length\}`\);[\s\S]{0,120}?\}\s*\}\);/g,
+  "node.querySelector('.nodePreview')?.addEventListener('click',()=>{});",
+);
+
 html = html.replace("    let refs=[];", "    let refs=Array.isArray(def.refs)?[...def.refs]:[];");
 
 const lowerHtml = html.toLowerCase();
