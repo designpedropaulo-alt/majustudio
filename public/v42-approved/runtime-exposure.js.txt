@@ -241,6 +241,13 @@ window.__V42_CROQUI_API__ = {
     manualConfigs.set(nodeId,{...value,...patch});
   },
   getActiveManualNodeId(){ return activeManualNode?.id||null; },
+  getSelectedNodeIds(){
+    return [...selectedNodes].map((item)=>{
+      if(typeof item==='string') return item;
+      if(item&&typeof item.id==='string') return item.id;
+      return '';
+    }).filter(Boolean);
+  },
   closeManualComposer(){ closeManualComposer(); },
   showToast,
   setBusy(busy){

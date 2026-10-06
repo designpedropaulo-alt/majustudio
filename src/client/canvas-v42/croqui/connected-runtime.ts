@@ -4,6 +4,7 @@ import { bindRuntimePersistence } from "./persistence-runtime";
 import { bindRealSettingsControls, hydratePersistedGenerationConfigs, paintCreditEstimates } from "./settings-runtime";
 import { hydrateCroqui, type CroquiApi } from "./dom-adapter";
 import { bindGenerationRuntime } from "./generation-runtime";
+import { bindCanvasKeyboardShortcuts } from "./keyboard-runtime";
 import { bindResourceInteractions } from "./resource-interactions";
 import { buildCroquiResourceCatalog } from "./resource-catalog";
 import { clearResourcePanel, renderRealResources, withCanonicalDnaMedia } from "./resource-runtime-state";
@@ -69,6 +70,14 @@ async function start() {
     setState: (next) => { state = next; },
     refresh,
     scheduleCreditPaint,
+  });
+
+  bindCanvasKeyboardShortcuts({
+    croqui: api,
+    runtime,
+    getState: () => state,
+    setState: (next) => { state = next; },
+    refresh,
   });
 
 }

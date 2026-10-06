@@ -33,6 +33,7 @@ export type CroquiApi = {
   getManualConfig(nodeId: string): Record<string, unknown> | null;
   setManualConfig(nodeId: string, patch: Record<string, unknown>): void;
   getActiveManualNodeId(): string | null;
+  getSelectedNodeIds(): string[];
   closeManualComposer(): void;
   showToast(message: string): void;
   setBusy(busy: boolean): void;

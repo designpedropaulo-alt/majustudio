@@ -185,7 +185,7 @@ function positionCanonicalSettings(panel: HTMLElement, trigger: HTMLElement) {
   });
 }
 
-function closeCanonicalSettings() {
+export function closeCanonicalSettings() {
   closeCanonicalModelMenu();
   const create = document.getElementById("createSettings");
   create?.classList.remove("open", "v42CanonicalSettings");
