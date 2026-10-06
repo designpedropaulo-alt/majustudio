@@ -310,12 +310,16 @@ function modelField(
 
 function openCanonicalSettings(
   croqui: CroquiApi,
-  state: CroquiRuntimeState,
+  state: CroquiRuntimeState | null,
   trigger: HTMLElement,
   nodeId: string | null,
 ) {
   closeCanonicalSettings();
-  const node = nodeId ? state.board.nodes.find((item) => item.id === nodeId) : null;
+  if (nodeId && !state) {
+    croqui.showToast("Configuração do node ainda está carregando");
+    return;
+  }
+  const node = nodeId && state ? state.board.nodes.find((item) => item.id === nodeId) : null;
   const create = croqui.getCreateState();
   if (!node && create.mode !== "image") {
     croqui.showToast("Para vídeo, use Animar ou Replicar.");
@@ -472,10 +476,10 @@ function openCanonicalSettings(
   footer.appendChild(credit);
   footer.appendChild(done);
   panel.appendChild(footer);
-  paintCreditEstimates(croqui, state);
+  if (state) paintCreditEstimates(croqui, state);
 }
 
-export function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRuntimeState) {
+export function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRuntimeState | null) {
   installResponsiveRuntimeStyles();
   syncConnectedSummary(croqui);
   document.addEventListener("click", (event) => {
