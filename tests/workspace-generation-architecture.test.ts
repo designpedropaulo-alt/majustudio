@@ -44,6 +44,11 @@ describe("workspace generation architecture", () => {
     expect(imageBlock.indexOf("cancel_requested")).toBeLessThan(imageBlock.indexOf("pollWorkspaceImage"));
   });
 
+  it("creates a fresh idempotency key for every generation attempt", () => {
+    expect(routes.match(/workspace:\$\{sourceNode\.id\}:\$\{preflightId\}:\$\{index\}/g)?.length).toBe(2);
+    expect(routes).not.toContain("`workspace:${sourceNode.id}:${index}`");
+  });
+
   it("exposes cancel and retry controls in the clean Canvas", () => {
     expect(canvasPage).toContain("/generation-jobs/");
     expect(canvasPage).toContain("/cancel");
