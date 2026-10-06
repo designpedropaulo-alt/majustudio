@@ -139,18 +139,6 @@ function installResponsiveRuntimeStyles() {
   const style = document.createElement("style");
   style.id = "v42-responsive-runtime-style";
   style.textContent = `
-    :root{
-      --v42-studio-bg:#111214;
-      --v42-studio-surface:#17181b;
-      --v42-studio-surface-2:#1d1e21;
-      --v42-studio-line:#2a2c30;
-      --v42-studio-text:#f3f3f0;
-      --v42-studio-muted:#a6a7aa;
-      --v42-studio-soft:#74767b;
-      --v42-studio-chip:#24262a;
-      --v42-studio-button:#f1f1ee;
-      --v42-studio-button-text:#131416;
-    }
     *{box-sizing:border-box}
     .node,.asset,.assetCard,.promptBox,.nodeComposerBox{min-width:0!important}
     .node *,.asset *,.assetCard *,.promptBox *,.nodeComposerBox *{min-width:0}
@@ -160,63 +148,47 @@ function installResponsiveRuntimeStyles() {
     .nodeHead,.nodeTitle,.assetMeta,.assetTitle,.project,.promptRight,.nodeComposerRight{min-width:0}
     .nodeTitle,.assetTitle,.project strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     textarea,input,button{max-width:100%;font:inherit}
-    #createSettings,#imageSettings,#videoSettings,#imageModelSelect,#videoModelSelect,
-    #nodeSettingsPopover,#nodeImageSettings,#nodeVideoSettings{display:none!important;pointer-events:none!important}
     #overlay{z-index:2147482000!important}
-    #selector{position:relative!important;z-index:2147482001!important}
+    #selector{z-index:2147482001!important}
+    .v42CanonicalSettings{overflow:visible!important}
+    .v42CanonicalSettings .modeSpecific{display:block!important}
+    .v42CanonicalSettings .settingsSegment{min-width:0}
+    .v42CanonicalSettings .settingsChoice{
+      min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.15;padding:7px 6px
+    }
+    .v42CanonicalSettings .modelSelectBtn span:first-child{
+      min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left
+    }
+    .v42CanonicalSettings .v42AspectChoice{
+      min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px
+    }
+    .v42AspectGlyph{
+      display:block;border:1.5px solid currentColor;border-radius:2px;opacity:.88;flex:0 0 auto
+    }
+    .v42CanonicalModelWrap{position:relative}
+    .v42CanonicalModelMenu{
+      position:absolute;left:0;right:0;top:46px;z-index:250;padding:4px;
+      grid-template-columns:1fr!important;max-height:250px;overflow:auto;
+      border:1px solid rgba(255,255,255,.075);box-shadow:0 18px 50px rgba(0,0,0,.5)
+    }
+    .v42CanonicalModelMenu .settingsChoice{text-align:left;min-height:36px}
     .node[data-type="prompt"]{height:auto!important;min-height:150px!important}
     .node[data-type="prompt"] .nodePreview{height:auto!important;min-height:104px!important}
     .promptNodeTextarea{min-height:104px!important;max-height:280px!important;resize:vertical!important}
-    [data-v42-real-settings]{
-      position:fixed;z-index:2147483000;width:min(430px,calc(100vw - 24px));
-      max-height:min(620px,calc(100vh - 24px));overflow:auto;
-      background:var(--v42-studio-surface);border:1px solid var(--v42-studio-line);border-radius:20px;
-      box-shadow:0 28px 90px rgba(0,0,0,.58);padding:16px;color:var(--v42-studio-text);
-      font-family:"Space Grotesk",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    #nodeSettingsPopover.v42CanonicalSettings{
+      position:fixed!important;width:min(310px,calc(100vw - 24px))!important;
+      max-height:min(620px,calc(100vh - 24px));overflow:auto!important;
+      opacity:1!important;pointer-events:auto!important;transform:none!important;z-index:2147483000!important
     }
-    [data-v42-real-settings] .v42SettingsHead{
-      display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px
-    }
-    [data-v42-real-settings] .v42SettingsTitle{font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.3;overflow-wrap:anywhere}
-    [data-v42-real-settings] .v42SettingsClose{
-      flex:0 0 auto;width:32px;height:32px;border-radius:999px;border:1px solid var(--v42-studio-line);
-      background:var(--v42-studio-surface-2);color:var(--v42-studio-text);font-size:18px;cursor:pointer
-    }
-    [data-v42-real-settings] .v42SettingsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    [data-v42-real-settings] .v42Field{display:flex;flex-direction:column;gap:7px;min-width:0;position:relative}
-    [data-v42-real-settings] .v42Field.full{grid-column:1/-1}
-    [data-v42-real-settings] .v42Field label{font-size:11px;color:var(--v42-studio-muted);font-weight:600;letter-spacing:.01em}
-    [data-v42-real-settings] input,
-    [data-v42-real-settings] .v42SelectButton{
-      width:100%;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--v42-studio-line);
-      background:var(--v42-studio-surface-2);color:var(--v42-studio-text);padding:0 12px;
-      outline:none;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer
-    }
-    [data-v42-real-settings] .v42SelectText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    [data-v42-real-settings] .v42SelectChevron{flex:0 0 auto;color:var(--v42-studio-soft);font-size:12px}
-    [data-v42-real-settings] input:focus,[data-v42-real-settings] .v42SelectButton:focus-visible{
-      border-color:#55585f;box-shadow:0 0 0 3px rgba(255,255,255,.06)
-    }
-    [data-v42-real-settings] .v42SettingsHint{
-      grid-column:1/-1;font-size:11px;line-height:1.5;color:var(--v42-studio-soft);overflow-wrap:anywhere
-    }
-    [data-v42-choice-menu]{
-      position:fixed;z-index:2147483640;max-height:min(280px,calc(100vh - 24px));overflow:auto;
-      padding:6px;background:var(--v42-studio-surface);border:1px solid var(--v42-studio-line);border-radius:14px;
-      box-shadow:0 22px 70px rgba(0,0,0,.62);font-family:"Space Grotesk",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
-    }
-    [data-v42-choice-menu] button{
-      width:100%;border:0;border-radius:10px;background:transparent;color:var(--v42-studio-text);
-      padding:10px 11px;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
-      gap:12px;white-space:normal;overflow-wrap:anywhere
-    }
-    [data-v42-choice-menu] button:hover,[data-v42-choice-menu] button[aria-selected="true"]{background:var(--v42-studio-chip)}
-    [data-v42-choice-menu] .v42ChoiceCheck{color:var(--v42-studio-muted);flex:0 0 auto}
-    [data-v42-model-select]{display:none!important}
     @media (max-width:760px){
-      [data-v42-real-settings]{left:12px!important;right:12px!important;top:auto!important;bottom:12px!important;width:auto!important;max-height:72vh}
-      [data-v42-real-settings] .v42SettingsGrid{grid-template-columns:1fr}
-      [data-v42-real-settings] .v42Field.full{grid-column:auto}
+      .createSettings.v42CanonicalSettings{
+        right:10px!important;left:10px!important;width:auto!important;max-height:68vh;overflow:auto!important
+      }
+      #nodeSettingsPopover.v42CanonicalSettings{
+        left:12px!important;right:12px!important;bottom:12px!important;top:auto!important;
+        width:auto!important;max-height:72vh
+      }
+      .v42CanonicalSettings .settingsSegment.cols4{grid-template-columns:repeat(2,minmax(0,1fr))}
       .promptBox,.nodeComposerBox{width:min(100%,calc(100vw - 20px))!important;max-width:none!important}
       .promptBottom,.nodeComposerBottom{gap:8px;flex-wrap:wrap}
       .promptLeft,.promptRight,.nodeComposerLeft,.nodeComposerRight{max-width:100%;flex-wrap:wrap}
@@ -226,42 +198,15 @@ function installResponsiveRuntimeStyles() {
       .node{max-width:calc(100vw - 24px)!important}
       .asset,.assetCard{max-width:100%!important}
       .topbar,.toolbar{max-width:100vw;overflow-x:auto}
+      .v42CanonicalSettings .settingsSegment.cols3,
+      .v42CanonicalSettings .settingsSegment.cols4{grid-template-columns:repeat(2,minmax(0,1fr))}
     }
   `;
   document.head.appendChild(style);
 }
 
-function suppressLegacySettingsUi() {
-  [
-    "createSettings","imageSettings","videoSettings","imageModelSelect","videoModelSelect",
-    "nodeSettingsPopover","nodeImageSettings","nodeVideoSettings"
-  ].forEach((id) => {
-    const element = document.getElementById(id);
-    if (!element) return;
-    element.setAttribute("aria-hidden", "true");
-    (element as HTMLElement).style.display = "none";
-  });
-}
-
-function closeChoiceMenu() {
-  document.querySelector("[data-v42-choice-menu]")?.remove();
-}
-
-function ensureGlobalModelControl(croqui: CroquiApi) {
-  const button = document.querySelector<HTMLButtonElement>(".createSettings .modelSelectBtn");
-  if (!button) return;
-  const create = croqui.getCreateState();
-  const label = button.querySelector<HTMLElement>("span") ?? button;
-  if (create.mode !== "image") {
-    label.textContent = "Vídeo · use Animar ou Replicar";
-    button.title = "A geração de vídeo precisa de uma imagem/vídeo fonte no Canvas.";
-    return;
-  }
-  const current = IMAGE_MODELS.includes(create.config.model as ImageModel)
-    ? create.config.model as ImageModel
-    : IMAGE_MODELS[0];
-  label.textContent = imageModelLabel(current);
-  button.title = "Modelo real conectado ao provider.";
+function imageModelLabel(model: ImageModel) {
+  return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
 }
 
 function syncConnectedSummary(croqui: CroquiApi) {
@@ -279,129 +224,125 @@ function syncConnectedSummary(croqui: CroquiApi) {
   }
 }
 
-function closeRealSettings() {
-  closeChoiceMenu();
-  document.querySelector("[data-v42-real-settings]")?.remove();
+function closeCanonicalSettings() {
+  const create = document.getElementById("createSettings");
+  create?.classList.remove("open", "v42CanonicalSettings");
+  const node = document.getElementById("nodeSettingsPopover");
+  node?.classList.remove("open", "v42CanonicalSettings", "createSettings");
+  if (node instanceof HTMLElement) {
+    node.style.removeProperty("display");
+    node.style.removeProperty("left");
+    node.style.removeProperty("top");
+    node.style.removeProperty("right");
+    node.style.removeProperty("bottom");
+  }
+  document.getElementById("modeSummary")?.classList.remove("open");
 }
 
-function selectField(
-  label: string,
+function settingBlock(label: string, content: HTMLElement) {
+  const block = document.createElement("div");
+  block.className = "settingsBlock";
+  const caption = document.createElement("div");
+  caption.className = "settingsLabel";
+  caption.textContent = label;
+  block.appendChild(caption);
+  block.appendChild(content);
+  return block;
+}
+
+function segmentField(
   values: Array<{ value: string; label: string }>,
   current: string,
   onChange: (value: string) => void,
-  full = false,
+  columns = 3,
+  aspect = false,
 ) {
-  const field = document.createElement("div");
-  field.className = `v42Field${full ? " full" : ""}`;
-  const caption = document.createElement("label");
-  caption.textContent = label;
+  const segment = document.createElement("div");
+  segment.className = `settingsSegment cols${Math.min(4, Math.max(2, columns))}`;
+  for (const item of values) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `settingsChoice${item.value === current ? " active" : ""}${aspect ? " v42AspectChoice" : ""}`;
+    if (aspect) {
+      const glyph = document.createElement("span");
+      glyph.className = "v42AspectGlyph";
+      const parts = item.value.split(":").map(Number);
+      const w = parts[0] || 1;
+      const h = parts[1] || 1;
+      const max = 22;
+      const scale = max / Math.max(w, h);
+      glyph.style.width = `${Math.max(8, Math.round(w * scale))}px`;
+      glyph.style.height = `${Math.max(8, Math.round(h * scale))}px`;
+      button.appendChild(glyph);
+    }
+    const text = document.createElement("span");
+    text.textContent = item.label;
+    button.appendChild(text);
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onChange(item.value);
+    });
+    segment.appendChild(button);
+  }
+  return segment;
+}
+
+function modelField(
+  values: Array<{ value: string; label: string }>,
+  current: string,
+  onChange: (value: string) => void,
+) {
+  const wrap = document.createElement("div");
+  wrap.className = "modelSelect v42CanonicalModelWrap";
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "v42SelectButton";
-  button.setAttribute("aria-haspopup", "listbox");
-  const text = document.createElement("span");
-  text.className = "v42SelectText";
-  const selected = values.find((item) => item.value === current) ?? values[0];
-  text.textContent = selected?.label ?? "Selecionar";
+  button.className = "modelSelectBtn";
+  const label = document.createElement("span");
+  label.textContent = values.find((item) => item.value === current)?.label ?? values[0]?.label ?? "Modelo";
   const chevron = document.createElement("span");
-  chevron.className = "v42SelectChevron";
   chevron.textContent = "⌄";
-  button.appendChild(text);
-  button.appendChild(chevron);
+  button.append(label, chevron);
   button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
-    closeChoiceMenu();
-    const rect = button.getBoundingClientRect();
-    const menu = document.createElement("div");
-    menu.dataset.v42ChoiceMenu = "1";
-    menu.setAttribute("role", "listbox");
-    const width = Math.max(180, Math.min(rect.width, window.innerWidth - 24));
-    menu.style.width = `${width}px`;
-    menu.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.left))}px`;
-    document.body.appendChild(menu);
-    for (const item of values) {
-      const option = document.createElement("button");
-      option.type = "button";
-      option.setAttribute("role", "option");
-      option.setAttribute("aria-selected", item.value === current ? "true" : "false");
-      const optionText = document.createElement("span");
-      optionText.textContent = item.label;
-      const check = document.createElement("span");
-      check.className = "v42ChoiceCheck";
-      check.textContent = item.value === current ? "✓" : "";
-      option.appendChild(optionText);
-      option.appendChild(check);
-      option.addEventListener("click", (optionEvent) => {
-        optionEvent.preventDefault();
-        optionEvent.stopPropagation();
-        text.textContent = item.label;
-        closeChoiceMenu();
-        onChange(item.value);
-      });
-      menu.appendChild(option);
+    const old = wrap.querySelector(".v42CanonicalModelMenu");
+    if (old) {
+      old.remove();
+      return;
     }
-    const menuHeight = Math.min(menu.scrollHeight, 280);
-    const spaceBelow = window.innerHeight - rect.bottom - 12;
-    const top = spaceBelow >= Math.min(menuHeight, 180)
-      ? rect.bottom + 6
-      : Math.max(12, rect.top - menuHeight - 6);
-    menu.style.top = `${top}px`;
+    const menu = segmentField(values, current, (value) => {
+      onChange(value);
+      menu.remove();
+    }, 2);
+    menu.classList.add("v42CanonicalModelMenu");
+    wrap.appendChild(menu);
   });
-  field.appendChild(caption);
-  field.appendChild(button);
-  return field;
+  wrap.appendChild(button);
+  return wrap;
 }
 
-function numberField(
-  label: string,
-  current: number,
-  min: number,
-  max: number,
-  onChange: (value: number) => void,
-) {
-  const field = document.createElement("div");
-  field.className = "v42Field";
-  const caption = document.createElement("label");
-  caption.textContent = label;
-  const input = document.createElement("input");
-  input.type = "number";
-  input.min = String(min);
-  input.max = String(max);
-  input.step = "1";
-  input.value = String(current);
-  input.addEventListener("change", () => {
-    const value = Math.max(min, Math.min(max, Math.round(Number(input.value) || current)));
-    input.value = String(value);
-    onChange(value);
-  });
-  field.appendChild(caption);
-  field.appendChild(input);
-  return field;
-}
-
-function positionRealSettings(panel: HTMLElement, trigger: HTMLElement) {
+function positionNodeCanonicalSettings(panel: HTMLElement, trigger: HTMLElement) {
   if (window.innerWidth <= 760) return;
   const rect = trigger.getBoundingClientRect();
-  const width = Math.min(440, window.innerWidth - 24);
+  const width = Math.min(310, window.innerWidth - 24);
   panel.style.width = `${width}px`;
   panel.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.right - width))}px`;
-  panel.style.top = "12px";
+  panel.style.right = "auto";
   requestAnimationFrame(() => {
     const height = Math.min(panel.scrollHeight, window.innerHeight - 24);
-    const above = rect.top - height - 8;
-    const below = rect.bottom + 8;
-    panel.style.top = `${above >= 12 ? above : Math.min(window.innerHeight - height - 12, below)}px`;
+    const top = rect.top - height - 8 >= 12 ? rect.top - height - 8 : Math.min(window.innerHeight - height - 12, rect.bottom + 8);
+    panel.style.top = `${Math.max(12, top)}px`;
   });
 }
 
-function openRealSettings(
+function openCanonicalSettings(
   croqui: CroquiApi,
   state: CroquiRuntimeState,
   trigger: HTMLElement,
   nodeId: string | null,
 ) {
-  closeRealSettings();
+  closeCanonicalSettings();
   const node = nodeId ? state.board.nodes.find((item) => item.id === nodeId) : null;
   const create = croqui.getCreateState();
   if (!node && create.mode !== "image") {
@@ -411,28 +352,17 @@ function openRealSettings(
   const kind = node?.kind ?? "image";
   if (!["image", "video_animate", "video_replicate"].includes(kind)) return;
 
-  const panel = document.createElement("div");
-  panel.dataset.v42RealSettings = "1";
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-modal", "false");
-  const head = document.createElement("div");
-  head.className = "v42SettingsHead";
-  const title = document.createElement("div");
-  title.className = "v42SettingsTitle";
-  title.textContent = kind === "image" ? "Configurações · Imagem"
-    : kind === "video_animate" ? "Configurações · Animar"
-      : "Configurações · Replicar movimento";
-  const close = document.createElement("button");
-  close.className = "v42SettingsClose";
-  close.type = "button";
-  close.textContent = "×";
-  close.addEventListener("click", closeRealSettings);
-  head.appendChild(title);
-  head.appendChild(close);
-  const grid = document.createElement("div");
-  grid.className = "v42SettingsGrid";
-  panel.appendChild(head);
-  panel.appendChild(grid);
+  const panel = document.getElementById(nodeId ? "nodeSettingsPopover" : "createSettings");
+  if (!(panel instanceof HTMLElement)) return;
+  panel.replaceChildren();
+  panel.classList.add("open", "v42CanonicalSettings");
+  if (nodeId) {
+    panel.classList.add("createSettings");
+    panel.style.display = "block";
+    positionNodeCanonicalSettings(panel, trigger);
+  } else {
+    document.getElementById("modeSummary")?.classList.add("open");
+  }
 
   const read = () => nodeId ? (croqui.getManualConfig(nodeId) ?? {}) : croqui.getCreateState().config;
   const write = (patch: Record<string, unknown>) => {
@@ -441,93 +371,162 @@ function openRealSettings(
       window.dispatchEvent(new CustomEvent("majustudio:v42-config-change", { detail: { nodeId } }));
     } else {
       croqui.setCreateConfig(patch);
-      ensureGlobalModelControl(croqui);
       syncConnectedSummary(croqui);
     }
+    openCanonicalSettings(croqui, state, trigger, nodeId);
   };
-  const rerender = () => openRealSettings(croqui, state, trigger, nodeId);
 
+  const mode = document.createElement("div");
+  mode.className = "settingsModeTabs";
+  const modeButton = document.createElement("button");
+  modeButton.type = "button";
+  modeButton.className = "settingsChoice active";
+  modeButton.textContent = kind === "image" ? "▧ Imagem" : kind === "video_animate" ? "▶ Animar" : "▶ Replicar";
+  mode.appendChild(modeButton);
+  panel.appendChild(mode);
+
+  const body = document.createElement("div");
+  body.className = "modeSpecific";
+  panel.appendChild(body);
+
+  const cfg = read();
   if (kind === "image") {
-    const cfg = read();
     const model = IMAGE_MODELS.includes(cfg.model as ImageModel) ? cfg.model as ImageModel : IMAGE_MODELS[0];
-    [
-      selectField("Modelo", IMAGE_MODELS.map((value) => ({ value, label: imageModelLabel(value) })), model, (value) => write({ model: value }), true),
-      selectField("Qualidade", IMAGE_QUALITIES.map((value) => ({ value, label: value === "xhigh" ? "XHigh" : value === "max" ? "Max" : value.charAt(0).toUpperCase() + value.slice(1) })), String(cfg.quality ?? "medium"), (value) => write({ quality: value })),
-      selectField("Resolução", IMAGE_RESOLUTIONS.map((value) => ({ value, label: value })), String(cfg.resolution ?? cfg.imageRes ?? "2K"), (value) => write({ resolution: value, imageRes: value })),
-      selectField("Proporção", IMAGE_ASPECT_RATIOS.map((value) => ({ value, label: value })), String(cfg.aspectRatio ?? cfg.imageRatio ?? "4:5"), (value) => write({ aspectRatio: value, imageRatio: value })),
-      selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
-    ].forEach((field) => grid.appendChild(field));
+    body.appendChild(settingBlock("Modelo", modelField(
+      IMAGE_MODELS.map((value) => ({ value, label: imageModelLabel(value) })),
+      model,
+      (value) => write({ model: value }),
+    )));
+    body.appendChild(settingBlock("Qualidade", segmentField(
+      IMAGE_QUALITIES.map((value) => ({ value, label: value === "xhigh" ? "XHigh" : value === "max" ? "Max" : value.charAt(0).toUpperCase() + value.slice(1) })),
+      String(cfg.quality ?? "medium"),
+      (value) => write({ quality: value }),
+      3,
+    )));
+    body.appendChild(settingBlock("Proporção", segmentField(
+      IMAGE_ASPECT_RATIOS.map((value) => ({ value, label: value })),
+      String(cfg.aspectRatio ?? cfg.imageRatio ?? "4:5"),
+      (value) => write({ aspectRatio: value, imageRatio: value }),
+      3,
+      true,
+    )));
+    body.appendChild(settingBlock("Resolução", segmentField(
+      IMAGE_RESOLUTIONS.map((value) => ({ value, label: value })),
+      String(cfg.resolution ?? cfg.imageRes ?? "2K"),
+      (value) => write({ resolution: value, imageRes: value }),
+      3,
+    )));
   } else if (kind === "video_animate") {
-    const cfg = read();
     const model = IMAGE_ANIMATION_MODELS.includes(cfg.model as ImageAnimationModel) ? cfg.model as ImageAnimationModel : IMAGE_ANIMATION_MODELS[0];
-    const resolution = String(cfg.resolution ?? cfg.videoRes ?? defaultAnimationResolution(model));
-    [
-      selectField("Modelo", IMAGE_ANIMATION_MODELS.map((value) => ({ value, label: imageAnimationModelLabel(value) })), model, (value) => {
+    body.appendChild(settingBlock("Modelo", modelField(
+      IMAGE_ANIMATION_MODELS.map((value) => ({ value, label: imageAnimationModelLabel(value) })),
+      model,
+      (value) => {
         const next = value as ImageAnimationModel;
         write({ model: next, resolution: defaultAnimationResolution(next), videoRes: defaultAnimationResolution(next) });
-        rerender();
-      }, true),
-      selectField("Resolução", supportedAnimationResolutions(model).map((value) => ({ value, label: value })), resolution, (value) => write({ resolution: value, videoRes: value })),
-      numberField("Duração (s)", Number(cfg.durationSeconds ?? 5), model.startsWith("seedance-") ? 4 : 3, maxAnimationDuration(model), (value) => write({ durationSeconds: value, videoDuration: value })),
-      selectField("Movimento", ["subtle","natural","dynamic"].map((value) => ({ value, label: value === "subtle" ? "Suave" : value === "natural" ? "Natural" : "Dinâmico" })), String(cfg.movement ?? "natural"), (value) => write({ movement: value })),
-      selectField("Proporção", IMAGE_ANIMATION_ASPECT_RATIOS.map((value) => ({ value, label: value })), String(cfg.aspectRatio ?? cfg.videoRatio ?? "auto"), (value) => write({ aspectRatio: value, videoRatio: value })),
-      selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
-    ].forEach((field) => grid.appendChild(field));
+      },
+    )));
+    body.appendChild(settingBlock("Resolução", segmentField(
+      supportedAnimationResolutions(model).map((value) => ({ value, label: value })),
+      String(cfg.resolution ?? cfg.videoRes ?? defaultAnimationResolution(model)),
+      (value) => write({ resolution: value, videoRes: value }),
+      2,
+    )));
+    body.appendChild(settingBlock("Duração", segmentField(
+      Array.from({ length: Math.max(1, maxAnimationDuration(model) - (model.startsWith("seedance-") ? 4 : 3) + 1) }, (_, index) => {
+        const value = index + (model.startsWith("seedance-") ? 4 : 3);
+        return { value: String(value), label: `${value}s` };
+      }),
+      String(cfg.durationSeconds ?? 5),
+      (value) => write({ durationSeconds: Number(value), videoDuration: Number(value) }),
+      4,
+    )));
+    body.appendChild(settingBlock("Movimento", segmentField(
+      [
+        { value: "subtle", label: "Suave" },
+        { value: "natural", label: "Natural" },
+        { value: "dynamic", label: "Dinâmico" },
+      ],
+      String(cfg.movement ?? "natural"),
+      (value) => write({ movement: value }),
+      3,
+    )));
+    body.appendChild(settingBlock("Proporção", segmentField(
+      IMAGE_ANIMATION_ASPECT_RATIOS.map((value) => ({ value, label: value })),
+      String(cfg.aspectRatio ?? cfg.videoRatio ?? "auto"),
+      (value) => write({ aspectRatio: value, videoRatio: value }),
+      3,
+      true,
+    )));
   } else {
-    const cfg = read();
-    const duration = nodeId ? motionSourceDuration(state, nodeId) : null;
-    [
-      selectField("Modelo", [{ value: "kling-3.0-motion-control", label: "Kling 3.0 · Motion Control" }], "kling-3.0-motion-control", () => {}, true),
-      selectField("Resolução", MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value })), String(cfg.resolution ?? cfg.videoRes ?? "720p"), (value) => write({ resolution: value, videoRes: value })),
-      selectField("Orientação do personagem", MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "image" ? "Seguir imagem" : "Seguir vídeo" })), String(cfg.characterOrientation ?? cfg.orientation ?? "image"), (value) => write({ characterOrientation: value, orientation: value })),
-      selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
-    ].forEach((field) => grid.appendChild(field));
-    const hint = document.createElement("div");
-    hint.className = "v42SettingsHint";
-    hint.textContent = duration ? `Duração do vídeo-fonte: ${duration.toFixed(1)}s. O custo do Motion usa essa duração.` : "Conecte um vídeo-fonte para calcular duração e créditos do Motion.";
-    grid.appendChild(hint);
+    body.appendChild(settingBlock("Modelo", modelField(
+      [{ value: "kling-3.0-motion-control", label: "Kling 3.0 · Motion Control" }],
+      "kling-3.0-motion-control",
+      () => {},
+    )));
+    body.appendChild(settingBlock("Resolução", segmentField(
+      MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value })),
+      String(cfg.resolution ?? cfg.videoRes ?? "720p"),
+      (value) => write({ resolution: value, videoRes: value }),
+      2,
+    )));
+    body.appendChild(settingBlock("Orientação", segmentField(
+      MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "image" ? "Seguir imagem" : "Seguir vídeo" })),
+      String(cfg.characterOrientation ?? cfg.orientation ?? "image"),
+      (value) => write({ characterOrientation: value, orientation: value }),
+      2,
+    )));
   }
 
-  const hint = document.createElement("div");
-  hint.className = "v42SettingsHint";
-  hint.textContent = "Somente configurações realmente conectadas ao provider são exibidas aqui.";
-  grid.appendChild(hint);
-  document.body.appendChild(panel);
-  positionRealSettings(panel, trigger);
+  body.appendChild(settingBlock("Variações", segmentField(
+    [1, 2, 3, 4].map((value) => ({ value: String(value), label: `x${value}` })),
+    String(v42GenerationCount(cfg)),
+    (value) => write({ count: Number(value), quantity: Number(value) }),
+    4,
+  )));
+
+  const footer = document.createElement("div");
+  footer.className = "settingsFooter";
+  const credit = document.createElement("div");
+  credit.className = "creditText";
+  const done = document.createElement("button");
+  done.type = "button";
+  done.className = "settingsDone";
+  done.textContent = "Pronto";
+  done.addEventListener("click", (event) => {
+    event.preventDefault();
+    closeCanonicalSettings();
+  });
+  footer.append(credit, done);
+  panel.appendChild(footer);
+  paintCreditEstimates(croqui, state);
 }
 
 function bindRealSettingsControls(croqui: CroquiApi, getState: () => CroquiRuntimeState) {
   installResponsiveRuntimeStyles();
-  suppressLegacySettingsUi();
   syncConnectedSummary(croqui);
   document.addEventListener("click", (event) => {
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>("button");
-    if (!button || button.closest("[data-v42-real-settings]")) return;
+    if (!button || button.closest(".v42CanonicalSettings")) return;
     const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
     const isNodeSettings = button.id === "nodeSettingsBtn" || (label === "Configurações" && Boolean(button.closest(".nodeComposer,.nodeComposerBox,.manualComposer")));
     const isGlobalSettings = button.id === "modeSummary" || (button.matches(".modeBtn") && Boolean(button.closest(".promptBox")));
     if (!isNodeSettings && !isGlobalSettings) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    openRealSettings(croqui, getState(), button, isNodeSettings ? croqui.getActiveManualNodeId() : null);
+    openCanonicalSettings(croqui, getState(), button, isNodeSettings ? croqui.getActiveManualNodeId() : null);
   }, true);
-  window.addEventListener("resize", () => closeRealSettings());
+  window.addEventListener("resize", () => closeCanonicalSettings());
   document.addEventListener("pointerdown", (event) => {
-    const panel = document.querySelector<HTMLElement>("[data-v42-real-settings]");
-    if (!panel) {
-      if (!(event.target as Element | null)?.closest?.("[data-v42-choice-menu],.v42SelectButton")) closeChoiceMenu();
-      return;
-    }
-    const targetElement = event.target as Element | null;
-    const target = event.target as Node | null;
-    if (target && panel.contains(target)) return;
-    if (targetElement?.closest?.("[data-v42-choice-menu],.v42SelectButton,.modeBtn,.nodeSettingsBtn")) return;
-    closeRealSettings();
+    const panel = (event.target as Element | null)?.closest?.(".v42CanonicalSettings");
+    if (panel) return;
+    const trigger = (event.target as Element | null)?.closest?.(".modeBtn,.nodeSettingsBtn");
+    if (trigger) return;
+    closeCanonicalSettings();
   }, true);
 }
 
 function paintCreditEstimates(croqui: CroquiApi, state: CroquiRuntimeState) {
-  ensureGlobalModelControl(croqui);
   syncConnectedSummary(croqui);
   const create = croqui.getCreateState();
   const globalCredit = document.querySelector<HTMLElement>(".settingsFooter .creditText");
@@ -666,6 +665,30 @@ async function bindProjectChrome() {
   });
 }
 
+function withCanonicalDnaMedia(state: CroquiRuntimeState) {
+  const board = state.resources.dna?.identityBoard;
+  if (!board?.id || !board.url) return { state, changed: false };
+  let changed = false;
+  const nodes = state.snapshot.nodes.map((node) => {
+    if (node.kind !== "dna" || node.results.some((result) => result.assetId && result.assetUrl)) return node;
+    changed = true;
+    return {
+      ...node,
+      results: [{
+        id: `resource_dna:${board.id}`,
+        assetId: board.id,
+        assetUrl: board.url,
+        mediaKind: "image" as const,
+        status: "ready",
+      }],
+      activeResultIndex: 0,
+    };
+  });
+  return changed
+    ? { state: { ...state, snapshot: { ...state.snapshot, nodes } }, changed: true }
+    : { state, changed: false };
+}
+
 async function start() {
   if (!api || !projectId) return;
   clearResourcePanel();
@@ -673,6 +696,9 @@ async function start() {
   let state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>;
   try {
     state = await runtime.load();
+    const migrated = withCanonicalDnaMedia(state);
+    if (migrated.changed) state = await runtime.saveSnapshot(migrated.state.snapshot);
+    else state = migrated.state;
   } catch (error) {
     console.error("v42 bootstrap", error);
     clearResourcePanel("Falha ao carregar recursos do projeto");
