@@ -64,5 +64,12 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(exposure).toContain("child.style.visibility=visible?'':'hidden'");
     expect(exposure).toContain("clearResourceSelection(message='')");
     expect(runtime).not.toContain('name: "DNA MAJU canônico"');
+    expect(runtime).toContain("installResponsiveRuntimeStyles");
+    expect(runtime).toContain("@media (max-width:760px)");
+    expect(runtime).toContain("overflow-wrap:anywhere");
+    expect(runtime).toContain("text-overflow:ellipsis");
+    expect(runtime).toContain("grid-template-columns:1fr");
+    expect(runtime).toContain('label === "Configurações"');
+    expect(runtime).toContain('button.matches(".modeBtn")');
   });
 });
