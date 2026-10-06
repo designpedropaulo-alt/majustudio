@@ -205,10 +205,6 @@ function installResponsiveRuntimeStyles() {
   document.head.appendChild(style);
 }
 
-function imageModelLabel(model: ImageModel) {
-  return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
-}
-
 function syncConnectedSummary(croqui: CroquiApi) {
   const create = croqui.getCreateState();
   const summaryText = document.getElementById("summaryText");
