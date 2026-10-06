@@ -43,7 +43,7 @@ describe("creation intelligence workspace", () => {
     expect(routes).toContain('metadataStatus = metadata ? "fetched" : "fallback"');
     expect(routes).toContain("og:image");
     expect(routes).toContain("followersCount");
-    expect(routes).toContain("retry metadata enrichment");
+    expect(routes).toContain("metadata_status=\'fetched\'");
     expect(page).toContain("avatarUrl");
     expect(page).toContain("followersCount");
     expect(migration).toContain("avatar_url");
