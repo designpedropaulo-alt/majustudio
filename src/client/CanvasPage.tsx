@@ -384,6 +384,28 @@ export function CanvasPage({ project, onBack }: Props) {
     }
   }
 
+  async function cancelGeneration(node: WorkspaceGenerationNode) {
+    if (!node.jobIds.length) return;
+    setGenerationError("");
+    const results = await Promise.allSettled(
+      node.jobIds.map(async (jobId) => {
+        const response = await fetch(`/api/generation-jobs/${jobId}/cancel`, { method: "POST" });
+        if (!response.ok && response.status !== 409) {
+          throw new Error("cancel_failed");
+        }
+      }),
+    );
+    if (results.some((result) => result.status === "rejected")) {
+      setGenerationError("Não foi possível cancelar todos os jobs.");
+      return;
+    }
+    dispatch({
+      type: "patchGenerationNode",
+      id: node.id,
+      patch: { status: "running", errorCode: null },
+    });
+  }
+
   function beginNodeDrag(event: ReactPointerEvent<HTMLElement>, node: WorkspaceNode) {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
@@ -531,6 +553,13 @@ export function CanvasPage({ project, onBack }: Props) {
                 <div className="canvasGenerationBody">
                   <p>{node.prompt}</p>
                   <span className={`canvasGenerationStatus ${node.status}`}>{generationLabel(node.status)}</span>
+                  {(node.status === "queued" || node.status === "running") && node.jobIds.length > 0 && (
+                    <button
+                      className="canvasGenerationCancel"
+                      type="button"
+                      onClick={() => void cancelGeneration(node)}
+                    >Cancelar</button>
+                  )}
                   {node.errorCode && <small>{node.errorCode}</small>}
                 </div>
               )}
