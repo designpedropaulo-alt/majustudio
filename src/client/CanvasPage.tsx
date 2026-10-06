@@ -110,8 +110,8 @@ function ratioGlyph(value: string) {
   };
 }
 
-function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode {
-  return node.type === "asset" || node.type === "result";
+function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode {
+  return node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind));
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -418,8 +418,24 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedNodeId, state.nodes]);
 
-  function addAsset(asset: LibraryAsset) {
-    const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
+  function visibleNodePosition(index = stateRef.current.nodes.length, clientPoint?: { x: number; y: number }) {
+    const viewport = stateRef.current.viewport;
+    const zoom = viewport.zoom || 1;
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (clientPoint && rect) {
+      return {
+        x: snapWorldPixel((clientPoint.x - rect.left - viewport.x) / zoom, zoom),
+        y: snapWorldPixel((clientPoint.y - rect.top - viewport.y) / zoom, zoom),
+      };
+    }
+    const local = nextCanvasNodePosition(index, rect?.width ?? window.innerWidth);
+    return {
+      x: snapWorldPixel((local.x - viewport.x) / zoom, zoom),
+      y: snapWorldPixel((local.y - viewport.y) / zoom, zoom),
+    };
+  }
+
+  function addAsset(asset: LibraryAsset, position = visibleNodePosition()) {
     dispatch({
       type: "addAssetNode",
       value: {
@@ -436,9 +452,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     setResourcesOpen(false);
   }
 
-  function addDna() {
+  function addDna(position = visibleNodePosition()) {
     if (!dna) return;
-    const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
     dispatch({
       type: "addDnaNode",
       value: {
@@ -453,6 +468,128 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     });
     setResourcesOpen(false);
   }
+
+  function addTextNode(position = visibleNodePosition()) {
+    const value: WorkspaceTextNode = {
+      id: crypto.randomUUID(),
+      type: "text",
+      x: position.x,
+      y: position.y,
+      text: "",
+    };
+    dispatch({ type: "addTextNode", value });
+    setSelectedNodeId(value.id);
+    setResourcesOpen(false);
+  }
+
+  function addReferenceGroupNode(position = visibleNodePosition()) {
+    const memberNodeIds = stateRef.current.nodes
+      .filter((node) => isReusableMediaNode(node))
+      .map((node) => node.id)
+      .slice(0, 32);
+    const value: WorkspaceReferenceGroupNode = {
+      id: crypto.randomUUID(),
+      type: "references",
+      x: position.x,
+      y: position.y,
+      name: "Várias Referências",
+      memberNodeIds,
+    };
+    dispatch({ type: "addReferenceGroupNode", value });
+    setSelectedNodeId(value.id);
+    setResourcesOpen(false);
+  }
+
+  function addUploadNode(position = visibleNodePosition(), openPicker = true) {
+    const id = crypto.randomUUID();
+    const value: WorkspaceUploadNode = {
+      id,
+      type: "upload",
+      x: position.x,
+      y: position.y,
+      assetId: null,
+      name: "Upload",
+      mediaKind: null,
+      durationSeconds: null,
+    };
+    dispatch({ type: "addUploadNode", value });
+    setSelectedNodeId(id);
+    setResourcesOpen(false);
+    if (openPicker) {
+      setUploadTargetNodeId(id);
+      window.setTimeout(() => uploadInputRef.current?.click(), 0);
+    }
+  }
+
+  async function uploadFileIntoNode(nodeId: string, file: File) {
+    const kind = file.type.startsWith("video/") ? "video" : "generated_image";
+    const form = new FormData();
+    form.set("file", file);
+    form.set("kind", kind);
+    form.set("name", file.name.replace(/\.[^.]+$/, ""));
+    const response = await fetch("/api/library", { method: "POST", body: form });
+    if (!response.ok) throw new Error("canvas_upload_failed");
+    const payload = await response.json() as { asset?: LibraryAsset };
+    if (!payload.asset) throw new Error("canvas_upload_missing_asset");
+    setAssets((current) => [payload.asset!, ...current.filter((asset) => asset.id !== payload.asset!.id)]);
+    dispatch({
+      type: "patchUploadNode",
+      id: nodeId,
+      patch: {
+        assetId: payload.asset.id,
+        name: payload.asset.name,
+        mediaKind: mediaKind(payload.asset),
+        durationSeconds: payload.asset.durationSeconds ?? null,
+      },
+    });
+  }
+
+  function connectFrom(sourceId: string) {
+    setPendingConnectionSourceId((current) => current === sourceId ? null : sourceId);
+  }
+
+  function connectTo(targetId: string) {
+    const sourceId = pendingConnectionSourceId;
+    if (!sourceId || sourceId === targetId) return;
+    const source = stateRef.current.nodes.find((node) => node.id === sourceId);
+    const target = stateRef.current.nodes.find((node) => node.id === targetId);
+    if (!source || !target || target.type !== "generation") return;
+    const role = source.type === "dna" ? "identity" as const : "reference" as const;
+    dispatch({
+      type: "addEdge",
+      value: {
+        id: crypto.randomUUID(),
+        source: sourceId,
+        target: targetId,
+        role,
+      },
+    });
+    setPendingConnectionSourceId(null);
+  }
+
+  function handleResourceDragStart(event: React.DragEvent<HTMLElement>, payload: Record<string, string>) {
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData("application/x-majustudio-resource", JSON.stringify(payload));
+  }
+
+  function handleCanvasDrop(event: React.DragEvent<HTMLElement>) {
+    event.preventDefault();
+    const raw = event.dataTransfer.getData("application/x-majustudio-resource");
+    if (!raw) return;
+    let payload: { type?: string; assetId?: string };
+    try { payload = JSON.parse(raw) as { type?: string; assetId?: string }; }
+    catch { return; }
+    const position = visibleNodePosition(undefined, { x: event.clientX, y: event.clientY });
+    if (payload.type === "dna") {
+      addDna(position);
+      return;
+    }
+    if (payload.type === "asset" && payload.assetId) {
+      const asset = assets.find((item) => item.id === payload.assetId);
+      if (asset) addAsset(asset, position);
+    }
+  }
+
 
   async function startGeneration(options?: {
     prompt?: string;
