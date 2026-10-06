@@ -12,6 +12,7 @@ import { V42CroquiRuntimeBridge, type CroquiRuntimeState } from "./runtime-bridg
 import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } from "./dom-adapter";
 import { buildCroquiResourceCatalog } from "./resource-catalog";
 import { addResourceToSnapshot, attachResourceToPrompt } from "./resource-actions";
+import type { V42UploadedAsset } from "../canvas-v42-upload";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = (params.get("projectId") ?? "").trim();
