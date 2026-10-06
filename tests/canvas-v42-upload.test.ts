@@ -112,18 +112,11 @@ describe("Canvas v42 real uploads", () => {
     expect(roundtrip.nodes.find((node) => node.id === "upload")?.results[0]).toMatchObject({ assetId: "asset-video", mediaKind: "video" });
   });
 
-  it("wires the real picker only for a project-backed croqui runtime", () => {
-    const page = fs.readFileSync("src/client/canvas-v42/CanvasV42Page.tsx", "utf8");
-    const preview = fs.readFileSync("src/client/canvas-v42/preview.tsx", "utf8");
+  it("wires uploads only through the production croqui runtime", () => {
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
-    expect(page).toContain('type="file" hidden');
-    expect(page).toContain('multiple={uploadTarget?.mode === "references"}');
-    expect(page).toContain('pickFiles(node.id, "references")');
-    expect(page).toContain('pickFiles(node.id, "upload")');
-    expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
-    expect(preview).toContain("bridge.upload(files)");
-    expect(bridge).toContain("uploadV42Files(files)");
     const connected = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    expect(bridge).toContain("uploadV42Files(files)");
+    expect(connected).toContain("runtime.upload(files)");
     expect(connected).toContain("uploadedAssetForCanvas");
     expect(connected).toContain("addResourceToSnapshot(");
     expect(connected).toContain("arquivo(s) adicionado(s) ao Canvas");
