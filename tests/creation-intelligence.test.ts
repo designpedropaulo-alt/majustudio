@@ -27,12 +27,12 @@ describe("creation intelligence workspace", () => {
     expect(page).toContain("referenceLinkComposer");
     expect(page).toContain("addProfileLink");
     expect(page).toContain("https://www.tiktok.com/@usuario");
-    expect(page).toContain("referenceTopLink");
+    expect(page).toContain("referencesVisualMedia");
     expect(routes).toContain("normalizeProfileLink");
     expect(routes).toContain("invalid_tiktok_profile_url");
     expect(routes).toContain("duplicate:true");
     expect(css).toContain(".referenceLinkComposer");
-    expect(css).toContain(".referenceTopLink");
+    expect(css).toContain(".referencesVisualMedia");
   });
 
   it("enriches TikTok references from public metadata with a safe fallback", () => {
@@ -72,34 +72,46 @@ describe("creation intelligence workspace", () => {
     expect(page).not.toContain("Adicionar mídia");
     expect(page).not.toContain("☆ Favoritar");
     expect(page).not.toContain("★ Favorito");
-    expect(page).toContain("referenceActionsCompact");
+    expect(page).toContain("referencesVisualActions");
     expect(page).toContain(">Editar</button>");
     expect(page).toContain(">Excluir</button>");
   });
 
-  it("groups references by category in a denser card grid", () => {
+  it("keeps categories visible on cards and in the browsing controls", () => {
     const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
     const css=fs.readFileSync("src/client/intelligence.css","utf8");
-    expect(page).toContain("primaryCategory");
-    expect(page).toContain("referenceCategoryList");
     expect(page).toContain("referenceCategoryTags");
     expect(page).toContain('["Outros"]');
-    expect(page).toContain("fallbackUrl");
-    expect(css).toContain("repeat(5,minmax(0,1fr))");
-    expect(css).toContain("width:88px");
-    expect(css).toContain(".referenceCategoryHead");
+    expect(page).toContain("referencesSidebar");
+    expect(page).toContain("referencesTopFilters");
+    expect(css).toContain("repeat(4,minmax(0,1fr))");
+    expect(css).toContain(".referencesSidebar");
   });
 
   it("filters reference cards by any category tag", () => {
     const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
     const css=fs.readFileSync("src/client/intelligence.css","utf8");
     expect(page).toContain("selectedCategory");
-    expect(page).toContain("referenceCategoryFilter");
     expect(page).toContain("Filtrar referências por categoria");
     expect(page).toContain('selectedCategory==="Todas"');
     expect(page).toContain("normalizedParts.includes(selectedCategory)");
-    expect(css).toContain(".referenceCategoryFilter");
-    expect(css).toContain("width:88px");
+    expect(page).toContain("referencesTopFilters");
+    expect(css).toContain(".referencesTopFilters");
+  });
+
+  it("implements the approved References sidebar/card layout", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    const css=fs.readFileSync("src/client/intelligence.css","utf8");
+    expect(page).toContain("referencesSelectedLayout");
+    expect(page).toContain("referencesSidebar");
+    expect(page).toContain("referencesVisualGrid");
+    expect(page).toContain("Faixa de seguidores");
+    expect(page).toContain("Mais relevantes");
+    expect(page).toContain("Limpar filtros");
+    expect(page).toContain("Ver perfil ↗");
+    expect(css).toContain("grid-template-columns:250px minmax(0,1fr)");
+    expect(css).toContain("grid-template-columns:repeat(4,minmax(0,1fr))");
+    expect(css).toContain("aspect-ratio:16/10");
   });
 
   it("protects new mutations with Studio Access", () => {
