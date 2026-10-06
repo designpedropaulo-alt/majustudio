@@ -186,7 +186,16 @@ export async function submitWorkspaceVideo(
     headers: providerHeaders(env),
     body: JSON.stringify({ model, input }),
   });
-  if (!response.ok) throw new Error(`poyo_video_submit_${response.status}`);
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => ""))
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 220);
+    throw new Error(detail
+      ? `poyo_video_submit_${response.status}:${detail}`
+      : `poyo_video_submit_${response.status}`);
+  }
   const payload = await response.json<SubmitResponse>();
   if (payload.code && payload.code >= 400) throw new Error(`poyo_video_submit_code_${payload.code}`);
   const taskId = payload.data?.task_id ?? payload.task_id;
@@ -213,7 +222,18 @@ export async function pollWorkspaceVideo(
     await response.body?.cancel().catch(() => undefined);
     return { status: "pending", actualCredits: null };
   }
-  if (!response.ok) return { status: "failed", errorCode: `poyo_video_status_${response.status}`, actualCredits: null };
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => ""))
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 220);
+    return {
+      status: "failed",
+      errorCode: detail ? `poyo_video_status_${response.status}:${detail}` : `poyo_video_status_${response.status}`,
+      actualCredits: null,
+    };
+  }
 
   const payload = await response.json<TaskResponse>();
   if (payload.code && payload.code >= 400) {
