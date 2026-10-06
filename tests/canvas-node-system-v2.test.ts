@@ -139,6 +139,14 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("One broken seek should not abort");
   });
 
+  it("extracts frames from browser-reencoded videos with late dimensions", () => {
+    expect(page).toContain("ensureVideoDimensions");
+    expect(page).toContain("frame_invalid_dimensions");
+    expect(page).toContain("MediaRecorder/WebM/fragmented MP4");
+    expect(page).toContain("video.videoWidth > 0");
+    expect(page).toContain("Number.isFinite(video.duration)");
+  });
+
   it("uses a compact media preview for Frame and Upscale results", () => {
     expect(page).toContain("mediaPreview");
     expect(page).toContain("canvasMediaPreviewBackdrop");
