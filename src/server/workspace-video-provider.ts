@@ -76,6 +76,8 @@ type TaskResponse = { code?: number; data?: TaskData } & TaskData;
 
 const IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const VIDEO_MIME = new Set(["video/mp4", "video/quicktime", "video/x-m4v"]);
+const MOTION_IMAGE_MIME = new Set(["image/jpeg", "image/png"]);
+const MOTION_VIDEO_MIME = new Set(["video/mp4", "video/quicktime"]);
 
 function providerBase(env: Env) {
   return (env.POYO_BASE_URL?.trim() || "https://api.poyo.ai").replace(/\/$/, "");
@@ -141,6 +143,10 @@ export async function submitWorkspaceVideo(
   let generationKind: WorkspaceVideoSubmission["generationKind"];
 
   if (video) {
+    const imageMime = image.mimeType.split(";")[0];
+    const videoMime = video.mimeType.split(";")[0];
+    if (!MOTION_IMAGE_MIME.has(imageMime)) throw new Error("poyo_motion_image_must_be_jpeg_or_png");
+    if (!MOTION_VIDEO_MIME.has(videoMime)) throw new Error("poyo_motion_video_must_be_mp4_or_mov");
     const videoUrl = inputPublicUrl(video);
     const resolution = config.motionResolution;
     model = DEFAULT_MOTION_VIDEO_CONFIG.model;
