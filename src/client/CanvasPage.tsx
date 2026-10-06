@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DnaProfile } from "../shared/dna";
 import type { LibraryAsset } from "../shared/library";
 import type { Project } from "../shared/projects";
@@ -164,7 +164,7 @@ export function CanvasPage({ project, onBack }: Props) {
     setResourcesOpen(false);
   }
 
-  function beginNodeDrag(event: React.PointerEvent<HTMLElement>, node: WorkspaceNode) {
+  function beginNodeDrag(event: ReactPointerEvent<HTMLElement>, node: WorkspaceNode) {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (target.closest("button")) return;
@@ -178,7 +178,7 @@ export function CanvasPage({ project, onBack }: Props) {
     };
   }
 
-  function moveNode(event: React.PointerEvent<HTMLElement>) {
+  function moveNode(event: ReactPointerEvent<HTMLElement>) {
     const drag = dragRef.current;
     if (!drag) return;
     const zoom = state.viewport.zoom || 1;
