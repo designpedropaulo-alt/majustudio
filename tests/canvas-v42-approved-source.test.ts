@@ -42,7 +42,7 @@ describe("Canvas v42 approved canonical source", () => {
   });
 
   it("keeps the canonical source byte-locked and loads one shared runtime hook contract", () => {
-    const preview = fs.readFileSync("canvas-v42-preview.html", "utf8");
+    const preview = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
     const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
     const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
     expect(preview).toContain(EXPECTED_SHA256);
