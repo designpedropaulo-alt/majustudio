@@ -3,6 +3,7 @@ import type { DnaAuthorityGroup } from "../shared/dna";
 import type { GenerationKind, GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
 import type { GenerationJobStatus, GenerationRequest } from "../shared/generation-execution";
 import { DEFAULT_IMAGE_GENERATION_CONFIG, parseImageGenerationConfig, type ImageGenerationConfig } from "../shared/image-generation-config";
+import { parseImageAnimationConfig } from "../shared/image-animation-config";
 import { DEFAULT_MOTION_VIDEO_CONFIG } from "../shared/video-generation-config";
 import {
   normalizeWorkspaceSnapshot,
@@ -418,10 +419,16 @@ function parseVideoRequest(row: JobRow) {
     const config = request.workspaceVideoConfig;
     const provider = request.workspaceVideoProvider;
     if (!config || !provider) return null;
-    if (config.resolution !== "720p" && config.resolution !== "1080p") return null;
-    if (config.durationSeconds !== 5 && config.durationSeconds !== 10) return null;
-    if (!["subtle","natural","dynamic"].includes(config.movement)) return null;
     if (provider.providerKey !== "poyo-kling-image-to-video" && provider.providerKey !== "poyo-kling-motion-control") return null;
+    if (provider.providerKey === "poyo-kling-image-to-video" && !parseImageAnimationConfig({
+      model: config.model,
+      resolution: config.resolution,
+      durationSeconds: config.durationSeconds,
+      movement: config.movement,
+      aspectRatio: config.aspectRatio,
+    })) return null;
+    if (provider.providerKey === "poyo-kling-motion-control" &&
+        config.motionResolution !== "720p" && config.motionResolution !== "1080p") return null;
     if (typeof provider.providerModel !== "string" || !provider.providerModel) return null;
     return { request, config, provider };
   } catch {
