@@ -41,7 +41,7 @@ export type CanvasWorkspaceAction =
   | { type: "imageQuality"; value: ImageQuality }
   | { type: "videoModel"; value: ImageAnimationModel }
   | { type: "videoResolution"; value: WorkspaceVideoResolution }
-  | { type: "videoDuration"; value: 5 | 10 }
+  | { type: "videoDuration"; value: number }
   | { type: "videoMovement"; value: WorkspaceVideoMovement }
   | { type: "videoAspectRatio"; value: ImageAnimationAspectRatio }
   | { type: "motionResolution"; value: MotionVideoResolution }
