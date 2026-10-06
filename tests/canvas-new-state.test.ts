@@ -27,6 +27,15 @@ describe("new Canvas workspace state", () => {
     expect(state.settings.resolution).toBe("2K");
   });
 
+  it("shows Motion Control resolution instead of stale animation resolution when a video is connected", () => {
+    let state = canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, { type: "mode", value: "video" });
+    state = canvasWorkspaceReducer(state, { type: "videoModel", value: "seedance-2.5-preview" });
+    expect(state.settings.video.resolution).toBe("480p");
+    state = canvasWorkspaceReducer(state, { type: "motionResolution", value: "1080p" });
+    expect(canvasSettingsSummary(state.settings, true)).toBe("Motion · 1080p · x3");
+    expect(canvasSettingsSummary(state.settings, false)).toContain("480p");
+  });
+
   it("restores provider-backed image settings and auto ratio constraints", () => {
     let state = canvasWorkspaceReducer(INITIAL_CANVAS_WORKSPACE_STATE, { type: "imageModel", value: "gpt-image-2.5-sunburst" });
     state = canvasWorkspaceReducer(state, { type: "imageQuality", value: "high" });

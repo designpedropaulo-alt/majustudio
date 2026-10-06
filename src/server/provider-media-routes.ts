@@ -9,6 +9,29 @@ type TokenRow = {
 
 export const providerMediaRoutes = new Hono<{ Bindings: Bindings }>();
 
+providerMediaRoutes.on("HEAD", "/provider-media/:token", async (c) => {
+  const token = c.req.param("token");
+  if (!/^[a-f0-9]{64}$/.test(token)) return new Response(null, { status: 404 });
+
+  const row = await c.env.DB.prepare(
+    "SELECT r2_key,mime_type,expires_at FROM provider_media_tokens WHERE token=?1",
+  ).bind(token).first<TokenRow>();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) {
+    if (row) await c.env.DB.prepare("DELETE FROM provider_media_tokens WHERE token=?1").bind(token).run();
+    return new Response(null, { status: 404 });
+  }
+
+  const object = await c.env.MEDIA.head(row.r2_key);
+  if (!object) return new Response(null, { status: 404 });
+  const headers = new Headers({
+    "content-type": row.mime_type,
+    "content-length": String(object.size),
+    "cache-control": "public, max-age=60",
+  });
+  if (row.mime_type.startsWith("video/")) headers.set("accept-ranges", "bytes");
+  return new Response(null, { status: 200, headers });
+});
+
 providerMediaRoutes.get("/provider-media/:token", async (c) => {
   const token = c.req.param("token");
   if (!/^[a-f0-9]{64}$/.test(token)) return c.json({ error: "media_token_invalid" }, 404);
@@ -49,7 +72,7 @@ providerMediaRoutes.get("/provider-media/:token", async (c) => {
             "accept-ranges": "bytes",
             "content-range": `bytes ${start}-${end}/${size}`,
             "content-length": String(length),
-            "cache-control": "private, max-age=60",
+            "cache-control": "public, max-age=60",
           },
         });
       }
