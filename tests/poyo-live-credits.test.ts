@@ -40,6 +40,16 @@ describe("PoYo live credits backend", () => {
     expect(page).toContain('window.setTimeout(() => void refreshProviderCredits(true), 6000)');
   });
 
+  it("recovers the real balance after transient provider failures", () => {
+    const page = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+    const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
+    expect(page).toContain("providerCredits === null ? 10_000 : 60_000");
+    expect(page).toContain("retryAfterSeconds");
+    expect(page).toContain("if (providerCredits === null) setProviderCreditsState");
+    expect(route).toContain('Accept: "application/json"');
+    expect(route).toContain("const raw = await response.text()");
+  });
+
   it("persists 429 cooldown in D1 so Worker restarts cannot hammer the provider", () => {
     const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
     const balanceMigration = fs.readFileSync("migrations/0023_provider_balance_cache.sql", "utf8");

@@ -159,9 +159,22 @@ async function clearPersistedCooldown(db: D1Database, cacheKey: string) {
 
 async function fetchBalance(base: string, apiKey: string, cacheKey: string): Promise<BalanceSnapshot> {
   const response = await fetch(`${base}/api/user/balance`, {
-    headers: { Authorization: `Bearer ${apiKey}`, "X-PoYo-Source": "majustudio" },
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "X-PoYo-Source": "majustudio",
+      Accept: "application/json",
+    },
   });
-  const payload = await response.json<unknown>().catch(() => null);
+  const raw = await response.text().catch(() => "");
+  let payload: unknown = null;
+  if (raw.trim()) {
+    try {
+      payload = JSON.parse(raw) as unknown;
+    } catch {
+      const numeric = Number(raw.trim());
+      payload = Number.isFinite(numeric) ? numeric : null;
+    }
+  }
 
   if (!response.ok) {
     const retryAt = response.status === 429
