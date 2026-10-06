@@ -475,6 +475,7 @@ async function finalizeResult(env: Bindings, row: JobRow, request: GenerationReq
     libraryAssetId,
     name,
     mediaKind: "image",
+    durationSeconds: null,
     jobId: row.id,
   });
   await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
