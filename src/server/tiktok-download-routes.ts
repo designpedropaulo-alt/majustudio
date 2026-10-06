@@ -55,8 +55,8 @@ async function resolveTikTok(url: string) {
     },
   });
   if (!response.ok) throw new Error("resolver_http_error");
-  const payload = await response.json<TikwmPayload>().catch(() => ({}));
-  if (payload.code !== 0 || !payload.data) throw new Error("resolver_failed");
+  const payload = await response.json<TikwmPayload>().catch(() => null);
+  if (!payload || payload.code !== 0 || !payload.data) throw new Error("resolver_failed");
   const videoUrl = absoluteTikwmUrl(payload.data.hdplay) ?? absoluteTikwmUrl(payload.data.play);
   if (!videoUrl) throw new Error("video_missing");
   const handle = payload.data.author?.unique_id?.trim();
@@ -76,8 +76,8 @@ async function resolveTikTok(url: string) {
 }
 
 tiktokDownloadRoutes.post("/tiktok/resolve", async (c) => {
-  const body = await c.req.json<{ url?: unknown }>().catch(() => ({}));
-  const url = normalizeTikTokUrl(body.url);
+  const body = await c.req.json<{ url?: unknown }>().catch(() => null);
+  const url = normalizeTikTokUrl(body?.url);
   if (!url) return c.json({ error: "invalid_tiktok_url" }, 400);
   try {
     const resolved = await resolveTikTok(url);
@@ -89,8 +89,8 @@ tiktokDownloadRoutes.post("/tiktok/resolve", async (c) => {
 });
 
 tiktokDownloadRoutes.post("/tiktok/video", async (c) => {
-  const body = await c.req.json<{ url?: unknown }>().catch(() => ({}));
-  const url = normalizeTikTokUrl(body.url);
+  const body = await c.req.json<{ url?: unknown }>().catch(() => null);
+  const url = normalizeTikTokUrl(body?.url);
   if (!url) return c.json({ error: "invalid_tiktok_url" }, 400);
 
   try {
