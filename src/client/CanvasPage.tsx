@@ -1062,7 +1062,12 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         type: "addEdge",
         value: { id: crypto.randomUUID(), source: sourceId, target: targetId, role: "reference" },
       });
-      void setUpscaleSource(targetId, assetId, source.type === "frame" ? source.sourceName : source.name);
+      const sourceName = source.type === "frame"
+        ? source.sourceName
+        : "name" in source && typeof source.name === "string"
+          ? source.name
+          : "Upscale";
+      void setUpscaleSource(targetId, assetId, sourceName);
       setPendingConnectionSourceId(null);
       setConnectionPreview(null);
       return;
