@@ -33,7 +33,7 @@ describe("v42 delegated handler authority", () => {
     expect(runtime).toContain('target?.closest<HTMLButtonElement>(".multiRefGroupRemove")');
     expect(runtime).toContain('target?.closest(".multiRefGroupAddCard,.multiRefFloatingAdd,.multiRefAddSolo")');
     expect(runtime).toContain("const emptyRefPreview = !hasRefs");
-    expect(runtime).toContain('api.showToast("Referência removida")');
+    expect(runtime).toContain('croqui.showToast("Referência removida")');
     expect(runtime).toContain('closest<HTMLButtonElement>("[data-menu],[data-tool]")');
   });
 });
