@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 function approvedHtml() {
   const encoded = [0,1,2]
-    .map((i)=>fs.readFileSync(`public/v42-approved/source-0${i}.b64`,"utf8").replace(/\s+/g,""))
+    .map((i)=>fs.readFileSync(`canonical/v42-approved/source-0${i}.b64`,"utf8").replace(/\s+/g,""))
     .join("");
   return gunzipSync(Buffer.from(encoded,"base64")).toString("utf8");
 }
@@ -83,7 +83,7 @@ describe("v42 runtime exposure canonical aliases", () => {
     const openEnd = source.indexOf(">", open) + 1;
     const close = lower.indexOf("</script>", anchor);
     const mainCode = source.slice(openEnd, close);
-    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt","utf8");
+    const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt","utf8");
 
     expect(mainCode).toContain("const pTitle=document.getElementById('previewTitle');");
     expect(mainCode).toContain("const pType=document.getElementById('previewType');");
