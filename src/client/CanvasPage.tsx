@@ -967,6 +967,32 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     panRef.current = null;
   }
 
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const update = () => {
+      const next: Record<string, { width: number; height: number }> = {};
+      stage.querySelectorAll<HTMLElement>(".canvasNode[data-node-id]").forEach((element) => {
+        const id = element.dataset.nodeId;
+        if (!id) return;
+        next[id] = { width: element.offsetWidth, height: element.offsetHeight };
+      });
+      setNodeSizes((current) => {
+        const currentKeys = Object.keys(current);
+        const nextKeys = Object.keys(next);
+        if (
+          currentKeys.length === nextKeys.length &&
+          nextKeys.every((key) => current[key]?.width === next[key]?.width && current[key]?.height === next[key]?.height)
+        ) return current;
+        return next;
+      });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    stage.querySelectorAll<HTMLElement>(".canvasNode[data-node-id]").forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [state.nodes, expandedNodeId, nodeSettingsOpenId]);
+
   const animationResolutions = supportedAnimationResolutions(state.settings.video.model);
   const minAnimationDuration = state.settings.video.model.startsWith("seedance-") ? 4 : 3;
   const animationDurations = Array.from(
@@ -1038,9 +1064,17 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
               const source = state.nodes.find((node) => node.id === edge.source);
               const target = state.nodes.find((node) => node.id === edge.target);
               if (!source || !target) return null;
-              const from = nodeCenter(source);
-              const to = nodeCenter(target);
-              return <line key={edge.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className={`canvasEdge ${edge.role}`} />;
+              const from = nodeConnectionPoint(source, "out", nodeSizes[source.id]);
+              const to = nodeConnectionPoint(target, "in", nodeSizes[target.id]);
+              const bend = Math.max(34, Math.abs(to.x - from.x) * .42);
+              return (
+                <path
+                  key={edge.id}
+                  d={`M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`}
+                  className={`canvasEdge ${edge.role}`}
+                  fill="none"
+                />
+              );
             })}
           </svg>
 
@@ -1054,6 +1088,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             return (
               <article
                 key={node.id}
+                data-node-id={node.id}
                 className={`canvasNode canvasNode${node.type[0].toUpperCase() + node.type.slice(1)} ${selectedNodeId === node.id ? "selected" : ""} ${expandedNodeId === node.id ? "expanded" : ""}`}
                 style={{ left: node.x, top: node.y }}
                 onPointerDown={(event) => beginNodeDrag(event, node)}
