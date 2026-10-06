@@ -208,17 +208,27 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [nodeGeometries, setNodeGeometries] = useState<Record<string, NodeGeometry>>({});
 
   async function refreshProviderCredits(force = false) {
-    setProviderCreditsState("loading");
+    if (providerCredits === null) setProviderCreditsState("loading");
     try {
       const response = await fetch(`/api/provider-account${force ? "?refresh=1" : ""}`, { cache: "no-store" });
-      if (!response.ok) throw new Error("provider_credits_failed");
-      const payload = await response.json() as { credits?: number };
+      const payload = await response.json().catch(() => ({})) as {
+        credits?: number;
+        retryAfterSeconds?: number;
+      };
+      if (!response.ok) {
+        const retryAfter = Number(payload.retryAfterSeconds);
+        if (Number.isFinite(retryAfter) && retryAfter > 0) {
+          window.setTimeout(() => void refreshProviderCredits(true), Math.min(120, Math.max(2, retryAfter)) * 1000);
+        }
+        throw new Error("provider_credits_failed");
+      }
       if (typeof payload.credits !== "number" || !Number.isFinite(payload.credits)) throw new Error("provider_credits_missing");
       setProviderCredits(payload.credits);
       setProviderCreditsState("ready");
       return payload.credits;
     } catch {
-      setProviderCreditsState("error");
+      if (providerCredits === null) setProviderCreditsState("error");
+      else setProviderCreditsState("ready");
       return null;
     }
   }
@@ -313,7 +323,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
     const timer = window.setInterval(() => {
       if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(true);
-    }, 60_000);
+    }, providerCredits === null ? 10_000 : 60_000);
 
     function onVisible() {
       if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(true);
@@ -330,7 +340,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onFocus);
     };
-  }, []);
+  }, [providerCredits]);
 
   useEffect(() => {
     let cancelled = false;
