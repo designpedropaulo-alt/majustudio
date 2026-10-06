@@ -1380,7 +1380,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "video" })} onClick={() => createDraftGenerationNode("video")}><b>▶</b><span><strong>Vídeo</strong><small>Node de geração de vídeo</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "text" })} onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "references" })} onClick={() => addReferenceGroupNode()}><b>▦</b><span><strong>Várias Referências</strong><small>Até 10 imagens ou vídeos</small></span></button>
-                  {!resourceLoading && !resourceError && dna && (
+                  {dna && (
                     <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "dna" })} onClick={() => addDna()}><b>◎</b><span><strong>DNA MAJU</strong><small>Identidade canônica</small></span></button>
                   )}
                 </div>
