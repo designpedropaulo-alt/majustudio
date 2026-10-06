@@ -244,6 +244,16 @@ export function LibraryPage() {
         </div></div>
         <div className="libraryPreviewStage">{previewAsset.kind === "video" ? <video src={previewAsset.url} controls autoPlay={false} /> : <img src={previewAsset.url} alt={previewAsset.name} />}</div>
       </div></div>}
+
+      {uploadOpen && <div className="modalBackdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) closeUpload(); }}><div className="modal libraryUploadModal" role="dialog" aria-modal="true" aria-labelledby="library-upload-title">
+        <h2 id="library-upload-title">Adicionar à Biblioteca</h2><p>Escolha onde estes arquivos pertencem.</p>
+        <div className="libraryUploadFields"><div className="libraryField"><span>Categoria</span><StudioSelect value={uploadKind} options={UPLOAD_KIND_OPTIONS} ariaLabel="Categoria do arquivo" onChange={(value) => { setUploadKind(value); resetUploadSelection(); }} /></div>
+          {uploadKind === "identity" && <div className="libraryField"><span>Tipo de identidade</span><StudioSelect value={uploadIdentityRole} options={IDENTITY_ROLE_OPTIONS} ariaLabel="Tipo de identidade" onChange={(value) => { setUploadIdentityRole(value); resetUploadSelection(); }} /></div>}
+        </div>
+        <label className="libraryFileInput"><input type="file" multiple accept={uploadKind === "video" ? "video/*" : "image/*"} onChange={(event) => setUploadFiles(Array.from(event.target.files ?? []))} /><span>{uploadFiles.length ? `${uploadFiles.length} arquivo(s) selecionado(s)` : "Selecionar arquivos"}</span></label>
+        {uploadPreviews.length > 0 && <div className="libraryUploadPreviewGrid" aria-label="Prévia dos arquivos selecionados">{uploadPreviews.map(({ file, url }) => <div className="libraryUploadPreview" key={`${file.name}-${file.size}-${file.lastModified}`}>{file.type.startsWith("video/") ? <video src={url} muted /> : <img src={url} alt={file.name} />}</div>)}</div>}
+        <div className="modalActions libraryUploadActions"><button className="secondaryButton" type="button" onClick={closeUpload} disabled={busy}>Cancelar</button><button className="primaryButton" type="button" onClick={upload} disabled={!uploadFiles.length || busy}>{busy ? `Enviando ${uploadProgress.current}/${uploadProgress.total}...` : `Adicionar${uploadFiles.length > 1 ? ` ${uploadFiles.length} arquivos` : ""}`}</button></div>
+      </div></div>}
     </main>
   );
 }
