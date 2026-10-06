@@ -1938,3 +1938,50 @@ html[data-theme="light"] .canvasNodeInlineRatios button.active {
   background: rgba(0,0,0,.08);
   color: #111;
 }
+
+
+/* 2026-10-06 final node alignment + true floating ports */
+.canvasNode {
+  overflow: visible !important;
+}
+
+.canvasNodeHead {
+  position: relative;
+  justify-content: center !important;
+  text-align: center;
+}
+
+.canvasNodeHead > span {
+  max-width: calc(100% - 70px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.canvasNodeHeadActions {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.canvasPortOut {
+  right: -18px !important;
+}
+
+.canvasPortIn {
+  left: -8px !important;
+}
+
+.canvasNodeMedia,
+.canvasGenerationBody,
+.canvasUploadDropzone,
+.canvasTextNodeInput,
+.canvasReferencesBody {
+  overflow: hidden;
+}
+
+.canvasEdge {
+  pointer-events: none;
+}
