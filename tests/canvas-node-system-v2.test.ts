@@ -130,6 +130,15 @@ describe("Canvas node system v2", () => {
     expect(generationRoutes).toContain('node.type === "frame"');
   });
 
+  it("recovers Frame extraction from flaky seek/decode failures", () => {
+    expect(page).toContain("waitForDecodedVideoFrame");
+    expect(page).toContain("requestVideoFrameCallback");
+    expect(page).toContain("video.seekable");
+    expect(page).toContain("decodedSamples");
+    expect(page).toContain("frame_no_decodable_frame");
+    expect(page).toContain("One broken seek should not abort");
+  });
+
   it("uses a compact media preview for Frame and Upscale results", () => {
     expect(page).toContain("mediaPreview");
     expect(page).toContain("canvasMediaPreviewBackdrop");
