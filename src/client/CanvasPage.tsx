@@ -741,6 +741,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       sourceAssetId: null,
       frameAssetId: null,
       sourceName: "Frame",
+      name: "Frame",
+      mediaKind: "image",
       timestampSeconds: null,
       status: "empty",
     };
@@ -772,7 +774,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       setGenerationError("O node Frame aceita somente vídeo.");
       return;
     }
-    dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "analyzing", sourceName: file.name.replace(/\.[^.]+$/, "") || "Frame" } });
+    const displayName = file.name.replace(/\.[^.]+$/, "") || "Frame";
+    dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "analyzing", sourceName: displayName, name: displayName } });
     try {
       const extracted = await extractBestFrame(file);
       const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
@@ -786,6 +789,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           sourceAssetId: sourceAsset.id,
           frameAssetId: frameAsset.id,
           sourceName: baseName,
+          name: `${baseName} · frame`,
           timestampSeconds: extracted.timestampSeconds,
           status: "ready",
         },
