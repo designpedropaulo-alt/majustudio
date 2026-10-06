@@ -13,6 +13,8 @@ type ReferenceProfile={
   bio:string|null;
   followersCount:number|null;
   metadataStatus:"fetched"|"fallback"|string;
+  collection:"brasil"|"internacional";
+  country:string|null;
   favorite:boolean;
   createdAt:string;
   updatedAt:string;
@@ -43,6 +45,7 @@ type SortMode="relevant"|"followers_desc"|"followers_asc"|"name";
 
 export function ReferencesPage(){
   const[refs,setRefs]=useState<ReferenceProfile[]>([]);
+  const[collection,setCollection]=useState<"brasil"|"internacional">("brasil");
   const[query,setQuery]=useState("");
   const[selectedCategory,setSelectedCategory]=useState("Todas");
   const[followerRange,setFollowerRange]=useState("all");
@@ -60,7 +63,7 @@ export function ReferencesPage(){
 
   async function load(){
     try{
-      const r=await fetch("/api/references",{cache:"no-store"});
+      const r=await fetch(`/api/references?collection=${collection}`,{cache:"no-store"});
       if(!r.ok)throw new Error();
       setRefs((await r.json() as {references:ReferenceProfile[]}).references??[]);
     }catch{
@@ -84,7 +87,7 @@ export function ReferencesPage(){
     }
     void enrichImportedProfiles();
     return()=>{cancelled=true};
-  },[]);
+  },[collection]);
 
   const categories=useMemo(()=>{
     const counts=new Map<string,number>();
@@ -164,7 +167,7 @@ export function ReferencesPage(){
     setError("");
     setNotice("");
     try{
-      const r=await fetch("/api/references",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({profileUrl:link})});
+      const r=await fetch("/api/references",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({profileUrl:link,collection})});
       const payload=await r.json().catch(()=>({})) as {reference?:ReferenceProfile;duplicate?:boolean};
       if(!r.ok||!payload.reference)throw new Error();
       setProfileLink("");
@@ -179,7 +182,7 @@ export function ReferencesPage(){
 
   async function save(){
     if(!editing||!name.trim())return;
-    const body={name,handle,platform,category,profileUrl:url};
+    const body={name,handle,platform,category,profileUrl:url,collection};
     const endpoint=editing==="new"?"/api/references":`/api/references/${editing.id}`;
     const r=await fetch(endpoint,{method:editing==="new"?"POST":"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
     if(!r.ok){setError("Não foi possível salvar a referência.");return;}
