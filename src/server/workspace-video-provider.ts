@@ -21,6 +21,7 @@ export type WorkspaceVideoInput = {
   mimeType: string;
   durationSeconds: number | null;
   bytes: Uint8Array;
+  publicUrl?: string;
 };
 
 export type WorkspaceVideoConfig = {
@@ -64,7 +65,6 @@ type TaskData = {
   error_message?: string;
 };
 type TaskResponse = { code?: number; data?: TaskData } & TaskData;
-type UploadResponse = { success?: boolean; data?: { file_url?: string; download_url?: string } };
 
 const IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 const VIDEO_MIME = new Set(["video/mp4", "video/quicktime", "video/x-m4v"]);
@@ -77,14 +77,6 @@ function providerHeaders(env: Env) {
   const apiKey = env.POYO_API_KEY?.trim();
   if (!apiKey) throw new Error("poyo_not_configured");
   return { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
-}
-
-function base64(bytes: Uint8Array) {
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
-  }
-  return btoa(binary);
 }
 
 function fileUrl(file: PoyoFile | undefined) {
@@ -112,26 +104,15 @@ function looksLikeMp4(bytes: Uint8Array) {
   return String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]) === "ftyp";
 }
 
-async function upload(env: Env, input: WorkspaceVideoInput) {
+function inputPublicUrl(input: WorkspaceVideoInput) {
   const mimeType = input.mimeType.split(";")[0];
   const isImage = input.mediaKind === "image";
   const allowed = isImage ? IMAGE_MIME : VIDEO_MIME;
-  const max = isImage ? 10 * 1024 * 1024 : 40 * 1024 * 1024;
+  const max = isImage ? 10 * 1024 * 1024 : 100 * 1024 * 1024;
   if (!allowed.has(mimeType)) throw new Error(`poyo_video_unsupported_${input.mediaKind}_mime`);
   if (!input.bytes.byteLength || input.bytes.byteLength > max) throw new Error(`poyo_video_invalid_${input.mediaKind}_size`);
-
-  const response = await fetch(`${providerBase(env)}/api/common/upload/base64`, {
-    method: "POST",
-    headers: providerHeaders(env),
-    body: JSON.stringify({ base64_data: `data:${mimeType};base64,${base64(input.bytes)}` }),
-  });
-  if (!response.ok) throw new Error(`poyo_video_upload_${response.status}`);
-  const payload = await response.json<UploadResponse>();
-  const url = payload.data?.file_url ?? payload.data?.download_url;
-  if (!payload.success || typeof url !== "string" || !url.startsWith("https://")) {
-    throw new Error("poyo_video_upload_invalid_response");
-  }
-  return url;
+  if (!input.publicUrl || !input.publicUrl.startsWith("https://")) throw new Error("poyo_video_public_url_missing");
+  return input.publicUrl;
 }
 
 export async function submitWorkspaceVideo(
@@ -144,7 +125,7 @@ export async function submitWorkspaceVideo(
   const video = inputs.find((item) => item.mediaKind === "video");
   if (!image) throw new Error("video_anchor_image_required");
 
-  const imageUrl = await upload(env, image);
+  const imageUrl = inputPublicUrl(image);
   let model: string;
   let input: Record<string, unknown>;
   let providerKey: WorkspaceVideoSubmission["providerKey"];
@@ -152,7 +133,7 @@ export async function submitWorkspaceVideo(
   let generationKind: WorkspaceVideoSubmission["generationKind"];
 
   if (video) {
-    const videoUrl = await upload(env, video);
+    const videoUrl = inputPublicUrl(video);
     const resolution = config.motionResolution;
     model = DEFAULT_MOTION_VIDEO_CONFIG.model;
     providerKey = "poyo-kling-motion-control";

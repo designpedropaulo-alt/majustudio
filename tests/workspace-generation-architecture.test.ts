@@ -6,6 +6,9 @@ describe("workspace generation architecture", () => {
   const provider = fs.readFileSync("src/server/workspace-image-provider.ts", "utf8");
   const videoProvider = fs.readFileSync("src/server/workspace-video-provider.ts", "utf8");
   const canvasPage = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+  const providerMedia = fs.readFileSync("src/server/provider-media-routes.ts", "utf8");
+  const entry = fs.readFileSync("src/server/entry.ts", "utf8");
+  const providerMediaMigration = fs.readFileSync("migrations/0036_provider_media_tokens.sql", "utf8");
 
   it("uses provider task ids and request-driven polling instead of long waitUntil work", () => {
     expect(routes).toContain("provider_task_id");
@@ -38,6 +41,18 @@ describe("workspace generation architecture", () => {
     expect(canvasPage).toContain("/cancel");
     expect(canvasPage).toContain("Tentar novamente");
     expect(canvasPage).toContain("inheritedFromNodeId");
+  });
+
+  it("uses expiring public R2 URLs for provider video inputs instead of base64 uploads", () => {
+    expect(videoProvider).toContain("input.publicUrl");
+    expect(videoProvider).not.toContain("/api/common/upload/base64");
+    expect(routes).toContain("createProviderMediaUrl");
+    expect(routes).toContain("provider_media_tokens");
+    expect(providerMedia).toContain('get("/provider-media/:token"');
+    expect(providerMedia).toContain("expires_at");
+    expect(providerMedia).toContain("accept-ranges");
+    expect(entry).toContain("providerMediaRoutes");
+    expect(providerMediaMigration).toContain("CREATE TABLE IF NOT EXISTS provider_media_tokens");
   });
 
   it("writes generated output to results, Library and workspace result nodes", () => {
