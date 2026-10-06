@@ -159,12 +159,15 @@ export async function submitWorkspaceVideo(
     if (prompt.trim()) input.prompt = prompt.trim().slice(0, 2500);
   } else {
     const resolution = config.resolution as ImageAnimationResolution;
-    model = resolution === "1080p" ? "kling-3.0-turbo/pro" : "kling-3.0-turbo/standard";
+    const animationModel = resolution === "1080p"
+      ? "kling-3.0-turbo/pro" as const
+      : "kling-3.0-turbo/standard" as const;
+    model = animationModel;
     providerKey = "poyo-kling-image-to-video";
     generationKind = "video_animate";
     const animationConfig = {
       ...DEFAULT_IMAGE_ANIMATION_CONFIG,
-      model,
+      model: animationModel,
       resolution,
       durationSeconds: config.durationSeconds,
       movement: config.movement,
