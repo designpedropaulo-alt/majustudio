@@ -24,7 +24,7 @@ async function storedAsset(env: Bindings, reference: GenerationReferenceSnapshot
   if (input) return input;
   const generated = await env.DB.prepare(`SELECT r2_key,mime_type,size_bytes, CAST(json_extract(metadata_json,'$.outputDurationSeconds') AS REAL) AS duration_seconds FROM generation_results WHERE id=?1 AND project_id=?2`).bind(reference.assetId, projectId).first<StoredAsset>();
   if (generated) return generated;
-  const library = await env.DB.prepare("SELECT r2_key,mime_type,size_bytes,NULL AS duration_seconds FROM library_assets WHERE id=?1").bind(reference.assetId).first<StoredAsset>();
+  const library = await env.DB.prepare("SELECT r2_key,mime_type,size_bytes,duration_seconds FROM library_assets WHERE id=?1").bind(reference.assetId).first<StoredAsset>();
   if (library) return library;
   throw new Error("motion_reference_not_found");
 }
