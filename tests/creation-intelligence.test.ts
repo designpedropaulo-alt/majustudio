@@ -35,6 +35,21 @@ describe("creation intelligence workspace", () => {
     expect(css).toContain(".referenceTopLink");
   });
 
+  it("enriches TikTok references from public metadata with a safe fallback", () => {
+    const routes=fs.readFileSync("src/server/reference-routes.ts","utf8");
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    const migration=fs.readFileSync("migrations/0033_reference_profile_metadata.sql","utf8");
+    expect(routes).toContain("fetchTikTokMetadata");
+    expect(routes).toContain('metadataStatus = metadata ? "fetched" : "fallback"');
+    expect(routes).toContain("og:image");
+    expect(routes).toContain("followersCount");
+    expect(routes).toContain("metadata_status=\'fetched\'");
+    expect(page).toContain("avatarUrl");
+    expect(page).toContain("followersCount");
+    expect(migration).toContain("avatar_url");
+    expect(migration).toContain("metadata_status");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);

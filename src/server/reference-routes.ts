@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 
 type Bindings = { DB: D1Database };
-type ProfileRow = { id:string; name:string; handle:string|null; platform:"tiktok"|"instagram"|"youtube"|"other"; category:string; profile_url:string|null; favorite:number; created_at:string; updated_at:string };
+type ProfileRow = { id:string; name:string; handle:string|null; platform:"tiktok"|"instagram"|"youtube"|"other"; category:string; profile_url:string|null; avatar_url:string|null; bio:string|null; followers_count:number|null; metadata_status:string; favorite:number; created_at:string; updated_at:string };
 type AssetRow = { profile_id:string; id:string; name:string; kind:string; mime_type:string; created_at:string; sort_order:number };
 
 export const referenceRoutes = new Hono<{ Bindings: Bindings }>();
@@ -32,10 +32,75 @@ function normalizeProfileLink(value: unknown) {
   };
 }
 
+function decodeHtml(value: string) {
+  return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+
+function metaContent(html: string, key: string) {
+  const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
+  for (const tag of tags) {
+    const prop = tag.match(/(?:property|name)=["\']([^"\']+)["\']/i)?.[1];
+    if (prop?.toLowerCase() !== key.toLowerCase()) continue;
+    const content = tag.match(/content=["\']([^"\']+)["\']/i)?.[1];
+    if (content) return decodeHtml(content.trim());
+  }
+  return null;
+}
+
+function parseFollowerCount(value: string | null) {
+  if (!value) return null;
+  const match = value.match(/([\d.,]+)\s*([KMB]?)/i);
+  if (!match) return null;
+  const normalized = match[1].includes(",") && !match[1].includes(".") ? match[1].replace(",", ".") : match[1].replace(/,/g, "");
+  const base = Number(normalized);
+  if (!Number.isFinite(base)) return null;
+  const unit = (match[2] || "").toUpperCase();
+  const multiplier = unit === "B" ? 1000000000 : unit === "M" ? 1000000 : unit === "K" ? 1000 : 1;
+  return Math.round(base * multiplier);
+}
+
+async function fetchTikTokMetadata(profileUrl: string, fallbackHandle: string) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(profileUrl, {
+      headers: {
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/154 Safari/537.36",
+        "accept-language": "pt-BR,pt;q=0.9,en;q=0.8",
+        accept: "text/html,application/xhtml+xml",
+      },
+      signal: controller.signal,
+      redirect: "follow",
+    });
+    if (!response.ok) return null;
+    const html = await response.text();
+    if (!html || html.length < 500) return null;
+    const rawTitle = metaContent(html, "og:title") ?? metaContent(html, "twitter:title");
+    const description = metaContent(html, "og:description") ?? metaContent(html, "description");
+    const avatarRaw = metaContent(html, "og:image") ?? metaContent(html, "twitter:image");
+    const handleMatch = rawTitle?.match(/@([A-Za-z0-9._-]{2,64})/);
+    const handle = handleMatch ? "@" + handleMatch[1] : fallbackHandle;
+    let displayName = rawTitle?.replace(/\s*\|\s*TikTok.*$/i, "").replace(/\s*on TikTok.*$/i, "").trim() ?? null;
+    if (displayName && displayName.endsWith("(" + handle + ")")) displayName = displayName.slice(0, -(handle.length + 2)).trim();
+    const followersRaw = description?.match(/([\d.,]+\s*[KMB]?)\s+(?:Followers|Seguidores)/i)?.[1] ?? null;
+    return {
+      name: text(displayName, 100),
+      handle,
+      avatarUrl: avatarRaw && /^https?:\/\//i.test(avatarRaw) ? avatarRaw.slice(0, 1500) : null,
+      bio: text(description, 500),
+      followersCount: parseFollowerCount(followersRaw),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 function profileDto(row: ProfileRow, assets: AssetRow[] = []) {
   return {
     id: row.id, name: row.name, handle: row.handle, platform: row.platform, category: row.category,
-    profileUrl: row.profile_url, favorite: row.favorite === 1, createdAt: row.created_at, updatedAt: row.updated_at,
+    profileUrl: row.profile_url, avatarUrl: row.avatar_url, bio: row.bio, followersCount: row.followers_count, metadataStatus: row.metadata_status,
+    favorite: row.favorite === 1, createdAt: row.created_at, updatedAt: row.updated_at,
     assets: assets.filter((asset) => asset.profile_id === row.id).map((asset) => ({ id: asset.id, name: asset.name, kind: asset.kind, mimeType: asset.mime_type, createdAt: asset.created_at, url: `/api/library/${asset.id}/content` })),
   };
 }
@@ -49,7 +114,7 @@ referenceRoutes.get("/references", async (c) => {
   if (category) { values.push(category); clauses.push(`category=?${values.length}`); }
   if (favorites) clauses.push("favorite=1");
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const profiles = (await c.env.DB.prepare(`SELECT id,name,handle,platform,category,profile_url,favorite,created_at,updated_at FROM reference_profiles ${where} ORDER BY favorite DESC,updated_at DESC`).bind(...values).all<ProfileRow>()).results ?? [];
+  const profiles = (await c.env.DB.prepare(`SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles ${where} ORDER BY favorite DESC,updated_at DESC`).bind(...values).all<ProfileRow>()).results ?? [];
   const assets = (await c.env.DB.prepare(`SELECT rpa.profile_id,la.id,la.name,la.kind,la.mime_type,la.created_at,rpa.sort_order FROM reference_profile_assets rpa JOIN library_assets la ON la.id=rpa.asset_id ORDER BY rpa.profile_id,rpa.sort_order,rpa.created_at`).all<AssetRow>()).results ?? [];
   return c.json({ references: profiles.map((row) => profileDto(row, assets)) });
 });
@@ -75,19 +140,34 @@ referenceRoutes.post("/references", async (c) => {
     return c.json({error:"invalid_tiktok_profile_url"},400);
   }
 
+  const metadata = autoFromLink && profileUrl && handle ? await fetchTikTokMetadata(profileUrl, handle) : null;
+  const enrichedName = metadata?.name ?? name;
+  const enrichedHandle = metadata?.handle ?? handle;
+  const avatarUrl = metadata?.avatarUrl ?? null;
+  const bio = metadata?.bio ?? null;
+  const followersCount = metadata?.followersCount ?? null;
+  const metadataStatus = metadata ? "fetched" : "fallback";
   const duplicate = profileUrl
-    ? await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,favorite,created_at,updated_at FROM reference_profiles WHERE profile_url=?1 LIMIT 1").bind(profileUrl).first<ProfileRow>()
+    ? await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE profile_url=?1 LIMIT 1").bind(profileUrl).first<ProfileRow>()
     : null;
-  if (duplicate) return c.json({ reference: profileDto(duplicate), duplicate:true },200);
+  if (duplicate) {
+    if (metadata) {
+      const now = new Date().toISOString();
+      await c.env.DB.prepare("UPDATE reference_profiles SET name=?1,handle=?2,avatar_url=?3,bio=?4,followers_count=?5,metadata_status='fetched',updated_at=?6 WHERE id=?7")
+        .bind(enrichedName,enrichedHandle,avatarUrl,bio,followersCount,now,duplicate.id).run();
+      return c.json({ reference: profileDto({ ...duplicate, name:enrichedName!, handle:enrichedHandle, avatar_url:avatarUrl, bio, followers_count:followersCount, metadata_status:"fetched", updated_at:now }), duplicate:true, enriched:true },200);
+    }
+    return c.json({ reference: profileDto(duplicate), duplicate:true, enriched:false },200);
+  }
 
   const id=crypto.randomUUID(), now=new Date().toISOString();
-  await c.env.DB.prepare("INSERT INTO reference_profiles(id,name,handle,platform,category,profile_url,favorite,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,0,?7,?7)").bind(id,name,handle,p,category,profileUrl,now).run();
-  return c.json({ reference:{id,name,handle,platform:p,category,profileUrl,favorite:false,createdAt:now,updatedAt:now,assets:[]} },201);
+  await c.env.DB.prepare("INSERT INTO reference_profiles(id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,0,?11,?11)").bind(id,enrichedName,enrichedHandle,p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,now).run();
+  return c.json({ reference:{id,name:enrichedName,handle:enrichedHandle,platform:p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,favorite:false,createdAt:now,updatedAt:now,assets:[]} },201);
 });
 
 referenceRoutes.patch("/references/:id", async (c) => {
   const body:Record<string,unknown> = await c.req.json().catch(() => ({}));
-  const current=await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,favorite,created_at,updated_at FROM reference_profiles WHERE id=?1").bind(c.req.param("id")).first<ProfileRow>();
+  const current=await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE id=?1").bind(c.req.param("id")).first<ProfileRow>();
   if(!current) return c.json({error:"reference_not_found"},404);
   const name=body.name === undefined ? current.name : text(body.name,100);
   const handle=body.handle === undefined ? current.handle : body.handle == null || body.handle === "" ? null : text(body.handle,100);

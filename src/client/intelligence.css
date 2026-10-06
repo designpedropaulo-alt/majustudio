@@ -106,3 +106,12 @@
     width: 100%;
   }
 }
+
+
+.referenceTopLink em{
+  display:block;
+  margin-top:3px;
+  color:var(--muted);
+  font-size:9px;
+  font-style:normal;
+}
