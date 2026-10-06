@@ -1,0 +1,457 @@
+.canvasWorkspace {
+  position: fixed;
+  inset: 0;
+  min-width: 320px;
+  overflow: hidden;
+  background: #050506;
+  color: #f5f5f4;
+  font-family: "Space Grotesk", sans-serif;
+}
+
+.canvasTopbar {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 62px;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 440px) 1fr;
+  align-items: center;
+  padding: 0 16px;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  background: rgba(5,5,6,.86);
+  backdrop-filter: blur(18px);
+}
+
+.canvasTopbarLeft,
+.canvasTopbarRight {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.canvasTopbarRight { justify-self: end; }
+
+.canvasRoundButton,
+.canvasBrand,
+.canvasZoom button,
+.canvasAddButton,
+.canvasSendButton,
+.canvasModeSwitch button,
+.canvasSettingsSummary,
+.canvasSettingsHead button,
+.canvasResourceMenu button,
+.canvasRatioGrid button,
+.canvasSegmented button {
+  font: inherit;
+}
+
+.canvasRoundButton {
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 50%;
+  background: rgba(255,255,255,.045);
+  color: #f6f6f4;
+  cursor: pointer;
+}
+
+.canvasBrand {
+  border: 0;
+  padding: 0 4px;
+  background: transparent;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.04em;
+  cursor: pointer;
+}
+
+.canvasProjectTitle {
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(255,255,255,.72);
+  font-size: 12px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasZoom {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px;
+  background: rgba(255,255,255,.045);
+}
+
+.canvasZoom button {
+  min-width: 34px;
+  height: 100%;
+  border: 0;
+  padding: 0 9px;
+  background: transparent;
+  color: rgba(255,255,255,.78);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.canvasZoom button + button { border-left: 1px solid rgba(255,255,255,.08); }
+
+.canvasStage {
+  position: absolute;
+  inset: 62px 0 0;
+  overflow: hidden;
+}
+
+.canvasGrid {
+  position: absolute;
+  inset: -50%;
+  transform-origin: center;
+  background-image: radial-gradient(circle, rgba(255,255,255,.105) 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: .38;
+  will-change: transform;
+}
+
+.canvasEmptyState {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%,-58%);
+  color: rgba(255,255,255,.28);
+  text-align: center;
+  pointer-events: none;
+}
+
+.canvasEmptyDot {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 14px;
+  background: rgba(255,255,255,.025);
+}
+
+.canvasEmptyState strong { color: rgba(255,255,255,.44); font-size: 13px; font-weight: 500; }
+.canvasEmptyState small { max-width: 300px; margin-top: 5px; font-size: 11px; line-height: 1.45; }
+
+.canvasComposer {
+  position: absolute;
+  z-index: 30;
+  right: max(16px, calc((100vw - 760px) / 2));
+  bottom: 24px;
+  left: max(16px, calc((100vw - 760px) / 2));
+  min-height: 106px;
+  padding: 10px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 20px;
+  background: rgba(22,22,24,.96);
+  box-shadow: 0 24px 80px rgba(0,0,0,.45);
+  backdrop-filter: blur(20px);
+}
+
+.canvasPromptRow {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.canvasPromptRow textarea {
+  width: 100%;
+  height: 44px;
+  max-height: 110px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  padding: 11px 5px 8px;
+  background: transparent;
+  color: #f7f7f5;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.canvasPromptRow textarea::placeholder { color: rgba(255,255,255,.36); }
+
+.canvasResourceWrap,
+.canvasSettingsWrap { position: relative; }
+
+.canvasAddButton,
+.canvasSendButton {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 50%;
+  background: rgba(255,255,255,.055);
+  color: #fff;
+  cursor: pointer;
+}
+
+.canvasAddButton.active { background: rgba(255,255,255,.13); }
+
+.canvasSendButton {
+  border-color: rgba(255,255,255,.16);
+  background: #f2f2ef;
+  color: #0a0a0b;
+  font-size: 18px;
+}
+
+.canvasSendButton:disabled {
+  opacity: .28;
+  cursor: default;
+}
+
+.canvasComposerFooter {
+  min-height: 40px;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 2px 0 46px;
+}
+
+.canvasModeSwitch {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 999px;
+  background: rgba(255,255,255,.035);
+}
+
+.canvasModeSwitch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 11px;
+  background: transparent;
+  color: rgba(255,255,255,.44);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.canvasModeSwitch button.active {
+  background: rgba(255,255,255,.1);
+  color: rgba(255,255,255,.9);
+}
+
+.canvasSettingsSummary {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 10px;
+  background: transparent;
+  color: rgba(255,255,255,.55);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.canvasSettingsSummary:hover,
+.canvasSettingsSummary.active {
+  background: rgba(255,255,255,.06);
+  color: rgba(255,255,255,.88);
+}
+
+.canvasSettingsPopover,
+.canvasResourceMenu {
+  position: absolute;
+  z-index: 60;
+  bottom: calc(100% + 12px);
+  border: 1px solid rgba(255,255,255,.12);
+  background: #171719;
+  box-shadow: 0 24px 70px rgba(0,0,0,.55);
+}
+
+.canvasSettingsPopover {
+  right: 0;
+  width: 320px;
+  max-height: min(520px, calc(100vh - 190px));
+  overflow: auto;
+  padding: 14px;
+  border-radius: 18px;
+}
+
+.canvasResourceMenu {
+  left: 0;
+  width: 250px;
+  overflow: hidden;
+  padding: 6px;
+  border-radius: 16px;
+}
+
+.canvasResourceMenu button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 34px minmax(0,1fr);
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 11px;
+  padding: 9px;
+  background: transparent;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvasResourceMenu button:hover { background: rgba(255,255,255,.06); }
+.canvasResourceMenu button > span { display: grid; place-items: center; color: rgba(255,255,255,.55); font-size: 18px; }
+.canvasResourceMenu strong { display: block; font-size: 11px; font-weight: 600; }
+.canvasResourceMenu small { display: block; margin-top: 2px; color: rgba(255,255,255,.42); font-size: 9px; }
+
+.canvasSettingsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+}
+
+.canvasSettingsHead strong { font-size: 12px; }
+
+.canvasSettingsHead button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,.055);
+  color: rgba(255,255,255,.65);
+  cursor: pointer;
+}
+
+.canvasSettingGroup {
+  padding: 12px 0;
+  border-top: 1px solid rgba(255,255,255,.08);
+}
+
+.canvasSettingGroup > span {
+  display: block;
+  margin-bottom: 9px;
+  color: rgba(255,255,255,.45);
+  font-size: 9px;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+.canvasRatioGrid {
+  display: grid;
+  grid-template-columns: repeat(5,1fr);
+  gap: 6px;
+}
+
+.canvasRatioGrid button {
+  min-width: 0;
+  height: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 11px;
+  background: rgba(255,255,255,.025);
+  color: rgba(255,255,255,.62);
+  cursor: pointer;
+}
+
+.canvasRatioGrid button.active {
+  border-color: rgba(255,255,255,.38);
+  background: rgba(255,255,255,.08);
+  color: #fff;
+}
+
+.canvasRatioGrid i {
+  display: block;
+  margin-bottom: 6px;
+  border: 1.2px solid currentColor;
+  border-radius: 2px;
+  opacity: .9;
+}
+
+.canvasRatioGrid b { font-size: 9px; font-weight: 600; }
+.canvasRatioGrid small { margin-top: 2px; color: rgba(255,255,255,.32); font-size: 7px; }
+
+.canvasSegmented {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 5px;
+}
+
+.canvasSegmentedThree { grid-template-columns: repeat(3,1fr); }
+
+.canvasSegmented button {
+  min-height: 34px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 9px;
+  background: rgba(255,255,255,.025);
+  color: rgba(255,255,255,.52);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.canvasSegmented button.active {
+  border-color: rgba(255,255,255,.28);
+  background: rgba(255,255,255,.09);
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .canvasTopbar {
+    grid-template-columns: 1fr auto;
+    height: 56px;
+    padding: 0 10px;
+  }
+
+  .canvasProjectTitle { display: none; }
+  .canvasStage { inset: 56px 0 0; }
+  .canvasBrand { font-size: 12px; }
+  .canvasZoom button:first-child,
+  .canvasZoom button:last-child { display: none; }
+
+  .canvasComposer {
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    border-radius: 18px;
+  }
+
+  .canvasComposerFooter { padding-left: 0; }
+
+  .canvasSettingsPopover {
+    position: fixed;
+    right: 10px;
+    bottom: 126px;
+    left: 10px;
+    width: auto;
+    max-height: calc(100vh - 196px);
+  }
+
+  .canvasResourceMenu {
+    position: fixed;
+    right: 10px;
+    bottom: 126px;
+    left: 10px;
+    width: auto;
+  }
+
+  .canvasRatioGrid {
+    grid-template-columns: repeat(5,minmax(48px,1fr));
+    overflow-x: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvasWorkspace * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
