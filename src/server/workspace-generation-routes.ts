@@ -355,7 +355,7 @@ async function videoInputFromAsset(
   if (!asset) throw new Error("video_reference_not_found");
   const object = await env.MEDIA.get(asset.r2_key);
   if (!object) throw new Error("video_reference_blob_not_found");
-  const max = mediaKind === "image" ? 10 * 1024 * 1024 : 40 * 1024 * 1024;
+  const max = mediaKind === "image" ? 10 * 1024 * 1024 : 100 * 1024 * 1024;
   if (!object.size || object.size > max) throw new Error(`video_reference_invalid_${mediaKind}_size`);
   return {
     assetId: asset.id,
@@ -478,10 +478,10 @@ async function patchGenerationNode(
   await saveWorkspace(db, projectId, snapshot);
 }
 
-async function updateAggregateStatus(db: D1Database, projectId: string, sourceNodeId: string) {
+async function updateAggregateStatus(db: D1Database, projectId: string, sourceNodeId: string, preflightId: string) {
   const rows = (await db.prepare(
-    "SELECT status,error_code FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 ORDER BY created_at ASC",
-  ).bind(projectId, sourceNodeId).all<{ status: GenerationJobStatus; error_code: string | null }>()).results ?? [];
+    "SELECT status,error_code FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 AND preflight_id=?3 ORDER BY created_at ASC",
+  ).bind(projectId, sourceNodeId, preflightId).all<{ status: GenerationJobStatus; error_code: string | null }>()).results ?? [];
   if (!rows.length) return;
   if (rows.some((row) => row.status === "queued" || row.status === "running")) {
     await patchGenerationNode(db, projectId, sourceNodeId, { status: "running", errorCode: null });
@@ -596,7 +596,7 @@ async function finalizeResult(env: Bindings, row: JobRow, request: GenerationReq
     durationSeconds: null,
     jobId: row.id,
   });
-  await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+  await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
 }
 
 async function finalizeVideoResult(
@@ -667,7 +667,7 @@ async function finalizeVideoResult(
     durationSeconds: output.durationSeconds,
     jobId: row.id,
   });
-  await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+  await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
 }
 
 async function refreshVideoJob(env: Bindings, row: JobRow) {
@@ -677,7 +677,7 @@ async function refreshVideoJob(env: Bindings, row: JobRow) {
     await env.DB.prepare(
       "UPDATE generation_jobs SET status='failed',error_code='generation_cancelled',finished_at=?2 WHERE id=?1",
     ).bind(row.id,now).run();
-    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
     return null;
   }
   const parsed = parseVideoRequest(row);
@@ -685,7 +685,7 @@ async function refreshVideoJob(env: Bindings, row: JobRow) {
     const now = new Date().toISOString();
     await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code='invalid_video_generation_request',finished_at=?2 WHERE id=?1")
       .bind(row.id,now).run();
-    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
     return null;
   }
 
@@ -700,7 +700,7 @@ async function refreshVideoJob(env: Bindings, row: JobRow) {
     const now = new Date().toISOString();
     await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1")
       .bind(row.id,poll.errorCode,now).run();
-    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
     return null;
   }
 
@@ -717,7 +717,7 @@ async function refreshJob(env: Bindings, row: JobRow) {
     const now = new Date().toISOString();
     await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code='generation_cancelled',finished_at=?2 WHERE id=?1")
       .bind(row.id,now).run();
-    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
     return null;
   }
 
@@ -726,7 +726,7 @@ async function refreshJob(env: Bindings, row: JobRow) {
     const now = new Date().toISOString();
     await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code='invalid_generation_request',finished_at=?2 WHERE id=?1")
       .bind(row.id,now).run();
-    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
     return null;
   }
 
@@ -736,7 +736,7 @@ async function refreshJob(env: Bindings, row: JobRow) {
     const now = new Date().toISOString();
     await env.DB.prepare("UPDATE generation_jobs SET status='failed',error_code=?2,finished_at=?3 WHERE id=?1")
       .bind(row.id,poll.errorCode,now).run();
-    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id);
+    await updateAggregateStatus(env.DB,row.project_id,row.source_node_id,row.preflight_id);
     return null;
   }
 
@@ -858,12 +858,12 @@ async function startVideoGeneration(
   }
 
   await patchGenerationNode(env.DB,projectId,sourceNode.id,{ status: "running",jobIds,errorCode: null });
-  await updateAggregateStatus(env.DB,projectId,sourceNode.id);
+  await updateAggregateStatus(env.DB,projectId,sourceNode.id,preflightId);
 
   return (await env.DB.prepare(
     `SELECT id,project_id,preflight_id,source_node_id,kind,status,request_json,provider_key,provider_task_id,error_code,created_at,started_at,finished_at,cancel_requested
-     FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 ORDER BY created_at ASC`,
-  ).bind(projectId,sourceNode.id).all<JobRow>()).results ?? [];
+     FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 AND preflight_id=?3 ORDER BY created_at ASC`,
+  ).bind(projectId,sourceNode.id,preflightId).all<JobRow>()).results ?? [];
 }
 
 workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) => {
@@ -946,12 +946,12 @@ workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) 
   }
 
   await patchGenerationNode(c.env.DB,projectId,sourceNode.id,{ status: "running",jobIds,errorCode: null });
-  await updateAggregateStatus(c.env.DB,projectId,sourceNode.id);
+  await updateAggregateStatus(c.env.DB,projectId,sourceNode.id,preflightId);
 
   const rows = (await c.env.DB.prepare(
     `SELECT id,project_id,preflight_id,source_node_id,kind,status,request_json,provider_key,provider_task_id,error_code,created_at,started_at,finished_at,cancel_requested
-     FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 ORDER BY created_at ASC`,
-  ).bind(projectId,sourceNode.id).all<JobRow>()).results ?? [];
+     FROM generation_jobs WHERE project_id=?1 AND source_node_id=?2 AND preflight_id=?3 ORDER BY created_at ASC`,
+  ).bind(projectId,sourceNode.id,preflightId).all<JobRow>()).results ?? [];
   return c.json({ sourceNodeId: sourceNode.id,jobs: rows.map(jobDto) },202);
 });
 
