@@ -164,6 +164,15 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("frame_ffmpeg_bootstrap_failed");
   });
 
+  it("uses a dedicated HEVC/H.265 browser decoder before the legacy FFmpeg fallback", () => {
+    expect(page).toContain("extractBestFrameWithWasmpeg");
+    expect(page).toContain("@wasmpeg/core@1.0.1");
+    expect(page).toContain("dist/cpu.js");
+    expect(page).toContain("frame_wasmpeg_bootstrap_failed");
+    expect(page).toContain("frame_decoder_fallbacks_failed");
+    expect(page).toContain("decoder.nextFrame(sampleWidth, sampleHeight)");
+  });
+
   it("uses a compact media preview for Frame and Upscale results", () => {
     expect(page).toContain("mediaPreview");
     expect(page).toContain("canvasMediaPreviewBackdrop");

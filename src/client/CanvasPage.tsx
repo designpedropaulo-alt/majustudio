@@ -305,6 +305,132 @@ async function ensureVideoDimensions(video: HTMLVideoElement, timeoutMs = 6_000)
   throw new Error("frame_invalid_dimensions");
 }
 
+type WasmpegDecoder = {
+  width: number;
+  height: number;
+  fps: number;
+  nextFrame(width?: number, height?: number): Uint8ClampedArray | null;
+  close(): void;
+};
+
+type WasmpegApi = {
+  load(options?: { wasmPath?: string }): Promise<void>;
+  decode(input: File): Promise<WasmpegDecoder>;
+  probe(input: File): Promise<{
+    duration: number | null;
+    video: { width: number; height: number; fpsNum: number; fpsDen: number };
+  }>;
+};
+
+let wasmpegFallbackPromise: Promise<WasmpegApi> | null = null;
+
+async function getFrameWasmpeg() {
+  if (wasmpegFallbackPromise) return wasmpegFallbackPromise;
+  wasmpegFallbackPromise = (async () => {
+    try {
+      const moduleUrl = "https://esm.sh/@wasmpeg/core@1.0.1";
+      const module = await import(/* @vite-ignore */ moduleUrl) as { default: WasmpegApi };
+      const api = module.default;
+      await api.load({
+        wasmPath: "https://cdn.jsdelivr.net/npm/@wasmpeg/core@1.0.1/dist/cpu.js",
+      });
+      return api;
+    } catch (error) {
+      wasmpegFallbackPromise = null;
+      const detail = error instanceof Error ? error.message : "unknown";
+      throw new Error(`frame_wasmpeg_bootstrap_failed:${detail}`);
+    }
+  })();
+  return wasmpegFallbackPromise;
+}
+
+async function scoreRgbaFrame(frame: Uint8ClampedArray, width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("frame_wasmpeg_canvas_failed");
+  const pixels = new Uint8ClampedArray(frame.length); pixels.set(frame);
+  context.putImageData(new ImageData(pixels, width, height), 0, 0);
+  return frameScore(context, width, height);
+}
+
+async function extractBestFrameWithWasmpeg(file: File) {
+  const api = await getFrameWasmpeg();
+  const info = await api.probe(file);
+  const decoder = await api.decode(file);
+
+  if (!decoder.width || !decoder.height) {
+    decoder.close();
+    throw new Error("frame_wasmpeg_invalid_dimensions");
+  }
+
+  const scale = Math.min(1, 320 / Math.max(decoder.width, decoder.height));
+  const sampleWidth = Math.max(48, Math.round(decoder.width * scale));
+  const sampleHeight = Math.max(48, Math.round(decoder.height * scale));
+  const fps = Number.isFinite(decoder.fps) && decoder.fps > 0
+    ? decoder.fps
+    : info.video.fpsDen > 0 && info.video.fpsNum > 0
+      ? info.video.fpsNum / info.video.fpsDen
+      : 30;
+  const sampleEvery = Math.max(1, Math.round(fps * .5));
+
+  let frameIndex = 0;
+  let bestFrameIndex = -1;
+  let bestScore = -Infinity;
+  try {
+    for (let frame = decoder.nextFrame(sampleWidth, sampleHeight); frame; frame = decoder.nextFrame(sampleWidth, sampleHeight)) {
+      if (frameIndex % sampleEvery === 0) {
+        const score = await scoreRgbaFrame(frame, sampleWidth, sampleHeight);
+        if (score > bestScore) {
+          bestScore = score;
+          bestFrameIndex = frameIndex;
+        }
+      }
+      frameIndex += 1;
+    }
+  } finally {
+    decoder.close();
+  }
+
+  if (bestFrameIndex < 0) throw new Error("frame_wasmpeg_no_frames");
+
+  const fullDecoder = await api.decode(file);
+  let selected: Uint8ClampedArray | null = null;
+  try {
+    for (let index = 0; index <= bestFrameIndex; index += 1) {
+      const frame = fullDecoder.nextFrame();
+      if (!frame) break;
+      if (index === bestFrameIndex) {
+        selected = new Uint8ClampedArray(frame.length); selected.set(frame);
+        break;
+      }
+    }
+
+    if (!selected) throw new Error("frame_wasmpeg_target_missing");
+
+    const canvas = document.createElement("canvas");
+    canvas.width = fullDecoder.width;
+    canvas.height = fullDecoder.height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("frame_wasmpeg_canvas_failed");
+    const selectedPixels = new Uint8ClampedArray(selected.length); selectedPixels.set(selected);
+    context.putImageData(new ImageData(selectedPixels, fullDecoder.width, fullDecoder.height), 0, 0);
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((value) => value ? resolve(value) : reject(new Error("frame_wasmpeg_encode_failed")), "image/jpeg", .96);
+    });
+
+    return {
+      blob,
+      timestampSeconds: bestFrameIndex / fps,
+      durationSeconds: info.duration ?? (frameIndex > 0 ? frameIndex / fps : bestFrameIndex / fps),
+    };
+  } finally {
+    fullDecoder.close();
+  }
+}
+
 type LazyFfmpeg = {
   load(options: { coreURL: string; wasmURL: string; classWorkerURL?: string }): Promise<boolean>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
@@ -1239,10 +1365,15 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         if (!shouldFallback) throw nativeError;
         dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "analyzing" } });
         try {
-          extracted = await extractBestFrameWithFfmpeg(file);
-        } catch (fallbackError) {
-          const fallbackCode = fallbackError instanceof Error ? fallbackError.message : "frame_ffmpeg_failed";
-          throw new Error(fallbackCode.startsWith("frame_ffmpeg") ? fallbackCode : `frame_ffmpeg_failed:${fallbackCode}`);
+          extracted = await extractBestFrameWithWasmpeg(file);
+        } catch (wasmpegError) {
+          try {
+            extracted = await extractBestFrameWithFfmpeg(file);
+          } catch (fallbackError) {
+            const primaryCode = wasmpegError instanceof Error ? wasmpegError.message : "frame_wasmpeg_failed";
+            const fallbackCode = fallbackError instanceof Error ? fallbackError.message : "frame_ffmpeg_failed";
+            throw new Error(`frame_decoder_fallbacks_failed:${primaryCode}|${fallbackCode}`);
+          }
         }
       }
       const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
@@ -1273,8 +1404,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             ? "O vídeo abriu, mas o navegador não conseguiu obter as dimensões do primeiro frame."
             : code === "frame_invalid_video"
               ? "Esse arquivo abriu, mas não trouxe dados válidos para extrair um frame."
-              : code.startsWith("frame_ffmpeg")
-                ? "O Studio tentou o decoder compatível com HEVC/H.265, mas não conseguiu extrair esse vídeo."
+              : code.startsWith("frame_wasmpeg") || code.startsWith("frame_ffmpeg") || code.startsWith("frame_decoder_fallbacks_failed")
+                ? "O Studio tentou os decoders compatíveis com HEVC/H.265, mas não conseguiu extrair esse vídeo."
                 : "Não foi possível extrair o melhor frame desse vídeo."
       );
     }
