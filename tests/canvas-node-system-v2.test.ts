@@ -50,8 +50,8 @@ describe("Canvas node system v2", () => {
 
 
   it("keeps node controls inline, references simple and edges anchored to real ports", () => {
-    expect(page).toContain("canvasNodeInlineSettings");
-    expect(page).toContain("setNodeSettingsOpenId");
+    expect(page).toContain("canvasNodeApprovedControls");
+    expect(page).not.toContain("canvasGenerationQuickSettings");
     expect(page).toContain("canvasReferenceAttachCard");
     expect(page).not.toContain("Atualizar do Canvas");
     expect(page).not.toContain("Carregando recursos reais");
@@ -71,6 +71,15 @@ describe("Canvas node system v2", () => {
     expect(page).not.toContain('<select\n                                    value={state.settings.video.model}');
     expect(css).toContain(".canvasNodeModelSelectButton");
     expect(css).toContain(".canvasNodeModelMenu");
+  });
+
+  it("matches the approved always-visible generation layout", () => {
+    expect(page).toContain("canvasNodeApprovedControls");
+    expect(page).not.toContain("nodeSettingsOpenId");
+    expect(page).not.toContain("canvasGenerationQuickSettings");
+    expect(css).toContain("approved generation node — exact layout");
+    expect(css).toContain("width: 258px !important");
+    expect(css).toContain("grid-template-columns: 65px minmax(0,1fr) !important");
   });
 
   it("supports compact inline generation controls and live drag connections", () => {
