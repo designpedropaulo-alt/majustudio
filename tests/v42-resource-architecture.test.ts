@@ -25,7 +25,7 @@ const blank: V42BoardSnapshot = { viewport:{x:0,y:0,zoom:1}, nodes:[], edges:[] 
 const base: CanvasBoard = { version:2, viewport:{x:0,y:0,zoom:1}, nodes:[], edges:[], groups:[] };
 
 describe("v42 canonical resource architecture", () => {
-  it("classifies the same real asset into every relevant selector category", () => {
+  it("keeps the Canvas picker project-scoped to Results plus the canonical DNA board", () => {
     const upload = asset({id:"upload",kind:"generated_image",mimeType:"image/png",sourceType:"upload"});
     const generatedCopy = asset({id:"copy",kind:"generated_image",mimeType:"image/png",sourceType:"generated",sourceRef:"result-1"});
     const prepared = asset({id:"prepared",kind:"prepared",mimeType:"image/png",sourceType:"prepared"});
@@ -39,13 +39,10 @@ describe("v42 canonical resource architecture", () => {
       references:[{id:"ref",name:"Perfil referência",assets:[{id:"prepared",name:"prepared",kind:"prepared",mimeType:"image/png",createdAt:"2026-10-05T10:00:00.000Z",url:"/api/library/prepared/content"}]}],
     };
     const catalog=buildCroquiResourceCatalog(resources);
-    expect(catalog.find(x=>x.assetId==="upload")?.cats).toEqual(expect.arrayContaining(["imagens","uploads"]));
-    expect(catalog.find(x=>x.assetId==="prepared")?.cats).toEqual(expect.arrayContaining(["imagens","referencias"]));
-    expect(catalog.find(x=>x.assetId==="video")?.cats).toEqual(expect.arrayContaining(["videos","uploads"]));
-    expect(catalog.find(x=>x.assetId==="result-1")?.cats).toEqual(expect.arrayContaining(["imagens","resultados"]));
-    expect(catalog.filter(x=>x.type==="dna").map(x=>x.assetId)).toEqual(["dna-active"]);
-    expect(catalog.some(x=>x.assetId==="dna-unused")).toBe(false);
-    expect(catalog.some(x=>x.assetId==="copy")).toBe(false);
+    expect(catalog.map((item)=>item.assetId).sort()).toEqual(["dna-active","result-1"]);
+    expect(catalog.find(x=>x.assetId==="result-1")?.cats).toEqual(["resultados"]);
+    expect(catalog.find(x=>x.assetId==="dna-active")?.cats).toEqual(["dna"]);
+    expect(catalog.some(x=>["upload","prepared","video","dna-unused","copy"].includes(x.assetId ?? ""))).toBe(false);
   });
 
   it("round-trips a Library selection through CanvasBoard without losing asset identity", () => {

@@ -44,18 +44,20 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(runtime).toContain("Vídeo precisa de uma fonte.");
   });
 
-  it("uses one real resource catalog with API-authoritative categories and only the active DNA board", () => {
+  it("uses a project-scoped Results + DNA resource catalog", () => {
     expect(runtime).toContain("buildCroquiResourceCatalog(state.resources)");
     expect(runtime).toContain("api.getSelectedAsset()");
     expect(catalog).toContain("resources.dna?.identityBoard");
-    expect(catalog).toContain('categories.add("uploads")');
-    expect(catalog).toContain('"resultados"');
-    expect(catalog).toContain('mergeCategory(item, "referencias"');
-    expect(catalog).not.toContain('categories.add("resultados")');
-    expect(catalog).not.toContain('categories.add("referencias")');
+    expect(catalog).toContain('cat: "resultados"');
+    expect(catalog).toContain('cats: ["resultados"]');
+    expect(catalog).not.toContain("for (const asset of resources.assets)");
+    expect(catalog).not.toContain("for (const reference of resources.references)");
+    expect(runtime).toContain('const allowed = ["DNA Maju", "Resultados"]');
     expect(exposure).toContain("categories.includes(currentCat)");
     expect(exposure).toContain("paintResourcePreview");
     expect(exposure).toContain("getSelectedAsset()");
+    expect(exposure).toContain("v42-real-preview");
+    expect(exposure).toContain("objectFit='contain'");
     expect(runtime).not.toContain('name: "DNA MAJU canônico"');
   });
 });

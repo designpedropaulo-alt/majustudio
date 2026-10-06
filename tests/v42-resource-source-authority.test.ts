@@ -21,7 +21,7 @@ function asset(overrides: Partial<LibraryAsset> & Pick<LibraryAsset, "id" | "kin
 }
 
 describe("v42 resource source authority", () => {
-  it("does not infer Referências or Resultados from Library provenance alone", () => {
+  it("does not expose global Library provenance in the project picker", () => {
     const prepared = asset({ id: "prepared-only", kind: "prepared", mimeType: "image/png", sourceType: "prepared" });
     const generated = asset({ id: "generated-only", kind: "generated_image", mimeType: "image/png", sourceType: "generated", sourceRef: "old-result" });
     const resources: any = {
@@ -31,10 +31,7 @@ describe("v42 resource source authority", () => {
       results: [],
     };
     const catalog = buildCroquiResourceCatalog(resources);
-    expect(catalog.find((item) => item.assetId === prepared.id)?.cats).toEqual(["imagens"]);
-    expect(catalog.find((item) => item.assetId === generated.id)?.cats).toEqual(["imagens"]);
-    expect(catalog.some((item) => item.cats.includes("referencias"))).toBe(false);
-    expect(catalog.some((item) => item.cats.includes("resultados"))).toBe(false);
+    expect(catalog).toEqual([]);
   });
 
   it("exposes only the canonical identityBoard in DNA", () => {

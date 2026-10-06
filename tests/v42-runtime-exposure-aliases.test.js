@@ -91,9 +91,10 @@ describe("v42 runtime exposure canonical aliases", () => {
     expect(exposure).toContain("pVisual.replaceChildren();");
     expect(exposure).toContain("pTitle.textContent");
     expect(exposure).toContain("pType.textContent");
-    expect(exposure).not.toMatch(/\bpreviewVisual\b/);
-    expect(exposure).not.toMatch(/\bpreviewTitle\b/);
-    expect(exposure).not.toMatch(/\bpreviewType\b/);
+    expect(exposure).not.toContain("previewVisual.replaceChildren");
+    expect(exposure).not.toContain("previewTitle.textContent");
+    expect(exposure).not.toContain("previewType.textContent");
+    expect(exposure).toContain(".previewVisual.v42-real-preview::before");
 
     const ctx = canonicalContext();
     expect(() => vm.runInContext(exposure, ctx)).not.toThrow();
