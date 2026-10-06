@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DnaProfile } from "../shared/dna";
 import {
   IMAGE_ANIMATION_ASPECT_RATIOS,
@@ -1841,7 +1841,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
   }
 
-  function handleCanvasWheel(event: ReactWheelEvent<HTMLElement>) {
+  function handleCanvasWheel(event: WheelEvent) {
     event.preventDefault();
 
     // Mac trackpad: two-finger scroll should pan the infinite canvas naturally.
@@ -1893,6 +1893,14 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       dispatch({ type: "setViewport", x: pending.x, y: pending.y });
     });
   }
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const onWheel = (event: WheelEvent) => handleCanvasWheel(event);
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    return () => stage.removeEventListener("wheel", onWheel);
+  });
 
   function handleResourceDragStart(event: React.DragEvent<HTMLElement>, payload: Record<string, string>) {
     event.dataTransfer.effectAllowed = "copy";
@@ -2509,7 +2517,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         onPointerMove={moveCanvas}
         onPointerUp={endCanvasPan}
         onPointerCancel={endCanvasPan}
-        onWheel={handleCanvasWheel}
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes("application/x-majustudio-resource")) event.preventDefault();
         }}
