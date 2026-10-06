@@ -79,35 +79,47 @@ for (const target of runtimeOwnedOnclickTargets) {
 }
 
 
-const legacyManualUpload = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); if(type==='upload'){ showToast('Upload simulado'); return; } openManualComposer(node); });";
-const productionManualUpload = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(type==='upload') return; if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); openManualComposer(node); });";
-if (!html.includes(legacyManualUpload)) throw new Error("v42_legacy_manual_upload_handler_missing");
-html = html.replace(legacyManualUpload, productionManualUpload);
+function replaceCanonicalHandler(name, pattern, replacement) {
+  const matches = html.match(pattern) ?? [];
+  if (matches.length !== 1) throw new Error(\`v42_\${name}_match_count:\${matches.length}\`);
+  html = html.replace(pattern, replacement);
+}
 
-const legacyQuickToolbar = "btn.addEventListener('click',e=>{ e.stopPropagation(); const tool=btn.dataset.tool; if(tool==='menu'){ document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); return; } if(tool==='favorite') showToast('Favoritado'); if(tool==='reuse') showToast('Comando reutilizado'); });";
-const productionQuickToolbar = "btn.addEventListener('click',e=>{ const tool=btn.dataset.tool; if(tool==='menu'){ e.stopPropagation(); document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); return; } });";
-if (!html.includes(legacyQuickToolbar)) throw new Error("v42_legacy_quick_toolbar_handler_missing");
-html = html.replace(legacyQuickToolbar, productionQuickToolbar);
+replaceCanonicalHandler(
+  "legacy_manual_upload_handler",
+  /node\.querySelector\('\.nodePreview'\)\?\.addEventListener\('click',e=>\{[\s\S]{0,360}?if\(type==='upload'\)\{[\s\S]{0,120}?showToast\('Upload simulado'\);[\s\S]{0,180}?openManualComposer\(node\);[\s\S]{0,40}?\}\);/g,
+  "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(type==='upload') return; if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); openManualComposer(node); });",
+);
 
-const legacyQuickMenu = "btn.addEventListener('click',e=>{ e.stopPropagation(); const action=btn.dataset.menu; if(action==='favorite') showToast('Favoritado'); if(action==='reuse') showToast('Comando reutilizado'); if(action==='animate') showToast('Preparando animação'); if(action==='addPrompt') showToast('Incluído no comando'); if(action==='download') showToast('Download simulado'); if(action==='copy') showToast('Mídia copiada'); if(action==='rename') showToast('Renomear'); if(action==='share') showToast('Compartilhar'); if(action==='delete') showToast('Movido para a lixeira'); node.classList.remove('menuOpen'); });";
-const productionQuickMenu = "btn.addEventListener('click',()=>{ node.classList.remove('menuOpen'); });";
-if (!html.includes(legacyQuickMenu)) throw new Error("v42_legacy_quick_menu_handler_missing");
-html = html.replace(legacyQuickMenu, productionQuickMenu);
+replaceCanonicalHandler(
+  "legacy_quick_toolbar_handler",
+  /toolbar\.querySelectorAll\('\.mediaToolBtn'\)\.forEach\(btn=>\{[\s\S]{0,900}?if\(tool==='reuse'\)\s*showToast\('Comando reutilizado'\);[\s\S]{0,80}?\}\);/g,
+  "toolbar.querySelectorAll('.mediaToolBtn').forEach(btn=>{ btn.addEventListener('click',e=>{ const tool=btn.dataset.tool; if(tool==='menu'){ e.stopPropagation(); document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); return; } }); });",
+);
 
-const legacyRefRemove = "btn.addEventListener('click',e=>{ e.stopPropagation(); const idx = Number(btn.dataset.index); refs.splice(idx,1); renderRefs(); showToast(\`Referência removida · \${refs.length}\`); });";
-const productionRefRemove = "btn.addEventListener('click',()=>{});";
-if (!html.includes(legacyRefRemove)) throw new Error("v42_legacy_multiref_remove_handler_missing");
-html = html.replace(legacyRefRemove, productionRefRemove);
+replaceCanonicalHandler(
+  "legacy_quick_menu_handler",
+  /menu\.querySelectorAll\('\.mediaMenuItem'\)\.forEach\(btn=>\{[\s\S]{0,1400}?if\(action==='delete'\)\s*showToast\('Movido para a lixeira'\);[\s\S]{0,120}?node\.classList\.remove\('menuOpen'\);[\s\S]{0,80}?\}\);/g,
+  "menu.querySelectorAll('.mediaMenuItem').forEach(btn=>{ btn.addEventListener('click',()=>{ node.classList.remove('menuOpen'); }); });",
+);
 
-const legacyRefAdd = "addCard?.addEventListener('click',e=>{ e.stopPropagation(); refs.push({id:\`ref_\${Date.now()}_\${refs.length}\`}); renderRefs(); showToast(\`Referência adicionada · \${refs.length}\`); });";
-const productionRefAdd = "addCard?.addEventListener('click',()=>{});";
-if (!html.includes(legacyRefAdd)) throw new Error("v42_legacy_multiref_add_handler_missing");
-html = html.replace(legacyRefAdd, productionRefAdd);
+replaceCanonicalHandler(
+  "legacy_multiref_remove_handler",
+  /preview\.querySelectorAll\('\.multiRefGroupRemove'\)\.forEach\(btn=>\{[\s\S]{0,700}?showToast\(\`Referência removida · \$\{refs\.length\}\`\);[\s\S]{0,80}?\}\);/g,
+  "preview.querySelectorAll('.multiRefGroupRemove').forEach(btn=>{ btn.addEventListener('pointerdown',e=>e.stopPropagation()); btn.addEventListener('click',()=>{}); });",
+);
 
-const legacyRefPreview = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(node.classList.contains('dragging') || node.dataset.justDragged==='1') return; if(e.target.closest('.multiRefGroupAddCard') || e.target.closest('.multiRefGroupRemove')) return; if(refs.length===0){ e.stopPropagation(); refs.push({id:\`ref_\${Date.now()}_\${refs.length}\`}); renderRefs(); showToast(\`Referência adicionada · \${refs.length}\`); } });";
-const productionRefPreview = "node.querySelector('.nodePreview')?.addEventListener('click',()=>{});";
-if (!html.includes(legacyRefPreview)) throw new Error("v42_legacy_multiref_preview_handler_missing");
-html = html.replace(legacyRefPreview, productionRefPreview);
+replaceCanonicalHandler(
+  "legacy_multiref_add_handler",
+  /const addCard=preview\.querySelector\('\.multiRefGroupAddCard'\);[\s\S]{0,600}?showToast\(\`Referência adicionada · \$\{refs\.length\}\`\);[\s\S]{0,80}?\}\);/g,
+  "const addCard=preview.querySelector('.multiRefGroupAddCard'); addCard?.addEventListener('pointerdown',e=>e.stopPropagation()); addCard?.addEventListener('click',()=>{});",
+);
+
+replaceCanonicalHandler(
+  "legacy_multiref_preview_handler",
+  /node\.querySelector\('\.nodePreview'\)\?\.addEventListener\('click',e=>\{[\s\S]{0,700}?showToast\(\`Referência adicionada · \$\{refs\.length\}\`\);[\s\S]{0,120}?\}\s*\}\);/g,
+  "node.querySelector('.nodePreview')?.addEventListener('click',()=>{});",
+);
 
 html = html.replace("    let refs=[];", "    let refs=Array.isArray(def.refs)?[...def.refs]:[];");
 
