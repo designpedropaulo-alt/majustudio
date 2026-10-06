@@ -50,6 +50,15 @@ describe("creation intelligence workspace", () => {
     expect(migration).toContain("metadata_status");
   });
 
+  it("backfills avatars for imported TikTok references", () => {
+    const routes=fs.readFileSync("src/server/reference-routes.ts","utf8");
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    expect(routes).toContain('post("/references/enrich-missing"');
+    expect(routes).toContain("metadata_status!='blocked'");
+    expect(page).toContain("/api/references/enrich-missing");
+    expect(page).toContain("enrichImportedProfiles");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);

@@ -20,7 +20,23 @@ function tiktokHandle(value:string){
 export function ReferencesPage(){
  const[refs,setRefs]=useState<ReferenceProfile[]>([]);const[assets,setAssets]=useState<LibraryAsset[]>([]);const[query,setQuery]=useState("");const[favorites,setFavorites]=useState(false);const[editing,setEditing]=useState<ReferenceProfile|null|"new">(null);const[assetProfile,setAssetProfile]=useState<ReferenceProfile|null>(null);const[name,setName]=useState("");const[handle,setHandle]=useState("");const[platform,setPlatform]=useState<Platform>("tiktok");const[category,setCategory]=useState("lifestyle");const[url,setUrl]=useState("");const[assetId,setAssetId]=useState("");const[profileLink,setProfileLink]=useState("");const[addingProfile,setAddingProfile]=useState(false);const[notice,setNotice]=useState("");const[error,setError]=useState("");
  async function load(){try{const[r,a]=await Promise.all([fetch("/api/references",{cache:"no-store"}),fetch("/api/library",{cache:"no-store"})]);if(!r.ok||!a.ok)throw new Error();setRefs((await r.json() as {references:ReferenceProfile[]}).references??[]);setAssets((await a.json() as {assets:LibraryAsset[]}).assets??[]);}catch{setError("Não foi possível carregar as Referências.");}}
- useEffect(()=>{void load()},[]);
+ useEffect(()=>{
+  let cancelled=false;
+  void load();
+  async function enrichImportedProfiles(){
+   for(let batch=0;batch<8&&!cancelled;batch+=1){
+    const r=await fetch("/api/references/enrich-missing",{method:"POST"}).catch(()=>null);
+    if(!r?.ok)break;
+    const result=await r.json().catch(()=>({})) as {processed?:number;enriched?:number;remaining?:number};
+    if(cancelled)break;
+    if((result.enriched??0)>0)await load();
+    if((result.processed??0)===0||(result.remaining??0)===0)break;
+    await new Promise(resolve=>window.setTimeout(resolve,350));
+   }
+  }
+  void enrichImportedProfiles();
+  return()=>{cancelled=true};
+ },[]);
  const filtered=useMemo(()=>{const q=query.trim().toLowerCase();return refs.filter(ref=>(!favorites||ref.favorite)&&(!q||ref.name.toLowerCase().includes(q)||ref.handle?.toLowerCase().includes(q)||ref.category.toLowerCase().includes(q)))},[refs,query,favorites]);
  function openEdit(ref:ReferenceProfile|"new"){setEditing(ref);if(ref==="new"){setName("");setHandle("");setPlatform("tiktok");setCategory("lifestyle");setUrl("");}else{setName(ref.name);setHandle(ref.handle??"");setPlatform(ref.platform);setCategory(ref.category);setUrl(ref.profileUrl??"");}}
  async function addProfileLink(){
