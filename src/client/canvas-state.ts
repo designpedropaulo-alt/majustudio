@@ -12,6 +12,7 @@ import {
   type WorkspaceDnaNode,
   type WorkspaceEdge,
   type WorkspaceGenerationNode,
+  type WorkspaceFrameNode,
   type WorkspaceReferenceGroupNode,
   type WorkspaceTextNode,
   type WorkspaceUploadNode,
@@ -59,6 +60,8 @@ export type CanvasWorkspaceAction =
   | { type: "addReferenceGroupNode"; value: WorkspaceReferenceGroupNode }
   | { type: "patchReferenceGroupNode"; id: string; memberNodeIds: string[] }
   | { type: "addDnaNode"; value: WorkspaceDnaNode }
+  | { type: "addFrameNode"; value: WorkspaceFrameNode }
+  | { type: "patchFrameNode"; id: string; patch: Partial<Pick<WorkspaceFrameNode, "sourceAssetId" | "frameAssetId" | "sourceName" | "timestampSeconds" | "status">> }
   | { type: "addEdge"; value: WorkspaceEdge }
   | { type: "removeEdge"; id: string }
   | { type: "addGenerationNode"; value: WorkspaceGenerationNode; edges: WorkspaceEdge[] }
@@ -164,7 +167,7 @@ export function canvasWorkspaceReducer(
   if (action.type === "resetViewport") {
     return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
   }
-  if (action.type === "addAssetNode" || action.type === "addUploadNode" || action.type === "addTextNode" || action.type === "addReferenceGroupNode" || action.type === "addDnaNode") {
+  if (action.type === "addAssetNode" || action.type === "addUploadNode" || action.type === "addTextNode" || action.type === "addReferenceGroupNode" || action.type === "addDnaNode" || action.type === "addFrameNode") {
     return { ...state, nodes: [...state.nodes, action.value] };
   }
   if (action.type === "patchUploadNode") {
@@ -188,6 +191,14 @@ export function canvasWorkspaceReducer(
       ...state,
       nodes: state.nodes.map((node): WorkspaceNode =>
         node.id === action.id && node.type === "references" ? { ...node, memberNodeIds: action.memberNodeIds } : node
+      ),
+    };
+  }
+  if (action.type === "patchFrameNode") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id && node.type === "frame" ? { ...node, ...action.patch } : node
       ),
     };
   }
