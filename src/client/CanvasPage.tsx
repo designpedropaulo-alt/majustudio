@@ -350,7 +350,8 @@ async function scoreRgbaFrame(frame: Uint8ClampedArray, width: number, height: n
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("frame_wasmpeg_canvas_failed");
-  context.putImageData(new ImageData(frame, width, height), 0, 0);
+  const pixels = new Uint8ClampedArray(frame.length); pixels.set(frame);
+  context.putImageData(new ImageData(pixels, width, height), 0, 0);
   return frameScore(context, width, height);
 }
 
@@ -401,7 +402,7 @@ async function extractBestFrameWithWasmpeg(file: File) {
       const frame = fullDecoder.nextFrame();
       if (!frame) break;
       if (index === bestFrameIndex) {
-        selected = new Uint8ClampedArray(frame);
+        selected = new Uint8ClampedArray(frame.length); selected.set(frame);
         break;
       }
     }
