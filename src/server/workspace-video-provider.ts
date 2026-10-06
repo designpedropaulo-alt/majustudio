@@ -147,6 +147,14 @@ export async function submitWorkspaceVideo(
     const videoMime = video.mimeType.split(";")[0];
     if (!MOTION_IMAGE_MIME.has(imageMime)) throw new Error("poyo_motion_image_must_be_jpeg_or_png");
     if (!MOTION_VIDEO_MIME.has(videoMime)) throw new Error("poyo_motion_video_must_be_mp4_or_mov");
+    const durationSeconds = video.durationSeconds;
+    if (!durationSeconds || durationSeconds < 3) throw new Error("poyo_motion_video_too_short");
+    const maxDuration = config.characterOrientation === "image" ? 10 : 30;
+    if (durationSeconds > maxDuration) {
+      throw new Error(config.characterOrientation === "image"
+        ? "poyo_motion_video_too_long_for_image_orientation"
+        : "poyo_motion_video_too_long_for_video_orientation");
+    }
     const videoUrl = inputPublicUrl(video);
     const resolution = config.motionResolution;
     model = DEFAULT_MOTION_VIDEO_CONFIG.model;
@@ -195,10 +203,15 @@ export async function submitWorkspaceVideo(
         };
   }
 
+  const callbackOrigin = new URL(imageUrl).origin;
   const response = await fetch(`${providerBase(env)}/api/generate/submit`, {
     method: "POST",
     headers: providerHeaders(env),
-    body: JSON.stringify({ model, input }),
+    body: JSON.stringify({
+      model,
+      callback_url: `${callbackOrigin}/provider-callback/poyo`,
+      input,
+    }),
   });
   if (!response.ok) {
     const detail = (await response.text().catch(() => ""))

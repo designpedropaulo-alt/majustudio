@@ -9,6 +9,11 @@ type TokenRow = {
 
 export const providerMediaRoutes = new Hono<{ Bindings: Bindings }>();
 
+providerMediaRoutes.post("/provider-callback/poyo", async (c) => {
+  await c.req.text().catch(() => "");
+  return new Response(null, { status: 204 });
+});
+
 const providerMediaHead: Handler<{ Bindings: Bindings }> = async (c) => {
   const token = c.req.param("token") ?? "";
   if (!/^[a-f0-9]{64}$/.test(token)) return new Response(null, { status: 404 });
