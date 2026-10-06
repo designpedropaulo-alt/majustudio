@@ -1985,3 +1985,143 @@ html[data-theme="light"] .canvasNodeInlineRatios button.active {
 .canvasEdge {
   pointer-events: none;
 }
+
+
+/* 2026-10-06 compact generation node + 5mm connection gap */
+.canvasNodeGeneration {
+  width: 248px;
+}
+
+.canvasNodeGeneration .canvasGenerationBody {
+  min-height: 0;
+  gap: 8px;
+  margin: 0 8px;
+  padding: 10px;
+  border-radius: 12px;
+}
+
+.canvasNodeGeneration .canvasDraftPrompt {
+  min-height: 82px;
+  max-height: 120px;
+  padding: 10px 11px;
+  border-radius: 10px;
+}
+
+.canvasNodeGeneration .canvasGenerationQuickSettings {
+  min-height: 34px;
+  margin-top: 0;
+  border-radius: 10px;
+}
+
+.canvasNodeInlineSettings {
+  gap: 8px;
+  padding: 9px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.025);
+}
+
+.canvasNodeInlineModel,
+.canvasNodeInlineRow {
+  display: grid;
+  grid-template-columns: 58px minmax(0,1fr);
+  align-items: center;
+  gap: 7px;
+}
+
+.canvasNodeInlineModel > span,
+.canvasNodeInlineRow > span {
+  color: rgba(255,255,255,.38);
+  font-size: 7px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.canvasNodeInlineModel select {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: rgba(255,255,255,.035);
+  color: rgba(255,255,255,.82);
+  font: inherit;
+  font-size: 8px;
+  outline: none;
+}
+
+.canvasNodeInlineSegments,
+.canvasNodeInlineRatios {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(34px,1fr);
+  grid-template-columns: none;
+  gap: 4px;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.canvasNodeInlineSegments::-webkit-scrollbar,
+.canvasNodeInlineRatios::-webkit-scrollbar {
+  display: none;
+}
+
+.canvasNodeInlineSegments button,
+.canvasNodeInlineRatios button {
+  min-height: 28px;
+  padding: 4px 6px;
+  white-space: nowrap;
+  font-size: 7px;
+}
+
+.canvasNodeInlineDuration {
+  grid-auto-columns: 36px;
+}
+
+.canvasDraftGenerate {
+  min-height: 34px;
+  border-radius: 10px;
+}
+
+.canvasPortOut {
+  right: -39px !important;
+}
+
+.canvasPortOut::after {
+  content: "" !important;
+  position: absolute;
+  top: 50%;
+  right: 19px;
+  width: 19px;
+  height: 1px;
+  background: rgba(255,255,255,.18);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.canvasEdgePreview {
+  stroke: rgba(255,255,255,.72) !important;
+  stroke-width: 1.6;
+  stroke-dasharray: 4 4;
+  opacity: .95;
+}
+
+.canvasPortIn.ready {
+  box-shadow: 0 0 0 5px rgba(255,255,255,.09);
+}
+
+html[data-theme="light"] .canvasNodeInlineModel > span,
+html[data-theme="light"] .canvasNodeInlineRow > span {
+  color: rgba(0,0,0,.42);
+}
+
+html[data-theme="light"] .canvasNodeInlineModel select {
+  border-color: rgba(0,0,0,.1);
+  background: rgba(0,0,0,.035);
+  color: #171717;
+}
+
+html[data-theme="light"] .canvasPortOut::after {
+  background: rgba(0,0,0,.18);
+}

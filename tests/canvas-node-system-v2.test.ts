@@ -63,6 +63,16 @@ describe("Canvas node system v2", () => {
     expect(css).toContain("right: -18px !important");
   });
 
+  it("supports compact inline generation controls and live drag connections", () => {
+    expect(page).toContain("beginConnectionDrag");
+    expect(page).toContain("moveConnectionDrag");
+    expect(page).toContain("endConnectionDrag");
+    expect(page).toContain("canvasEdgePreview");
+    expect(page).toContain("canvasNodeInlineModel");
+    expect(css).toContain("right: -39px !important");
+    expect(css).toContain(".canvasNodeGeneration");
+  });
+
   it("throttles drag/pan and keeps loaded content visible", () => {
     expect(page).toContain("requestAnimationFrame");
     expect(page).toContain("activeJobsKey");

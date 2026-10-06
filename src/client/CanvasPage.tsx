@@ -183,6 +183,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [nodeSettingsOpenId, setNodeSettingsOpenId] = useState<string | null>(null);
   const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
+  const [connectionPreview, setConnectionPreview] = useState<{ sourceId: string; x: number; y: number } | null>(null);
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
   const [uploadReferenceGroupId, setUploadReferenceGroupId] = useState<string | null>(null);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
@@ -595,16 +596,16 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     });
   }
 
-  function connectFrom(sourceId: string) {
-    setPendingConnectionSourceId((current) => current === sourceId ? null : sourceId);
-  }
-
-  function connectTo(targetId: string) {
-    const sourceId = pendingConnectionSourceId;
+  function addConnection(sourceId: string, targetId: string) {
     if (!sourceId || sourceId === targetId) return;
     const source = stateRef.current.nodes.find((node) => node.id === sourceId);
     const target = stateRef.current.nodes.find((node) => node.id === targetId);
     if (!source || !target || target.type !== "generation") return;
+    if (stateRef.current.edges.some((edge) => edge.source === sourceId && edge.target === targetId)) {
+      setPendingConnectionSourceId(null);
+      setConnectionPreview(null);
+      return;
+    }
     const role = source.type === "dna" ? "identity" as const : "reference" as const;
     dispatch({
       type: "addEdge",
@@ -616,6 +617,50 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
       },
     });
     setPendingConnectionSourceId(null);
+    setConnectionPreview(null);
+  }
+
+  function connectFrom(sourceId: string) {
+    setPendingConnectionSourceId((current) => current === sourceId ? null : sourceId);
+    setConnectionPreview(null);
+  }
+
+  function connectTo(targetId: string) {
+    if (!pendingConnectionSourceId) return;
+    addConnection(pendingConnectionSourceId, targetId);
+  }
+
+  function beginConnectionDrag(event: ReactPointerEvent<HTMLButtonElement>, sourceId: string) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setPendingConnectionSourceId(sourceId);
+    const point = visibleNodePosition(undefined, { x: event.clientX, y: event.clientY });
+    setConnectionPreview({ sourceId, x: point.x, y: point.y });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveConnectionDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!connectionPreview) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const point = visibleNodePosition(undefined, { x: event.clientX, y: event.clientY });
+    setConnectionPreview((current) => current ? { ...current, x: point.x, y: point.y } : current);
+  }
+
+  function endConnectionDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!connectionPreview) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const sourceId = connectionPreview.sourceId;
+    const element = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+    const input = element?.closest(".canvasPortIn") as HTMLElement | null;
+    const targetId = input?.closest<HTMLElement>(".canvasNode[data-node-id]")?.dataset.nodeId;
+    if (targetId) addConnection(sourceId, targetId);
+    else {
+      setPendingConnectionSourceId(sourceId);
+      setConnectionPreview(null);
+    }
   }
 
   function handleResourceDragStart(event: React.DragEvent<HTMLElement>, payload: Record<string, string>) {
@@ -1095,6 +1140,20 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 />
               );
             })}
+            {connectionPreview && (() => {
+              const source = state.nodes.find((node) => node.id === connectionPreview.sourceId);
+              if (!source) return null;
+              const from = nodeConnectionPoint(source, "out", nodeGeometries[source.id]);
+              const to = { x: connectionPreview.x, y: connectionPreview.y };
+              const bend = Math.max(34, Math.abs(to.x - from.x) * .42);
+              return (
+                <path
+                  d={`M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`}
+                  className="canvasEdge canvasEdgePreview"
+                  fill="none"
+                />
+              );
+            })()}
           </svg>
 
           {state.nodes.map((node) => {
@@ -1130,6 +1189,13 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                     onClick={(event) => {
                       event.stopPropagation();
                       connectFrom(node.id);
+                    }}
+                    onPointerDown={(event) => beginConnectionDrag(event, node.id)}
+                    onPointerMove={moveConnectionDrag}
+                    onPointerUp={endConnectionDrag}
+                    onPointerCancel={(event) => {
+                      event.stopPropagation();
+                      setConnectionPreview(null);
                     }}
                   />
                 )}
@@ -1270,30 +1336,60 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           <div className="canvasNodeInlineSettings" onPointerDown={(event) => event.stopPropagation()}>
                             {node.generationKind === "image" ? (
                               <>
-                                <div className="canvasNodeInlineSegments">
+                                <label className="canvasNodeInlineModel">
+                                  <span>Modelo</span>
+                                  <select
+                                    value={state.settings.image.model}
+                                    onChange={(event) => dispatch({ type: "imageModel", value: event.target.value as ImageModel })}
+                                  >
+                                    {IMAGE_MODELS.map((model) => <option key={model} value={model}>{imageModelLabel(model)}</option>)}
+                                  </select>
+                                </label>
+                                <div className="canvasNodeInlineRow">
+                                  <span>Qualidade</span>
+                                  <div className="canvasNodeInlineSegments">
                                   {IMAGE_QUALITIES.map((quality) => (
                                     <button key={quality} type="button" className={state.settings.image.quality === quality ? "active" : ""} onClick={() => dispatch({ type: "imageQuality", value: quality })}>
                                       {quality === "xhigh" ? "XH" : quality === "max" ? "Max" : quality[0].toUpperCase()}
                                     </button>
                                   ))}
+                                  </div>
                                 </div>
-                                <div className="canvasNodeInlineRatios">
+                                <div className="canvasNodeInlineRow">
+                                  <span>Proporção</span>
+                                  <div className="canvasNodeInlineRatios">
                                   {IMAGE_ASPECT_RATIOS.map((ratio) => (
                                     <button key={ratio} type="button" className={state.settings.ratio === ratio ? "active" : ""} onClick={() => dispatch({ type: "ratio", value: ratio })}>{ratio}</button>
                                   ))}
+                                  </div>
                                 </div>
                               </>
                             ) : (
                               <>
-                                <div className="canvasNodeInlineSegments">
+                                <label className="canvasNodeInlineModel">
+                                  <span>Modelo</span>
+                                  <select
+                                    value={state.settings.video.model}
+                                    onChange={(event) => dispatch({ type: "videoModel", value: event.target.value as ImageAnimationModel })}
+                                  >
+                                    {IMAGE_ANIMATION_MODELS.map((model) => <option key={model} value={model}>{imageAnimationModelLabel(model)}</option>)}
+                                  </select>
+                                </label>
+                                <div className="canvasNodeInlineRow">
+                                  <span>Resolução</span>
+                                  <div className="canvasNodeInlineSegments">
                                   {animationResolutions.map((resolution) => (
                                     <button key={resolution} type="button" className={state.settings.video.resolution === resolution ? "active" : ""} onClick={() => dispatch({ type: "videoResolution", value: resolution })}>{resolution}</button>
                                   ))}
+                                  </div>
                                 </div>
-                                <div className="canvasNodeInlineSegments">
+                                <div className="canvasNodeInlineRow">
+                                  <span>Duração</span>
+                                  <div className="canvasNodeInlineSegments canvasNodeInlineDuration">
                                   {animationDurations.slice(0, 6).map((duration) => (
                                     <button key={duration} type="button" className={state.settings.video.durationSeconds === duration ? "active" : ""} onClick={() => dispatch({ type: "videoDuration", value: duration })}>{duration}s</button>
                                   ))}
+                                  </div>
                                 </div>
                               </>
                             )}
