@@ -8,6 +8,7 @@ const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.
 const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-runtime.ts", "utf8");
 const resources = fs.readFileSync("src/client/canvas-v42/canvas-v42-resources.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const resourceState = fs.readFileSync("src/client/canvas-v42/croqui/resource-runtime-state.ts", "utf8");
 
 describe("v42 production persistence", () => {
   it("requires explicit projectId before using real persistence", () => {
@@ -35,7 +36,7 @@ describe("v42 production persistence", () => {
     expect(resources).toContain('"/api/references"');
     expect(resources).toContain('request(url, { cache: "no-store" })');
     expect(resources).toContain('if (!response.ok) return fallback');
-    expect(runtime).toContain('visual.style.display = hasAssets ? "" : "none"');
+    expect(resourceState).toContain('visual.style.display = hasAssets ? "" : "none"');
     expect(runtime).toContain('clearResourcePanel("Falha ao carregar recursos do projeto")');
     expect(runtime).toContain('api.showToast("Falha ao conectar recursos reais")');
     expect(exposure).toContain("pVisual.replaceChildren()");
