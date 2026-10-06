@@ -60,9 +60,9 @@ type SubmitResponse = {
   code?: number;
   message?: string;
   msg?: string;
-  error?: string;
+  error?: string | { message?: string; code?: string | number; details?: unknown };
   error_message?: string;
-  data?: { task_id?: string; message?: string; error?: string; error_message?: string };
+  data?: { task_id?: string; message?: string; error?: string | { message?: string }; error_message?: string };
   task_id?: string;
 };
 type TaskData = {
@@ -299,15 +299,21 @@ export async function submitWorkspaceVideo(
   }
   const payload = await response.json<SubmitResponse>();
   if (payload.code && payload.code >= 400) {
+    const nestedError = typeof payload.error === "object" && payload.error
+      ? payload.error.message
+      : null;
+    const nestedDataError = typeof payload.data?.error === "object" && payload.data.error
+      ? payload.data.error.message
+      : null;
     const detail = [
       payload.error_message,
-      payload.error,
+      typeof payload.error === "string" ? payload.error : nestedError,
       payload.message,
       payload.msg,
       payload.data?.error_message,
-      payload.data?.error,
+      typeof payload.data?.error === "string" ? payload.data.error : nestedDataError,
       payload.data?.message,
-    ].find((value) => typeof value === "string" && value.trim())?.trim().replace(/[\r\n\t]+/g, " ").slice(0, 160);
+    ].find((value) => typeof value === "string" && value.trim())?.trim().replace(/[\r\n\t]+/g, " ").slice(0, 220);
     const diagnostic = video
       ? `model=${model};image=${image.mimeType.split(";")[0]},${image.bytes.byteLength}b;video=${video.mimeType.split(";")[0]},${video.bytes.byteLength}b,${video.durationSeconds ?? "?"}s,codec=${mp4CodecHint(video.bytes)};resolution=${config.motionResolution};orientation=${config.characterOrientation}`
       : `model=${model};image=${image.mimeType.split(";")[0]},${image.bytes.byteLength}b;duration=${config.durationSeconds}s;resolution=${config.resolution}`;

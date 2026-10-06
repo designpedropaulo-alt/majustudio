@@ -6,6 +6,7 @@ describe("workspace generation architecture", () => {
   const provider = fs.readFileSync("src/server/workspace-image-provider.ts", "utf8");
   const videoProvider = fs.readFileSync("src/server/workspace-video-provider.ts", "utf8");
   const canvasPage = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+  const canvasCss = fs.readFileSync("src/client/canvas.css", "utf8");
   const providerMedia = fs.readFileSync("src/server/provider-media-routes.ts", "utf8");
   const entry = fs.readFileSync("src/server/entry.ts", "utf8");
   const providerMediaMigration = fs.readFileSync("migrations/0036_provider_media_tokens.sql", "utf8");
@@ -71,6 +72,16 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).toContain("poyo_video_submit_\${response.status}:\${detail}");
     expect(videoProvider).toContain("poyo_video_status_\${response.status}:\${detail}");
     expect(videoProvider).toContain("slice(0, 220)");
+  });
+
+  it("extracts nested PoYo error.message and renders generation errors without ellipsis", () => {
+    expect(videoProvider).toContain('typeof payload.error === "object"');
+    expect(videoProvider).toContain("payload.error.message");
+    expect(videoProvider).toContain("nestedDataError");
+    expect(canvasPage).toContain('className="canvasGenerationErrorDetail"');
+    expect(canvasCss).toContain(".canvasGenerationErrorDetail");
+    expect(canvasCss).toContain("overflow-wrap: anywhere");
+    expect(canvasCss).toContain("white-space: normal");
   });
 
   it("validates Motion media before submit and records safe 400 diagnostics", () => {

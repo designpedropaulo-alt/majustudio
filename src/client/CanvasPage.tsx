@@ -3188,7 +3188,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                             onClick={() => void retryGeneration(node)}
                           >{generationSubmitting ? "Tentando…" : "Tentar novamente"}</button>
                         )}
-                        {node.errorCode && <small>{node.errorCode}</small>}
+                        {node.errorCode && <small className="canvasGenerationErrorDetail" title={node.errorCode}>{node.errorCode}</small>}
                       </>
                     )}
                   </div>
