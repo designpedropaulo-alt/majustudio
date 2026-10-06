@@ -19,6 +19,9 @@ type RootBindings = AccessBindings & {
   DB: D1Database;
   MEDIA: R2Bucket;
   ASSETS: Fetcher;
+  POYO_API_KEY?: string;
+  POYO_BASE_URL?: string;
+  ENABLE_PAID_IMAGE_PROVIDER?: string;
 };
 
 const root = new Hono<{ Bindings: RootBindings }>();
