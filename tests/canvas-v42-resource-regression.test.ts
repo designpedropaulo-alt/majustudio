@@ -36,7 +36,7 @@ const dnaProfile = {
 } as const;
 
 describe("Canvas v42 resource selector regressions from browser recordings", () => {
-  it("keeps Library and DNA usable even when Results or References fail", async () => {
+  it("keeps global Library hidden while DNA remains usable when Results or References fail", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response(JSON.stringify({
         assets: [{
@@ -65,7 +65,7 @@ describe("Canvas v42 resource selector regressions from browser recordings", () 
     expect(resources.assets).toHaveLength(1);
     expect(resources.results).toEqual([]);
     expect(resources.references).toEqual([]);
-    expect(catalog.some((item) => item.name === "Imagem real da Biblioteca" && item.cats.includes("imagens"))).toBe(true);
+    expect(catalog.some((item) => item.name === "Imagem real da Biblioteca")).toBe(false);
     expect(catalog.some((item) => item.name === "DNA Maju real" && item.cats.includes("dna"))).toBe(true);
   });
 
