@@ -280,3 +280,95 @@
     height:58px;
   }
 }
+
+
+/* 2026-10-06 larger reference avatars + category filter */
+.referenceCategoryFilter{
+  display:flex;
+  gap:7px;
+  overflow-x:auto;
+  margin:-4px 0 20px;
+  padding:2px 0 4px;
+  scrollbar-width:none;
+}
+
+.referenceCategoryFilter::-webkit-scrollbar{
+  display:none;
+}
+
+.referenceCategoryFilter button{
+  flex:0 0 auto;
+  min-height:34px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:0 12px;
+  background:var(--surface);
+  color:var(--muted);
+  font:inherit;
+  font-size:10px;
+  cursor:pointer;
+  transition:background 140ms ease,color 140ms ease,border-color 140ms ease;
+}
+
+.referenceCategoryFilter button:hover{
+  color:var(--text);
+  border-color:color-mix(in srgb,var(--line),var(--text) 22%);
+}
+
+.referenceCategoryFilter button.active{
+  background:var(--text);
+  color:var(--bg);
+  border-color:var(--text);
+}
+
+.referencesPage .referenceProfileAvatar{
+  width:88px;
+  height:88px;
+  font-size:16px;
+}
+
+.referencesPage .referenceTopLink{
+  gap:13px;
+  min-height:116px;
+}
+
+.referencesPage .referenceProfileCopy strong{
+  font-size:16px;
+}
+
+.referencesPage .referenceProfileCopy > span{
+  font-size:11px;
+}
+
+.referencesPage .referenceTopLink em{
+  font-size:10.5px;
+}
+
+.referencesPage .referenceTopLink small{
+  font-size:10px;
+}
+
+@media(max-width:1400px){
+  .referencesPage .referenceProfileAvatar{
+    width:82px;
+    height:82px;
+  }
+}
+
+@media(max-width:820px){
+  .referencesPage .referenceProfileAvatar{
+    width:76px;
+    height:76px;
+  }
+}
+
+@media(max-width:560px){
+  .referencesPage .referenceProfileAvatar{
+    width:72px;
+    height:72px;
+  }
+
+  .referenceCategoryFilter{
+    margin-bottom:16px;
+  }
+}
