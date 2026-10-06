@@ -190,11 +190,19 @@ function formatCredits(value: number) {
   return value < 10 ? value.toFixed(2) : value.toFixed(1);
 }
 
-function waitForVideoEvent(video: HTMLVideoElement, eventName: "loadedmetadata" | "seeked" | "error") {
+function waitForVideoEvent(
+  video: HTMLVideoElement,
+  eventName: "loadedmetadata" | "loadeddata" | "canplay" | "seeked",
+  timeoutMs = 15_000,
+) {
   return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      cleanup();
+      reject(new Error("frame_video_timeout"));
+    }, timeoutMs);
     const cleanup = () => {
-      video.removeEventListener("loadedmetadata", onDone);
-      video.removeEventListener("seeked", onDone);
+      window.clearTimeout(timer);
+      video.removeEventListener(eventName, onDone);
       video.removeEventListener("error", onError);
     };
     const onDone = () => { cleanup(); resolve(); };
@@ -246,8 +254,10 @@ async function extractBestFrame(file: File) {
   video.muted = true;
   video.playsInline = true;
   video.src = url;
+  video.load();
   try {
     if (video.readyState < 1) await waitForVideoEvent(video, "loadedmetadata");
+    if (video.readyState < 2) await waitForVideoEvent(video, "loadeddata");
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     if (!duration || !video.videoWidth || !video.videoHeight) throw new Error("frame_invalid_video");
 
@@ -372,6 +382,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [modelMenuOpen, setModelMenuOpen] = useState<ModelMenu>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
+  const [mediaPreview, setMediaPreview] = useState<{ src: string; title: string } | null>(null);
   const [nodeModelMenuOpenId, setNodeModelMenuOpenId] = useState<string | null>(null);
   const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
   const [connectionPreview, setConnectionPreview] = useState<{ sourceId: string; x: number; y: number } | null>(null);
@@ -713,6 +724,10 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        if (mediaPreview) {
+          setMediaPreview(null);
+          return;
+        }
         setSettingsOpen(false);
         setResourcesOpen(false);
         setModelMenuOpen(null);
@@ -735,7 +750,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedNodeId, state.nodes]);
+  }, [mediaPreview, selectedNodeId, state.nodes]);
 
   function visibleNodePosition(index = stateRef.current.nodes.length, clientPoint?: { x: number; y: number }) {
     const viewport = stateRef.current.viewport;
@@ -867,14 +882,16 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     try {
       const extracted = await extractBestFrame(file);
       const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
-      const sourceAsset = await uploadLibraryAsset(file, "video", baseName, extracted.durationSeconds);
+      // Keep the source video local, like dedicated frame-extractor tools.
+      // Uploading the entire video here was unnecessary and made large MOV/MP4 files fail
+      // after the frame had already been extracted successfully.
       const frameFile = new File([extracted.blob], `${baseName}-frame.jpg`, { type: "image/jpeg", lastModified: Date.now() });
       const frameAsset = await uploadLibraryAsset(frameFile, "prepared", `${baseName} · frame`);
       dispatch({
         type: "patchFrameNode",
         id: nodeId,
         patch: {
-          sourceAssetId: sourceAsset.id,
+          sourceAssetId: null,
           frameAssetId: frameAsset.id,
           sourceName: baseName,
           name: `${baseName} · frame`,
@@ -882,9 +899,14 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           status: "ready",
         },
       });
-    } catch {
+    } catch (error) {
       dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "failed" } });
-      setGenerationError("Não foi possível extrair o melhor frame desse vídeo.");
+      const code = error instanceof Error ? error.message : "frame_failed";
+      setGenerationError(
+        code === "frame_video_error" || code === "frame_video_timeout"
+          ? "O navegador não conseguiu decodificar esse vídeo. Tente MP4/H.264 ou outro arquivo."
+          : "Não foi possível extrair o melhor frame desse vídeo."
+      );
     }
   }
 
@@ -1710,14 +1732,27 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   <div className="canvasFrameBody">
                     {node.status === "ready" && node.frameAssetId ? (
                       <>
-                        <div className="canvasNodeMedia" onDoubleClick={() => setExpandedNodeId((current) => current === node.id ? null : node.id)}>
+                        <div
+                          className="canvasNodeMedia canvasNodeMediaOpenable"
+                          onDoubleClick={() => setMediaPreview({
+                            src: `/api/library/${node.frameAssetId}/content`,
+                            title: `${node.sourceName || "Frame"} · frame`,
+                          })}
+                        >
                           <img src={`/api/library/${node.frameAssetId}/content`} alt="" draggable={false} />
                         </div>
                         <div className="canvasFrameMeta">
                           <span>Frame escolhido</span>
                           <strong>{node.timestampSeconds == null ? "—" : `${node.timestampSeconds.toFixed(2)}s`}</strong>
                         </div>
-                        <div className="canvasFrameActions">
+                        <div className="canvasFrameActions canvasFrameActionsThree">
+                          <button type="button" onClick={(event) => {
+                            event.stopPropagation();
+                            setMediaPreview({
+                              src: `/api/library/${node.frameAssetId}/content`,
+                              title: `${node.sourceName || "Frame"} · frame`,
+                            });
+                          }}>Ver maior</button>
                           <a href={`/api/library/${node.frameAssetId}/content`} download={`${node.sourceName || "frame"}-frame.jpg`} onPointerDown={(event) => event.stopPropagation()}>Baixar</a>
                           <button type="button" onClick={(event) => {
                             event.stopPropagation();
@@ -1881,7 +1916,13 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   <div className="canvasUpscaleBody" onPointerDown={(event) => event.stopPropagation()}>
                     {node.sourceAssetId ? (
                       <>
-                        <div className="canvasNodeMedia" onDoubleClick={() => setExpandedNodeId((current) => current === node.id ? null : node.id)}>
+                        <div
+                          className="canvasNodeMedia canvasNodeMediaOpenable"
+                          onDoubleClick={() => setMediaPreview({
+                            src: `/api/library/${node.outputAssetId ?? node.sourceAssetId}/content`,
+                            title: node.outputAssetId ? `${node.name} · Upscale ${node.scale}x` : node.name,
+                          })}
+                        >
                           <img src={`/api/library/${node.outputAssetId ?? node.sourceAssetId}/content`} alt="" draggable={false} />
                         </div>
                         <div className="canvasUpscaleInfo">
@@ -1911,7 +1952,11 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           <span>{node.outputWidth && node.outputHeight ? `${node.outputWidth} × ${node.outputHeight}` : `${node.scale}x`}</span>
                         </div>
                         {node.status === "done" && node.outputAssetId ? (
-                          <div className="canvasUpscaleActions">
+                          <div className="canvasUpscaleActions canvasUpscaleActionsThree">
+                            <button type="button" onClick={() => setMediaPreview({
+                              src: `/api/library/${node.outputAssetId}/content`,
+                              title: `${node.name} · Upscale ${node.scale}x`,
+                            })}>Ver maior</button>
                             <a
                               href={`/api/library/${node.outputAssetId}/content`}
                               download={`${node.name || "imagem"}-upscale-${node.scale}x.jpg`}
@@ -2145,14 +2190,13 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   </div>
                 )}
 
-                {node.type !== "generation" && (
+                {node.type !== "generation" && node.type !== "upscale" && (
                   <div className="canvasNodeLabel">
                     <strong>
                       {node.type === "dna" ? node.name
                         : node.type === "text" ? "Texto"
                         : node.type === "references" ? node.name
                         : node.type === "frame" ? node.sourceName
-                        : node.type === "upscale" ? node.name
                         : node.type === "upload" ? node.name
                         : node.name}
                     </strong>
@@ -2163,7 +2207,6 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         : node.type === "text" ? "Contexto textual"
                         : node.type === "references" ? "Grupo de referências"
                         : node.type === "frame" ? (node.status === "ready" ? "Frame salvo na Biblioteca" : "Extrair frame de vídeo")
-                        : node.type === "upscale" ? (node.status === "done" ? "Upscale salvo na Biblioteca" : "Upscale natural · 0 créditos")
                         : node.mediaKind === "video" && node.durationSeconds
                           ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
                           : "Resultado salvo na Biblioteca"}
@@ -2183,6 +2226,26 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           </div>
         )}
       </section>
+
+      {mediaPreview && (
+        <div
+          className="canvasMediaPreviewBackdrop"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setMediaPreview(null);
+          }}
+        >
+          <section className="canvasMediaPreview" role="dialog" aria-modal="true" aria-label={mediaPreview.title}>
+            <header>
+              <strong>{mediaPreview.title}</strong>
+              <button type="button" aria-label="Fechar visualização" onClick={() => setMediaPreview(null)}>×</button>
+            </header>
+            <div className="canvasMediaPreviewBody">
+              <img src={mediaPreview.src} alt="" draggable={false} />
+            </div>
+          </section>
+        </div>
+      )}
 
       <section className="canvasComposer" aria-label="Criação">
         <div className="canvasPromptRow">

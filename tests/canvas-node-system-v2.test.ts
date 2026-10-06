@@ -119,6 +119,8 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("addFrameNode");
     expect(page).toContain("extractBestFrame");
     expect(page).toContain("processFrameVideo");
+    expect(page).toContain("sourceAssetId: null");
+    expect(page).not.toContain('uploadLibraryAsset(file, "video", baseName, extracted.durationSeconds)');
     expect(page).toContain("Frame");
     expect(page).toContain("melhor frame");
     expect(page).toContain('accept="video/*"');
@@ -126,6 +128,16 @@ describe("Canvas node system v2", () => {
     expect(css).toContain(".canvasFrameDropzone");
     expect(workspace).toContain('type: "frame"');
     expect(generationRoutes).toContain('node.type === "frame"');
+  });
+
+  it("uses a compact media preview for Frame and Upscale results", () => {
+    expect(page).toContain("mediaPreview");
+    expect(page).toContain("canvasMediaPreviewBackdrop");
+    expect(page).toContain("Ver maior");
+    expect(page).toContain("Fechar visualização");
+    expect(css).toContain(".canvasMediaPreview");
+    expect(css).toContain("width: min(620px, calc(100vw - 56px))");
+    expect(css).toContain(".canvasUpscaleActionsThree");
   });
 
   it("supports the Upscale node with local natural 2x/4x processing", () => {

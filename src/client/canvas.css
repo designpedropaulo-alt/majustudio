@@ -2917,3 +2917,183 @@ html[data-theme="light"] .canvasUpscaleActions button {
   color: #1a1b1f;
   border-color: rgba(0,0,0,.12);
 }
+
+
+/* 2026-10-06 Frame/Upscale breathing room + compact media preview */
+.canvasNodeFrame,
+.canvasNodeUpscale {
+  overflow: visible;
+}
+
+.canvasFrameBody,
+.canvasUpscaleBody {
+  margin: 0 9px 10px;
+  gap: 12px;
+}
+
+.canvasNodeFrame .canvasNodeMedia,
+.canvasNodeUpscale .canvasNodeMedia {
+  margin: 0;
+}
+
+.canvasNodeMediaOpenable {
+  cursor: zoom-in;
+}
+
+.canvasFrameActionsThree,
+.canvasUpscaleActionsThree {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.canvasFrameActionsThree a,
+.canvasFrameActionsThree button,
+.canvasUpscaleActionsThree a,
+.canvasUpscaleActionsThree button {
+  min-width: 0;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+
+.canvasNodeUpscale {
+  width: 236px;
+}
+
+.canvasUpscaleBody {
+  padding-bottom: 2px;
+}
+
+.canvasUpscaleInfo,
+.canvasUpscaleScale {
+  min-height: 34px;
+  padding: 0 4px;
+}
+
+.canvasUpscaleDimensions {
+  min-height: 36px;
+  margin-top: 1px;
+}
+
+.canvasUpscaleRun {
+  min-height: 38px;
+  margin-top: 1px;
+}
+
+.canvasUpscaleFoot {
+  min-height: 30px;
+  margin-top: 1px;
+  padding: 9px 4px 1px;
+}
+
+.canvasMediaPreviewBackdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: rgba(0,0,0,.56);
+  backdrop-filter: blur(5px);
+  animation: canvasPopoverIn 140ms ease;
+}
+
+.canvasMediaPreview {
+  width: min(620px, calc(100vw - 56px));
+  max-height: min(76vh, 720px);
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 18px;
+  background: #0b0b0c;
+  box-shadow: 0 28px 90px rgba(0,0,0,.6);
+}
+
+.canvasMediaPreview > header {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 10px 0 15px;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+
+.canvasMediaPreview > header strong {
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(255,255,255,.76);
+  font-size: 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvasMediaPreview > header button {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(255,255,255,.52);
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.canvasMediaPreview > header button:hover {
+  background: rgba(255,255,255,.07);
+  color: #fff;
+}
+
+.canvasMediaPreviewBody {
+  height: min(62vh, 620px);
+  min-height: 280px;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: #080809;
+}
+
+.canvasMediaPreviewBody img {
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+html[data-theme="light"] .canvasMediaPreview {
+  border-color: rgba(0,0,0,.12);
+  background: #fff;
+}
+
+html[data-theme="light"] .canvasMediaPreviewBody {
+  background: #f4f4f5;
+}
+
+html[data-theme="light"] .canvasMediaPreview > header {
+  border-bottom-color: rgba(0,0,0,.08);
+}
+
+html[data-theme="light"] .canvasMediaPreview > header strong {
+  color: #202124;
+}
+
+html[data-theme="light"] .canvasMediaPreview > header button {
+  color: #5f6368;
+}
+
+@media (max-width: 720px) {
+  .canvasMediaPreviewBackdrop {
+    padding: 18px;
+  }
+
+  .canvasMediaPreview {
+    width: calc(100vw - 36px);
+    max-height: 72vh;
+  }
+
+  .canvasMediaPreviewBody {
+    height: 54vh;
+    min-height: 220px;
+  }
+}
