@@ -5,8 +5,7 @@ const main = fs.readFileSync("src/client/main.tsx", "utf8");
 const vite = fs.readFileSync("vite.config.ts", "utf8");
 const bootstrap = fs.readFileSync("src/client/canvas-v42/croqui/bootstrap.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
-const loader = fs.readFileSync("canvas-v42-preview.html", "utf8");
-const publicLoader = fs.readFileSync("public/canvas-v42-preview.html", "utf8");
+const materializer = fs.readFileSync("scripts/materialize-v42-production.mjs", "utf8");
 
 describe("Canvas v42 official cutover", () => {
   it("opens the approved v42 Canvas as the only Studio Canvas runtime", () => {
@@ -26,10 +25,10 @@ describe("Canvas v42 official cutover", () => {
     expect(main).toContain('setActiveProject(null)');
   });
 
-  it("ships one canonical connected runtime with an API-ready bootstrap and identical dev loaders", () => {
-    expect(publicLoader).toBe(loader);
-    expect(publicLoader).toContain("b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e");
-    expect(loader).toContain("/v42-approved/runtime-exposure.js.txt");
+  it("ships one canonical connected runtime materialized at build time", () => {
+    expect(materializer).toContain("b54ec5f4c50b926ae1a3eedbdd111008b7129db777c84f6b7b96fbb6a62f8e2e");
+    expect(materializer).toContain('dist/canvas-v42-preview.html');
+    expect(materializer).toContain("runtime-exposure.js.txt");
     expect(vite).toContain('"croqui-runtime": "src/client/canvas-v42/croqui/bootstrap.ts"');
     expect(bootstrap).toContain('import("./connected-runtime")');
     expect(bootstrap).toContain("window.__V42_CROQUI_API__");
