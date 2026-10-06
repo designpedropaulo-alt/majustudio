@@ -235,7 +235,8 @@ function selectField(
   }
   if (values.some((item) => item.value === current)) select.value = current;
   select.addEventListener("change", () => onChange(select.value));
-  field.append(caption, select);
+  field.appendChild(caption);
+  field.appendChild(select);
   return field;
 }
 
@@ -261,7 +262,8 @@ function numberField(
     input.value = String(value);
     onChange(value);
   });
-  field.append(caption, input);
+  field.appendChild(caption);
+  field.appendChild(input);
   return field;
 }
 
@@ -312,10 +314,12 @@ function openRealSettings(
   close.type = "button";
   close.textContent = "×";
   close.addEventListener("click", closeRealSettings);
-  head.append(title, close);
+  head.appendChild(title);
+  head.appendChild(close);
   const grid = document.createElement("div");
   grid.className = "v42SettingsGrid";
-  panel.append(head, grid);
+  panel.appendChild(head);
+  panel.appendChild(grid);
 
   const read = () => nodeId ? (croqui.getManualConfig(nodeId) ?? {}) : croqui.getCreateState().config;
   const write = (patch: Record<string, unknown>) => {
@@ -332,18 +336,18 @@ function openRealSettings(
   if (kind === "image") {
     const cfg = read();
     const model = IMAGE_MODELS.includes(cfg.model as ImageModel) ? cfg.model as ImageModel : IMAGE_MODELS[0];
-    grid.append(
+    [
       selectField("Modelo", IMAGE_MODELS.map((value) => ({ value, label: imageModelLabel(value) })), model, (value) => write({ model: value }), true),
-      selectField("Qualidade", IMAGE_QUALITIES.map((value) => ({ value, label: value === "xhigh" ? "XHigh" : value === "max" ? "Max" : value[0].toUpperCase() + value.slice(1) })), String(cfg.quality ?? "medium"), (value) => write({ quality: value })),
+      selectField("Qualidade", IMAGE_QUALITIES.map((value) => ({ value, label: value === "xhigh" ? "XHigh" : value === "max" ? "Max" : value.charAt(0).toUpperCase() + value.slice(1) })), String(cfg.quality ?? "medium"), (value) => write({ quality: value })),
       selectField("Resolução", IMAGE_RESOLUTIONS.map((value) => ({ value, label: value })), String(cfg.resolution ?? cfg.imageRes ?? "2K"), (value) => write({ resolution: value, imageRes: value })),
       selectField("Proporção", IMAGE_ASPECT_RATIOS.map((value) => ({ value, label: value })), String(cfg.aspectRatio ?? cfg.imageRatio ?? "4:5"), (value) => write({ aspectRatio: value, imageRatio: value })),
       selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
-    );
+    ].forEach((field) => grid.appendChild(field));
   } else if (kind === "video_animate") {
     const cfg = read();
     const model = IMAGE_ANIMATION_MODELS.includes(cfg.model as ImageAnimationModel) ? cfg.model as ImageAnimationModel : IMAGE_ANIMATION_MODELS[0];
     const resolution = String(cfg.resolution ?? cfg.videoRes ?? defaultAnimationResolution(model));
-    grid.append(
+    [
       selectField("Modelo", IMAGE_ANIMATION_MODELS.map((value) => ({ value, label: imageAnimationModelLabel(value) })), model, (value) => {
         const next = value as ImageAnimationModel;
         write({ model: next, resolution: defaultAnimationResolution(next), videoRes: defaultAnimationResolution(next) });
@@ -354,26 +358,26 @@ function openRealSettings(
       selectField("Movimento", ["subtle","natural","dynamic"].map((value) => ({ value, label: value === "subtle" ? "Suave" : value === "natural" ? "Natural" : "Dinâmico" })), String(cfg.movement ?? "natural"), (value) => write({ movement: value })),
       selectField("Proporção", IMAGE_ANIMATION_ASPECT_RATIOS.map((value) => ({ value, label: value })), String(cfg.aspectRatio ?? cfg.videoRatio ?? "auto"), (value) => write({ aspectRatio: value, videoRatio: value })),
       selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
-    );
+    ].forEach((field) => grid.appendChild(field));
   } else {
     const cfg = read();
     const duration = nodeId ? motionSourceDuration(state, nodeId) : null;
-    grid.append(
+    [
       selectField("Modelo", [{ value: "kling-3.0-motion-control", label: "Kling 3.0 · Motion Control" }], "kling-3.0-motion-control", () => {}, true),
       selectField("Resolução", MOTION_VIDEO_RESOLUTIONS.map((value) => ({ value, label: value })), String(cfg.resolution ?? cfg.videoRes ?? "720p"), (value) => write({ resolution: value, videoRes: value })),
       selectField("Orientação do personagem", MOTION_CHARACTER_ORIENTATIONS.map((value) => ({ value, label: value === "image" ? "Seguir imagem" : "Seguir vídeo" })), String(cfg.characterOrientation ?? cfg.orientation ?? "image"), (value) => write({ characterOrientation: value, orientation: value })),
       selectField("Quantidade", [1,2,3,4].map((value) => ({ value: String(value), label: `x${value}` })), String(v42GenerationCount(cfg)), (value) => write({ count: Number(value), quantity: Number(value) })),
-    );
+    ].forEach((field) => grid.appendChild(field));
     const hint = document.createElement("div");
     hint.className = "v42SettingsHint";
     hint.textContent = duration ? `Duração do vídeo-fonte: ${duration.toFixed(1)}s. O custo do Motion usa essa duração.` : "Conecte um vídeo-fonte para calcular duração e créditos do Motion.";
-    grid.append(hint);
+    grid.appendChild(hint);
   }
 
   const hint = document.createElement("div");
   hint.className = "v42SettingsHint";
   hint.textContent = "Somente configurações realmente conectadas ao provider são exibidas aqui.";
-  grid.append(hint);
+  grid.appendChild(hint);
   document.body.appendChild(panel);
   positionRealSettings(panel, trigger);
 }
