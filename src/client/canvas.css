@@ -2617,3 +2617,15 @@ html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeModelMenu > butt
 html:not([data-theme="light"]) .canvasNodeGeneration .canvasNodeModelMenu > button > small {
   color: #8d8d93 !important;
 }
+
+
+/* 2026-10-06 neutral generation prompt surface */
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasDraftPrompt {
+  background: #161618 !important;
+  color: #f0f0f2 !important;
+  border-color: rgba(255,255,255,.08) !important;
+}
+
+html:not([data-theme="light"]) .canvasNodeGeneration .canvasDraftPrompt::placeholder {
+  color: #8d8d93 !important;
+}
