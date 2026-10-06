@@ -9,7 +9,6 @@ const sourceRoots = ["src"];
 const entrypoints = [
   "src/client/main.tsx",
   "src/client/canvas-image-viewer.ts",
-  "src/client/canvas-v42/preview.tsx",
   "src/client/canvas-v42/croqui/bootstrap.ts",
   "src/server/entry.ts",
 ];
