@@ -165,6 +165,35 @@ referenceRoutes.post("/references", async (c) => {
   return c.json({ reference:{id,name:enrichedName,handle:enrichedHandle,platform:p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,favorite:false,createdAt:now,updatedAt:now,assets:[]} },201);
 });
 
+referenceRoutes.post("/references/enrich-missing", async (c) => {
+  const rows = (await c.env.DB.prepare(
+    "SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE platform='tiktok' AND profile_url IS NOT NULL AND (avatar_url IS NULL OR avatar_url='') AND metadata_status!='blocked' ORDER BY updated_at DESC LIMIT 8"
+  ).all<ProfileRow>()).results ?? [];
+
+  if (!rows.length) return c.json({ processed:0, enriched:0, remaining:0 });
+
+  let enriched = 0;
+  for (const row of rows) {
+    if (!row.profile_url || !row.handle) continue;
+    const metadata = await fetchTikTokMetadata(row.profile_url, row.handle);
+    const now = new Date().toISOString();
+    if (!metadata) {
+      await c.env.DB.prepare("UPDATE reference_profiles SET metadata_status='blocked',updated_at=?1 WHERE id=?2").bind(now,row.id).run();
+      continue;
+    }
+    await c.env.DB.prepare(
+      "UPDATE reference_profiles SET name=?1,handle=?2,avatar_url=?3,bio=?4,followers_count=COALESCE(?5,followers_count),metadata_status='fetched',updated_at=?6 WHERE id=?7"
+    ).bind(metadata.name ?? row.name,metadata.handle ?? row.handle,metadata.avatarUrl,metadata.bio,metadata.followersCount,now,row.id).run();
+    if (metadata.avatarUrl) enriched += 1;
+  }
+
+  const remaining = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM reference_profiles WHERE platform='tiktok' AND profile_url IS NOT NULL AND (avatar_url IS NULL OR avatar_url='') AND metadata_status!='blocked'"
+  ).first<{n:number}>();
+
+  return c.json({ processed:rows.length, enriched, remaining:remaining?.n ?? 0 });
+});
+
 referenceRoutes.patch("/references/:id", async (c) => {
   const body:Record<string,unknown> = await c.req.json().catch(() => ({}));
   const current=await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE id=?1").bind(c.req.param("id")).first<ProfileRow>();
