@@ -85,7 +85,7 @@ describe("Canvas v42 real image generation", () => {
 
   it("keeps real image and video generation isolated behind the production croqui bridge", () => {
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
-    const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    const runtime = fs.readFileSync("src/client/canvas-v42/croqui/generation-runtime.ts", "utf8");
     expect(bridge).toContain("executeV42ImageGeneration");
     expect(bridge).toContain("executeCanvasVideoReplication");
     expect(bridge).toContain("executeCanvasImageAnimation");

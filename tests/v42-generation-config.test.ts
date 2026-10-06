@@ -97,6 +97,7 @@ describe("v42 generation config and credits", () => {
 
   it("wires real credit estimates and selected video config into the connected runtime", () => {
     const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    const generation = fs.readFileSync("src/client/canvas-v42/croqui/generation-runtime.ts", "utf8");
     const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
     const runtimeSurface = `${runtime}\n${settings}`;
     const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-runtime.ts", "utf8");
@@ -105,7 +106,7 @@ describe("v42 generation config and credits", () => {
     expect(runtimeSurface).toContain("estimateV42ImageCredits");
     expect(runtimeSurface).toContain("estimateV42AnimationCredits");
     expect(runtimeSurface).toContain("estimateV42MotionCredits");
-    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
+    expect(generation).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
     expect(runtimeSurface).toContain('ref${references === 1 ? "" : "s"} incluída');
     expect(runtimeSurface).toContain("As referências/DNA fazem parte do pedido");
     expect(runtimeSurface).toContain("GPT Image 2.5 · Flare");

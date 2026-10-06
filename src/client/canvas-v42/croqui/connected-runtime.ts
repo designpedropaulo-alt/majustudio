@@ -1,9 +1,9 @@
-import { v42GenerationCount } from "../v42-generation-config";
 import { V42CroquiRuntimeBridge, type CroquiRuntimeState } from "./runtime-bridge";
 import { bindProviderCredits, bindProjectChrome } from "./project-chrome";
 import { bindRuntimePersistence } from "./persistence-runtime";
 import { bindRealSettingsControls, hydratePersistedGenerationConfigs, paintCreditEstimates } from "./settings-runtime";
-import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } from "./dom-adapter";
+import { hydrateCroqui, type CroquiApi, type CroquiAsset } from "./dom-adapter";
+import { bindGenerationRuntime } from "./generation-runtime";
 import { bindResourceInteractions } from "./resource-interactions";
 import { buildCroquiResourceCatalog } from "./resource-catalog";
 
@@ -108,98 +108,13 @@ async function start() {
     scheduleCreditPaint,
   });
 
-  document.getElementById("send")?.addEventListener("click", async (event) => {
-    event.preventDefault();
-    
-    const create = api.getCreateState();
-    if (create.mode !== "image") {
-      api.showToast("Vídeo precisa de uma fonte. Use Animar em uma imagem ou conecte imagem/vídeo ao node de vídeo.");
-      return;
-    }
-    if (!create.prompt.trim()) {
-      api.showToast("Escreva um prompt para gerar");
-      return;
-    }
-    try {
-      api.setBusy(true);
-      let snapshot = readCroquiSnapshot(api, state.snapshot);
-      const id = `v42_image_${crypto.randomUUID()}`;
-      snapshot = {
-        ...snapshot,
-        nodes: [...snapshot.nodes, {
-          id,
-          kind: "image",
-          x: 110,
-          y: 82,
-          title: "Imagem",
-          prompt: create.prompt,
-          refs: [],
-          results: [],
-          activeResultIndex: 0,
-        }],
-      };
-      state = await runtime.saveSnapshot(snapshot);
-      hydrateCroqui(api, state.snapshot);
-      const quantity = v42GenerationCount(create.config);
-      state = await runtime.generateImage({
-        sourceNodeId: id,
-        snapshot: state.snapshot,
-        quantity,
-        config: create.config,
-      });
-      refresh();
-      api.showToast("Geração concluída");
-    } catch (error) {
-      console.error("v42 generation", error);
-      api.showToast("Falha na geração");
-    } finally {
-      api.setBusy(false);
-    }
-  }, true);
-
-  document.querySelector(".nodeGenerateArrow")?.addEventListener("click", async (event) => {
-    event.preventDefault();
-    
-    const nodeId = api.getActiveManualNodeId();
-    if (!nodeId) return;
-    const node = state.snapshot.nodes.find((candidate) => candidate.id === nodeId);
-    if (!node) return;
-    const config = api.getManualConfig(nodeId);
-    if (node.kind === "image" && (!config || !String(config.prompt ?? "").trim())) {
-      api.showToast("Escreva um prompt neste node");
-      return;
-    }
-    if (node.kind !== "image" && node.kind !== "video") return;
-
-    try {
-      api.setBusy(true);
-      const snapshot = readCroquiSnapshot(api, state.snapshot);
-      if (node.kind === "video") {
-        state = await runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config });
-        refresh();
-        api.closeManualComposer();
-        api.showToast(v42GenerationCount(config) > 1 ? `Vídeos concluídos · x${v42GenerationCount(config)}` : "Vídeo concluído");
-        return;
-      }
-
-      state = await runtime.saveSnapshot(snapshot);
-      const quantity = v42GenerationCount(config);
-      state = await runtime.generateImage({
-        sourceNodeId: nodeId,
-        snapshot: state.snapshot,
-        quantity,
-        config: config ?? undefined,
-      });
-      refresh();
-      api.closeManualComposer();
-      api.showToast(quantity > 1 ? `Gerado no mesmo node · x${quantity} variações` : "Gerado no mesmo node");
-    } catch (error) {
-      console.error("v42 node generation", error);
-      api.showToast("Falha na geração");
-    } finally {
-      api.setBusy(false);
-    }
-  }, true);
+  bindGenerationRuntime({
+    croqui: api,
+    runtime,
+    getState: () => state,
+    setState: (next) => { state = next; },
+    refresh,
+  });
 
   bindResourceInteractions({
     croqui: api,
