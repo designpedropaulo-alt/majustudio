@@ -19,7 +19,7 @@ describe("v42 responsive real settings", () => {
   });
 
   it("keeps settings usable on narrow viewports and long labels", () => {
-    expect(runtime).toContain("width:min(440px,calc(100vw - 24px))");
+    expect(runtime).toContain("width:min(430px,calc(100vw - 24px))");
     expect(runtime).toContain("max-height:min(620px,calc(100vh - 24px))");
     expect(runtime).toContain("overflow:auto");
     expect(runtime).toContain("overflow-wrap:anywhere");
