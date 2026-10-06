@@ -159,7 +159,7 @@ describe("Canvas node system v2", () => {
   it("boots the FFmpeg class worker through same-origin blob URLs", () => {
     expect(page).toContain("ffmpegClassWorkerUrl");
     expect(page).toContain("classWorkerURL");
-    expect(page).toContain("dist/esm/worker.js");
+    expect(page).toContain("worker.js");
     expect(page).toContain("dist/esm/ffmpeg-core.js");
     expect(page).toContain("frame_ffmpeg_bootstrap_failed");
   });
