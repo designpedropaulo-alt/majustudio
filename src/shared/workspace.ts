@@ -119,6 +119,8 @@ export type WorkspaceFrameNode = {
   sourceAssetId: string | null;
   frameAssetId: string | null;
   sourceName: string;
+  name: string;
+  mediaKind: "image";
   timestampSeconds: number | null;
   status: "empty" | "analyzing" | "ready" | "failed";
 };
@@ -385,6 +387,7 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
       const sourceAssetId = nodeSource.sourceAssetId === null ? null : cleanId(nodeSource.sourceAssetId);
       const frameAssetId = nodeSource.frameAssetId === null ? null : cleanId(nodeSource.frameAssetId);
       const sourceName = cleanName(nodeSource.sourceName) ?? "Frame";
+      const name = cleanName(nodeSource.name) ?? sourceName;
       const timestampSeconds = nodeSource.timestampSeconds === null || nodeSource.timestampSeconds === undefined
         ? null
         : typeof nodeSource.timestampSeconds === "number" && Number.isFinite(nodeSource.timestampSeconds) && nodeSource.timestampSeconds >= 0
@@ -404,6 +407,8 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
         sourceAssetId,
         frameAssetId,
         sourceName,
+        name,
+        mediaKind: "image",
         timestampSeconds,
         status,
       });
