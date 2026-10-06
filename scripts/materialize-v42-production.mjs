@@ -62,25 +62,12 @@ html = html.replace(sampleAssetsSource, bootstrapAssetsSource);
 html = html.replace('<strong id="previewTitle">MAJU editorial 01</strong>', '<strong id="previewTitle">Carregando recursos reais…</strong>');
 html = html.replace('<span id="previewType">Imagem · Resultado gerado</span>', '<span id="previewType"></span>');
 
-const runtimeOwnedClickTargets = [
-  "send",
-  "nodeGenerateArrow",
-  "openCanvas",
-  "addPrompt",
-  "uploadBtn",
-  "modeSummary",
-  "nodeSettingsBtn",
-];
+const runtimeOwnedClickTargets = ["send", "nodeGenerateArrow"];
 for (const target of runtimeOwnedClickTargets) {
   const listenerPattern = new RegExp(`\\b${target}\\.addEventListener\\((['"])click\\1,`, "g");
-  const onclickPattern = new RegExp(`\\b${target}\\.onclick\\s*=`, "g");
-  const listenerMatches = html.match(listenerPattern) ?? [];
-  const onclickMatches = html.match(onclickPattern) ?? [];
-  if (!listenerMatches.length && !onclickMatches.length) {
-    throw new Error(`v42_runtime_owned_click_target_missing:${target}`);
-  }
+  const matches = html.match(listenerPattern) ?? [];
+  if (!matches.length) throw new Error(`v42_runtime_owned_click_target_missing:${target}`);
   html = html.replace(listenerPattern, (match) => `if(false) ${match}`);
-  html = html.replace(onclickPattern, (match) => `if(false) ${match}`);
 }
 html = html.replace("    let refs=[];", "    let refs=Array.isArray(def.refs)?[...def.refs]:[];");
 
