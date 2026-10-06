@@ -147,6 +147,13 @@ describe("Canvas node system v2", () => {
     expect(page).toContain("Number.isFinite(video.duration)");
   });
 
+  it("keeps TikTok no-audio output compatible with Frame extraction", () => {
+    expect(page).not.toContain('"video/mp4;codecs=avc1.42E01E"');
+    expect(page).toContain('"video/webm;codecs=vp9"');
+    expect(page).toContain('source.type === "tiktok" && source.url.trim()');
+    expect(page).toContain('fetch("/api/tiktok/video"');
+  });
+
   it("uses a compact media preview for Frame and Upscale results", () => {
     expect(page).toContain("mediaPreview");
     expect(page).toContain("canvasMediaPreviewBackdrop");
