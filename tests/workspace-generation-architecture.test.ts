@@ -40,7 +40,15 @@ describe("workspace generation architecture", () => {
     expect(canvasPage).toContain("/generation-jobs/");
     expect(canvasPage).toContain("/cancel");
     expect(canvasPage).toContain("Tentar novamente");
-    expect(canvasPage).toContain("inheritedFromNodeId");
+    expect(canvasPage).toContain("retryGeneration");
+    expect(canvasPage).toContain('patch: { status: "queued", jobIds: [], errorCode: null }');
+    expect(canvasPage).not.toContain('inheritedFromNodeId: node.id');
+  });
+
+  it("surfaces provider response details for video submit and status failures", () => {
+    expect(videoProvider).toContain("poyo_video_submit_\${response.status}:\${detail}");
+    expect(videoProvider).toContain("poyo_video_status_\${response.status}:\${detail}");
+    expect(videoProvider).toContain("slice(0, 220)");
   });
 
   it("uses expiring public R2 URLs for provider video inputs instead of base64 uploads", () => {
