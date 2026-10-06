@@ -114,6 +114,69 @@ function looksLikeMp4(bytes: Uint8Array) {
   return String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]) === "ftyp";
 }
 
+function bytesContainAscii(bytes: Uint8Array, token: string) {
+  const needle = Array.from(token, (char) => char.charCodeAt(0));
+  outer: for (let index = 0; index <= bytes.length - needle.length; index += 1) {
+    for (let offset = 0; offset < needle.length; offset += 1) {
+      if (bytes[index + offset] !== needle[offset]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
+function mp4CodecHint(bytes: Uint8Array) {
+  if (!looksLikeMp4(bytes)) return "not-mp4";
+  if (bytesContainAscii(bytes, "hvc1")) return "hvc1";
+  if (bytesContainAscii(bytes, "hev1")) return "hev1";
+  if (bytesContainAscii(bytes, "avc1")) return "avc1";
+  if (bytesContainAscii(bytes, "av01")) return "av01";
+  if (bytesContainAscii(bytes, "vp09")) return "vp09";
+  return "unknown";
+}
+
+function jpegDimensions(bytes: Uint8Array) {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 9 < bytes.length) {
+    if (bytes[offset] !== 0xff) { offset += 1; continue; }
+    const marker = bytes[offset + 1];
+    const length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+    if (length < 2 || offset + length + 2 > bytes.length) break;
+    if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)) {
+      const height = (bytes[offset + 5] << 8) | bytes[offset + 6];
+      const width = (bytes[offset + 7] << 8) | bytes[offset + 8];
+      return width && height ? { width, height } : null;
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
+function pngDimensions(bytes: Uint8Array) {
+  if (bytes.length < 24 || bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 || bytes[3] !== 71) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  return width && height ? { width, height } : null;
+}
+
+function motionImageDimensions(input: WorkspaceVideoInput) {
+  const mimeType = input.mimeType.split(";")[0];
+  return mimeType === "image/png" ? pngDimensions(input.bytes) : mimeType === "image/jpeg" ? jpegDimensions(input.bytes) : null;
+}
+
+function sanitizedProviderPayload(payload: unknown) {
+  try {
+    return JSON.stringify(payload)
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/\s+/g, " ")
+      .slice(0, 180);
+  } catch {
+    return "";
+  }
+}
+
 function inputPublicUrl(input: WorkspaceVideoInput) {
   const mimeType = input.mimeType.split(";")[0];
   const isImage = input.mediaKind === "image";
@@ -147,6 +210,17 @@ export async function submitWorkspaceVideo(
     const videoMime = video.mimeType.split(";")[0];
     if (!MOTION_IMAGE_MIME.has(imageMime)) throw new Error("poyo_motion_image_must_be_jpeg_or_png");
     if (!MOTION_VIDEO_MIME.has(videoMime)) throw new Error("poyo_motion_video_must_be_mp4_or_mov");
+
+    const dimensions = motionImageDimensions(image);
+    if (!dimensions) throw new Error("poyo_motion_image_dimensions_unknown");
+    const imageRatio = dimensions.width / dimensions.height;
+    if (dimensions.width < 340 || dimensions.height < 340 || dimensions.width > 3850 || dimensions.height > 3850) {
+      throw new Error(`poyo_motion_image_dimensions_out_of_range:${dimensions.width}x${dimensions.height}`);
+    }
+    if (imageRatio < 0.4 || imageRatio > 2.5) {
+      throw new Error(`poyo_motion_image_aspect_ratio_out_of_range:${dimensions.width}x${dimensions.height}`);
+    }
+
     const durationSeconds = video.durationSeconds;
     if (!durationSeconds || durationSeconds < 3) throw new Error("poyo_motion_video_too_short");
     const maxDuration = config.characterOrientation === "image" ? 10 : 30;
@@ -233,8 +307,13 @@ export async function submitWorkspaceVideo(
       payload.data?.error_message,
       payload.data?.error,
       payload.data?.message,
-    ].find((value) => typeof value === "string" && value.trim())?.trim().replace(/[\r\n\t]+/g, " ").slice(0, 220);
-    throw new Error(detail ? `poyo_video_submit_code_${payload.code}:${detail}` : `poyo_video_submit_code_${payload.code}`);
+    ].find((value) => typeof value === "string" && value.trim())?.trim().replace(/[\r\n\t]+/g, " ").slice(0, 160);
+    const diagnostic = video
+      ? `model=${model};image=${image.mimeType.split(";")[0]},${image.bytes.byteLength}b;video=${video.mimeType.split(";")[0]},${video.bytes.byteLength}b,${video.durationSeconds ?? "?"}s,codec=${mp4CodecHint(video.bytes)};resolution=${config.motionResolution};orientation=${config.characterOrientation}`
+      : `model=${model};image=${image.mimeType.split(";")[0]},${image.bytes.byteLength}b;duration=${config.durationSeconds}s;resolution=${config.resolution}`;
+    const providerPayload = sanitizedProviderPayload(payload);
+    const message = detail || providerPayload || "no-provider-detail";
+    throw new Error(`poyo_video_submit_code_${payload.code}:${message};${diagnostic}`);
   }
   const taskId = payload.data?.task_id ?? payload.task_id;
   if (!taskId) throw new Error("poyo_video_task_id_missing");
