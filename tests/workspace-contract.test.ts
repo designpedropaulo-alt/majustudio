@@ -28,6 +28,37 @@ describe("workspace snapshot contract", () => {
     expect(normalizeWorkspaceSnapshot(legacy)?.edges).toEqual([]);
   });
 
+  it("backfills full settings for pre-parity snapshots without changing legacy intent", () => {
+    const legacy = {
+      version: 1,
+      prompt: "",
+      settings: {
+        mode: "video",
+        ratio: "1:1",
+        resolution: "2K",
+        quantity: 2,
+        video: { resolution: "1080p", durationSeconds: 10, movement: "dynamic" },
+      },
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [],
+      edges: [],
+    };
+    const normalized = normalizeWorkspaceSnapshot(legacy);
+    expect(normalized?.settings.image).toEqual({ model: "gpt-image-2.5-flare", quality: "medium" });
+    expect(normalized?.settings.video.model).toBe("kling-3.0-turbo/pro");
+    expect(normalized?.settings.video.resolution).toBe("1080p");
+    expect(normalized?.settings.video.durationSeconds).toBe(10);
+    expect(normalized?.settings.video.motionResolution).toBe("1080p");
+  });
+
+  it("normalizes provider-invalid auto image ratio combinations to 1K", () => {
+    const snapshot = {
+      ...EMPTY_WORKSPACE_SNAPSHOT,
+      settings: { ...EMPTY_WORKSPACE_SNAPSHOT.settings, ratio: "auto", resolution: "4K" },
+    };
+    expect(normalizeWorkspaceSnapshot(snapshot)?.settings.resolution).toBe("1K");
+  });
+
   it("accepts generation, result nodes and valid edges", () => {
     const snapshot = {
       ...EMPTY_WORKSPACE_SNAPSHOT,
