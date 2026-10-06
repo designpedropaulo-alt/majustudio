@@ -2,7 +2,13 @@ import { useEffect, useReducer, useRef, useState, type PointerEvent as ReactPoin
 import type { DnaProfile } from "../shared/dna";
 import type { LibraryAsset } from "../shared/library";
 import type { Project } from "../shared/projects";
-import type { WorkspaceNode, WorkspaceSnapshot } from "../shared/workspace";
+import type {
+  WorkspaceEdge,
+  WorkspaceGenerationNode,
+  WorkspaceNode,
+  WorkspaceResultNode,
+  WorkspaceSnapshot,
+} from "../shared/workspace";
 import {
   INITIAL_CANVAS_WORKSPACE_STATE,
   canvasSettingsSummary,
@@ -26,12 +32,26 @@ type DragState = {
   nodeX: number;
   nodeY: number;
 };
-
 type PanState = {
   startX: number;
   startY: number;
   viewportX: number;
   viewportY: number;
+};
+type JobResponse = {
+  job: {
+    id: string;
+    sourceNodeId: string;
+    status: "queued" | "running" | "succeeded" | "failed";
+    errorCode: string | null;
+  };
+  result: {
+    id: string;
+    jobId: string;
+    resultNodeId: string;
+    libraryAssetId: string | null;
+    mediaKind: "image";
+  } | null;
 };
 
 const RATIOS: Array<{ value: CanvasRatio; label: string; width: number; height: number }> = [
@@ -48,6 +68,17 @@ function mediaKind(asset: LibraryAsset): "image" | "video" {
   return asset.kind === "video" || asset.mimeType.startsWith("video/") ? "video" : "image";
 }
 
+function nodeCenter(node: WorkspaceNode) {
+  return { x: node.x + 105, y: node.y + 120 };
+}
+
+function generationLabel(status: WorkspaceGenerationNode["status"]) {
+  if (status === "queued") return "Na fila";
+  if (status === "running") return "Gerando…";
+  if (status === "succeeded") return "Concluído";
+  return "Falhou";
+}
+
 export function CanvasPage({ project, onBack }: Props) {
   const [state, dispatch] = useReducer(canvasWorkspaceReducer, INITIAL_CANVAS_WORKSPACE_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -57,6 +88,8 @@ export function CanvasPage({ project, onBack }: Props) {
   const [dna, setDna] = useState<DnaProfile | null>(null);
   const [resourceLoading, setResourceLoading] = useState(false);
   const [resourceError, setResourceError] = useState("");
+  const [generationSubmitting, setGenerationSubmitting] = useState(false);
+  const [generationError, setGenerationError] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const dragRef = useRef<DragState | null>(null);
@@ -132,6 +165,93 @@ export function CanvasPage({ project, onBack }: Props) {
     return () => controller.abort();
   }, [resourcesOpen]);
 
+  useEffect(() => {
+    const active = state.nodes.filter(
+      (node): node is WorkspaceGenerationNode =>
+        node.type === "generation" &&
+        node.jobIds.length > 0 &&
+        (node.status === "queued" || node.status === "running"),
+    );
+    if (!active.length) return;
+
+    let cancelled = false;
+    async function poll() {
+      for (const generation of active) {
+        const payloads: JobResponse[] = [];
+        for (const jobId of generation.jobIds) {
+          try {
+            const response = await fetch(`/api/generation-jobs/${jobId}`, { cache: "no-store" });
+            if (!response.ok) continue;
+            payloads.push(await response.json() as JobResponse);
+          } catch {
+            // Keep polling. A transient request failure should not mutate a job into failed.
+          }
+        }
+        if (cancelled || !payloads.length) continue;
+
+        for (const payload of payloads) {
+          if (!payload.result || !payload.result.libraryAssetId) continue;
+          const existing = state.nodes.find(
+            (node) => node.type === "result" && node.jobId === payload.job.id,
+          );
+          if (existing) continue;
+
+          const source = state.nodes.find(
+            (node): node is WorkspaceGenerationNode => node.id === generation.id && node.type === "generation",
+          );
+          const resultIndex = state.nodes.filter(
+            (node) => node.type === "result" && generation.jobIds.includes(node.jobId),
+          ).length;
+          const value: WorkspaceResultNode = {
+            id: payload.result.resultNodeId,
+            type: "result",
+            x: (source?.x ?? 160) + 280 + resultIndex * 34,
+            y: (source?.y ?? 120) + resultIndex * 36,
+            resultId: payload.result.id,
+            libraryAssetId: payload.result.libraryAssetId,
+            name: generation.prompt.trim().slice(0, 120) || "Imagem gerada",
+            mediaKind: "image",
+            jobId: payload.job.id,
+          };
+          dispatch({
+            type: "upsertResultNode",
+            value,
+            edge: {
+              id: `result:${generation.id}:${value.id}`,
+              source: generation.id,
+              target: value.id,
+              role: "result",
+            },
+          });
+        }
+
+        const statuses = payloads.map((payload) => payload.job.status);
+        const allDone = statuses.length === generation.jobIds.length &&
+          statuses.every((status) => status === "succeeded" || status === "failed");
+        if (allDone) {
+          const failed = payloads.find((payload) => payload.job.status === "failed");
+          dispatch({
+            type: "patchGenerationNode",
+            id: generation.id,
+            patch: {
+              status: failed ? "failed" : "succeeded",
+              errorCode: failed?.job.errorCode ?? null,
+            },
+          });
+        } else if (statuses.some((status) => status === "running")) {
+          dispatch({ type: "patchGenerationNode", id: generation.id, patch: { status: "running", errorCode: null } });
+        }
+      }
+    }
+
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [project.id, state.nodes]);
+
   function addAsset(asset: LibraryAsset) {
     const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
     dispatch({
@@ -165,6 +285,85 @@ export function CanvasPage({ project, onBack }: Props) {
       },
     });
     setResourcesOpen(false);
+  }
+
+  async function startGeneration() {
+    if (!hydrated || generationSubmitting || state.settings.mode !== "image" || !state.prompt.trim()) return;
+    setGenerationSubmitting(true);
+    setGenerationError("");
+    setSettingsOpen(false);
+    setResourcesOpen(false);
+
+    const generationId = crypto.randomUUID();
+    const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
+    const generation: WorkspaceGenerationNode = {
+      id: generationId,
+      type: "generation",
+      x: position.x,
+      y: position.y,
+      prompt: state.prompt.trim(),
+      status: "queued",
+      jobIds: [],
+      errorCode: null,
+    };
+    const edges: WorkspaceEdge[] = [
+      ...state.nodes
+        .filter((node) => node.type === "asset" && node.mediaKind === "image")
+        .map((node) => ({
+          id: crypto.randomUUID(),
+          source: node.id,
+          target: generationId,
+          role: "reference" as const,
+        })),
+      ...state.nodes
+        .filter((node) => node.type === "dna")
+        .slice(0, 1)
+        .map((node) => ({
+          id: crypto.randomUUID(),
+          source: node.id,
+          target: generationId,
+          role: "identity" as const,
+        })),
+    ];
+
+    const requestSnapshot: WorkspaceSnapshot = {
+      ...state,
+      nodes: [...state.nodes, generation],
+      edges: [...state.edges, ...edges],
+    };
+
+    try {
+      const saved = await fetch(`/api/projects/${project.id}/workspace`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ snapshot: requestSnapshot }),
+      });
+      if (!saved.ok) throw new Error("workspace_save_failed");
+
+      dispatch({ type: "addGenerationNode", value: generation, edges });
+
+      const response = await fetch(`/api/projects/${project.id}/workspace-generations`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sourceNodeId: generationId }),
+      });
+      const payload = await response.json() as { jobs?: Array<{ id: string }>; error?: string };
+      if (!response.ok || !payload.jobs?.length) throw new Error(payload.error || "generation_start_failed");
+
+      dispatch({
+        type: "patchGenerationNode",
+        id: generationId,
+        patch: { jobIds: payload.jobs.map((job) => job.id), status: "queued", errorCode: null },
+      });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "generation_start_failed";
+      dispatch({ type: "patchGenerationNode", id: generationId, patch: { status: "failed", errorCode: code } });
+      setGenerationError(code === "image_provider_not_ready"
+        ? "O provedor de imagem não está disponível em produção."
+        : "Não foi possível iniciar a geração.");
+    } finally {
+      setGenerationSubmitting(false);
+    }
   }
 
   function beginNodeDrag(event: ReactPointerEvent<HTMLElement>, node: WorkspaceNode) {
@@ -257,10 +456,21 @@ export function CanvasPage({ project, onBack }: Props) {
         >
           <div className="canvasGrid" aria-hidden="true" />
 
+          <svg className="canvasEdges" aria-hidden="true">
+            {state.edges.map((edge) => {
+              const source = state.nodes.find((node) => node.id === edge.source);
+              const target = state.nodes.find((node) => node.id === edge.target);
+              if (!source || !target) return null;
+              const from = nodeCenter(source);
+              const to = nodeCenter(target);
+              return <line key={edge.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className={`canvasEdge ${edge.role}`} />;
+            })}
+          </svg>
+
           {state.nodes.map((node) => (
             <article
               key={node.id}
-              className={`canvasNode canvasNode${node.type === "dna" ? "Dna" : "Asset"}`}
+              className={`canvasNode canvasNode${node.type[0].toUpperCase() + node.type.slice(1)}`}
               style={{ left: node.x, top: node.y }}
               onPointerDown={(event) => beginNodeDrag(event, node)}
               onPointerMove={moveNode}
@@ -268,17 +478,30 @@ export function CanvasPage({ project, onBack }: Props) {
               onPointerCancel={endNodeDrag}
             >
               <div className="canvasNodeHead">
-                <span>{node.type === "dna" ? "DNA" : node.mediaKind === "video" ? "VÍDEO" : "IMAGEM"}</span>
-                <button type="button" aria-label={`Remover ${node.name}`} onClick={() => dispatch({ type: "removeNode", id: node.id })}>×</button>
+                <span>
+                  {node.type === "dna" ? "DNA"
+                    : node.type === "asset" ? (node.mediaKind === "video" ? "VÍDEO" : "IMAGEM")
+                    : node.type === "generation" ? "GERAÇÃO"
+                    : "RESULTADO"}
+                </span>
+                {(node.type !== "generation" || !["queued", "running"].includes(node.status)) && (
+                  <button
+                    type="button"
+                    aria-label="Remover node"
+                    onClick={() => dispatch({ type: "removeNode", id: node.id })}
+                  >×</button>
+                )}
               </div>
 
-              {node.type === "asset" ? (
+              {node.type === "asset" && (
                 <div className="canvasNodeMedia">
                   {node.mediaKind === "video"
                     ? <video src={`/api/library/${node.assetId}/content`} muted preload="metadata" />
                     : <img src={`/api/library/${node.assetId}/content`} alt="" draggable={false} />}
                 </div>
-              ) : (
+              )}
+
+              {node.type === "dna" && (
                 <div className="canvasNodeMedia canvasNodeDnaMedia">
                   {node.identityBoardAssetId
                     ? <img src={`/api/library/${node.identityBoardAssetId}/content`} alt="" draggable={false} />
@@ -286,9 +509,33 @@ export function CanvasPage({ project, onBack }: Props) {
                 </div>
               )}
 
+              {node.type === "generation" && (
+                <div className="canvasGenerationBody">
+                  <p>{node.prompt}</p>
+                  <span className={`canvasGenerationStatus ${node.status}`}>{generationLabel(node.status)}</span>
+                  {node.errorCode && <small>{node.errorCode}</small>}
+                </div>
+              )}
+
+              {node.type === "result" && (
+                <div className="canvasNodeMedia">
+                  <img src={`/api/generation-results/${node.resultId}/media`} alt="" draggable={false} />
+                </div>
+              )}
+
               <div className="canvasNodeLabel">
-                <strong>{node.name}</strong>
-                <small>{node.type === "dna" ? "Identidade canônica" : "Referência do Canvas"}</small>
+                <strong>
+                  {node.type === "dna" ? node.name
+                    : node.type === "asset" ? node.name
+                    : node.type === "generation" ? "Criação"
+                    : node.name}
+                </strong>
+                <small>
+                  {node.type === "dna" ? "Identidade canônica"
+                    : node.type === "asset" ? "Referência do Canvas"
+                    : node.type === "generation" ? `${node.jobIds.length || state.settings.quantity} saída(s)`
+                    : "Resultado salvo na Biblioteca"}
+                </small>
               </div>
             </article>
           ))}
@@ -379,8 +626,16 @@ export function CanvasPage({ project, onBack }: Props) {
             rows={1}
           />
 
-          <button className="canvasSendButton" type="button" disabled aria-label="Gerar">↑</button>
+          <button
+            className="canvasSendButton"
+            type="button"
+            disabled={!hydrated || generationSubmitting || state.settings.mode !== "image" || !state.prompt.trim()}
+            aria-label={state.settings.mode === "video" ? "Geração de vídeo ainda não conectada" : "Gerar"}
+            onClick={() => void startGeneration()}
+          >{generationSubmitting ? "…" : "↑"}</button>
         </div>
+
+        {generationError && <div className="canvasGenerationError">{generationError}</div>}
 
         <div className="canvasComposerFooter">
           <div className="canvasModeSwitch" aria-label="Tipo de geração">
