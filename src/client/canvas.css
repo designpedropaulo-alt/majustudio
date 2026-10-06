@@ -1567,3 +1567,57 @@ html[data-theme="light"] .canvasPort.ready {
     width: min(360px, calc(100vw - 20px));
   }
 }
+
+
+.canvasDraftPrompt {
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+  border: 0;
+  outline: 0;
+  border-radius: 9px;
+  padding: 10px;
+  background: rgba(255,255,255,.035);
+  color: rgba(255,255,255,.88);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.canvasDraftPrompt::placeholder {
+  color: rgba(255,255,255,.3);
+}
+
+.canvasDraftGenerate {
+  width: 100%;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(255,255,255,.09);
+  color: rgba(255,255,255,.9);
+  font-size: 9px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.canvasDraftGenerate:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(255,255,255,.14);
+}
+
+.canvasDraftGenerate:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+html[data-theme="light"] .canvasDraftPrompt {
+  background: rgba(0,0,0,.035);
+  color: #181818;
+}
+
+html[data-theme="light"] .canvasDraftGenerate {
+  border-color: rgba(0,0,0,.1);
+  background: rgba(0,0,0,.06);
+  color: #181818;
+}
