@@ -125,6 +125,23 @@ export type WorkspaceFrameNode = {
   status: "empty" | "analyzing" | "ready" | "failed";
 };
 
+export type WorkspaceUpscaleNode = {
+  id: string;
+  type: "upscale";
+  x: number;
+  y: number;
+  sourceAssetId: string | null;
+  outputAssetId: string | null;
+  name: string;
+  mediaKind: "image";
+  scale: 2 | 4;
+  sourceWidth: number | null;
+  sourceHeight: number | null;
+  outputWidth: number | null;
+  outputHeight: number | null;
+  status: "empty" | "ready" | "processing" | "done" | "failed";
+};
+
 export type WorkspaceGenerationNode = {
   id: string;
   type: "generation";
@@ -157,6 +174,7 @@ export type WorkspaceNode =
   | WorkspaceReferenceGroupNode
   | WorkspaceDnaNode
   | WorkspaceFrameNode
+  | WorkspaceUpscaleNode
   | WorkspaceGenerationNode
   | WorkspaceResultNode;
 
@@ -410,6 +428,56 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
         name,
         mediaKind: "image",
         timestampSeconds,
+        status,
+      });
+      continue;
+    }
+
+    if (nodeSource.type === "upscale") {
+      const sourceAssetId = nodeSource.sourceAssetId === null ? null : cleanId(nodeSource.sourceAssetId);
+      const outputAssetId = nodeSource.outputAssetId === null ? null : cleanId(nodeSource.outputAssetId);
+      const name = cleanName(nodeSource.name) ?? "Upscale";
+      const scale = nodeSource.scale === 4 ? 4 : 2;
+      const sourceWidth = nodeSource.sourceWidth === null || nodeSource.sourceWidth === undefined
+        ? null
+        : typeof nodeSource.sourceWidth === "number" && Number.isFinite(nodeSource.sourceWidth) && nodeSource.sourceWidth > 0
+          ? Math.round(nodeSource.sourceWidth)
+          : null;
+      const sourceHeight = nodeSource.sourceHeight === null || nodeSource.sourceHeight === undefined
+        ? null
+        : typeof nodeSource.sourceHeight === "number" && Number.isFinite(nodeSource.sourceHeight) && nodeSource.sourceHeight > 0
+          ? Math.round(nodeSource.sourceHeight)
+          : null;
+      const outputWidth = nodeSource.outputWidth === null || nodeSource.outputWidth === undefined
+        ? null
+        : typeof nodeSource.outputWidth === "number" && Number.isFinite(nodeSource.outputWidth) && nodeSource.outputWidth > 0
+          ? Math.round(nodeSource.outputWidth)
+          : null;
+      const outputHeight = nodeSource.outputHeight === null || nodeSource.outputHeight === undefined
+        ? null
+        : typeof nodeSource.outputHeight === "number" && Number.isFinite(nodeSource.outputHeight) && nodeSource.outputHeight > 0
+          ? Math.round(nodeSource.outputHeight)
+          : null;
+      const status = nodeSource.status === "empty" || nodeSource.status === "ready" || nodeSource.status === "processing" || nodeSource.status === "done" || nodeSource.status === "failed"
+        ? nodeSource.status
+        : null;
+      if (nodeSource.sourceAssetId !== null && !sourceAssetId) return null;
+      if (nodeSource.outputAssetId !== null && !outputAssetId) return null;
+      if (!status) return null;
+      nodes.push({
+        id,
+        type: "upscale",
+        x: nodeX,
+        y: nodeY,
+        sourceAssetId,
+        outputAssetId,
+        name,
+        mediaKind: "image",
+        scale,
+        sourceWidth,
+        sourceHeight,
+        outputWidth,
+        outputHeight,
         status,
       });
       continue;
