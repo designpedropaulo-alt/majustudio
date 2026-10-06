@@ -55,17 +55,13 @@ jobs:
       - name: Audit production resource counts
         run: |
           npx wrangler d1 execute majustudio-db --remote --command "
-          SELECT 'library_total' AS metric, COUNT(*) AS value FROM library_assets
-          UNION ALL
-          SELECT 'library_identity', COUNT(*) FROM library_assets WHERE kind='identity'
-          UNION ALL
-          SELECT 'library_generated_image', COUNT(*) FROM library_assets WHERE kind='generated_image'
-          UNION ALL
-          SELECT 'library_video', COUNT(*) FROM library_assets WHERE kind='video'
-          UNION ALL
-          SELECT 'library_prepared', COUNT(*) FROM library_assets WHERE kind='prepared'
-          UNION ALL
-          SELECT 'dna_authorities', COUNT(*) FROM dna_authority_assets WHERE profile_id='maju';
+          SELECT
+            (SELECT COUNT(*) FROM library_assets) AS library_total,
+            (SELECT COUNT(*) FROM library_assets WHERE kind='identity') AS library_identity,
+            (SELECT COUNT(*) FROM library_assets WHERE kind='generated_image') AS library_generated_image,
+            (SELECT COUNT(*) FROM library_assets WHERE kind='video') AS library_video,
+            (SELECT COUNT(*) FROM library_assets WHERE kind='prepared') AS library_prepared,
+            (SELECT COUNT(*) FROM dna_authority_assets WHERE profile_id='maju') AS dna_authorities;
           "
           npx wrangler d1 execute majustudio-db --remote --command "
           SELECT id,name,identity_board_asset_id,updated_at FROM dna_profiles WHERE id='maju';
