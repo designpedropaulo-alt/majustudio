@@ -227,6 +227,18 @@ describe("Canvas node system v2", () => {
     expect(entry).toContain('root.route("/api", tiktokDownloadRoutes)');
   });
 
+  it("supports @mentions that bind prompt references to real Canvas nodes", () => {
+    expect(page).toContain("mentionTrigger");
+    expect(page).toContain("mentionNodeLabel");
+    expect(page).toContain("renderMentionMenu");
+    expect(page).toContain("Referenciar node");
+    expect(page).toContain("Use @ para referenciar nodes");
+    expect(page).toContain("composerMentionNodeIds");
+    expect(page).toContain('role: source.type === "dna" ? "identity" : "reference"');
+    expect(css).toContain(".canvasMentionMenu");
+    expect(css).toContain(".canvasMentionOption");
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
