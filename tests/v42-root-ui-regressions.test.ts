@@ -5,24 +5,25 @@ import { mergeV42IntoCanvasBoard } from "../src/client/canvas-v42/canvas-v42-ada
 import { EMPTY_CANVAS_BOARD } from "../src/shared/canvas";
 
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("v42 repeated UI regressions", () => {
   it("reuses canonical settings containers instead of replacing the Studio design", () => {
-    expect(runtime).toContain('document.getElementById(nodeId ? "nodeSettingsPopover" : "createSettings")');
-    expect(runtime).toContain("openCanonicalSettings");
-    expect(runtime).toContain("v42CanonicalSettings");
-    expect(runtime).toContain('button.id === "nodeSettingsBtn"');
-    expect(runtime).toContain('button.id === "modeSummary"');
-    expect(runtime).not.toContain("suppressLegacySettingsUi");
-    expect(runtime).not.toContain("data-v42-real-settings");
+    expect(settings).toContain('document.getElementById(nodeId ? "nodeSettingsPopover" : "createSettings")');
+    expect(settings).toContain("openCanonicalSettings");
+    expect(settings).toContain("v42CanonicalSettings");
+    expect(settings).toContain('button.id === "nodeSettingsBtn"');
+    expect(settings).toContain('button.id === "modeSummary"');
+    expect(settings).not.toContain("suppressLegacySettingsUi");
+    expect(settings).not.toContain("data-v42-real-settings");
   });
 
   it("keeps connected summary in sync with the real generation config", () => {
-    expect(runtime).toContain("syncConnectedSummary");
-    expect(runtime).toContain("summaryText");
-    expect(runtime).toContain("summaryCount");
-    expect(runtime).toContain("Imagem · ${ratio} · ${resolution}");
+    expect(settings).toContain("syncConnectedSummary");
+    expect(settings).toContain("summaryText");
+    expect(settings).toContain("summaryCount");
+    expect(settings).toContain("Imagem · ${ratio} · ${resolution}");
   });
 
   it("does not leak DNA or Results into Recentes/other empty categories", () => {
@@ -54,8 +55,8 @@ describe("v42 repeated UI regressions", () => {
   it("keeps selector overlay above canvas and prompt cards responsive", () => {
     expect(exposure).toContain("#overlay{z-index:2147482000!important}");
     expect(exposure).not.toContain("#selector{position:relative");
-    expect(runtime).toContain('.node[data-type="prompt"]{height:auto!important;min-height:150px!important}');
-    expect(runtime).toContain("overflow-wrap:anywhere");
+    expect(settings).toContain('.node[data-type="prompt"]{height:auto!important;min-height:150px!important}');
+    expect(settings).toContain("overflow-wrap:anywhere");
     expect(runtime).toContain("withCanonicalDnaMedia");
     expect(exposure).toContain(".nodePreview.v42-real-media::before");
     expect(exposure).toContain("preview.classList.add('v42-real-media')");
