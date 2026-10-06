@@ -5,6 +5,7 @@ import { V42_APPROVED_SOURCE } from "../src/client/canvas-v42/croqui/canonical-s
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
+const generation = fs.readFileSync("src/client/canvas-v42/croqui/generation-runtime.ts", "utf8");
 const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
 const catalog = fs.readFileSync("src/client/canvas-v42/croqui/resource-catalog.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
@@ -41,9 +42,9 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(bridge).toContain("executeCanvasVideoReplication");
     expect(bridge).toContain("coerceV42AnimationConfig");
     expect(bridge).toContain("coerceV42MotionConfig");
-    expect(runtime).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
-    expect(runtime).not.toContain("Vídeo por prompt ainda não está conectado");
-    expect(runtime).toContain("Vídeo precisa de uma fonte.");
+    expect(generation).toContain("runtime.generateVideo({ sourceNodeId: nodeId, snapshot, config })");
+    expect(generation).not.toContain("Vídeo por prompt ainda não está conectado");
+    expect(generation).toContain("Vídeo precisa de uma fonte.");
   });
 
   it("uses a project-scoped Results + DNA resource catalog", () => {
