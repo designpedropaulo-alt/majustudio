@@ -394,7 +394,8 @@ async function extractBestFrameWithFfmpeg(file: File) {
     for (let index = 0; index < candidates.length; index += 1) {
       const value = await ffmpeg.readFile(candidates[index]);
       if (typeof value === "string") continue;
-      const blob = new Blob([value], { type: "image/jpeg" });
+      const bytes = new Uint8Array(value.byteLength); bytes.set(value);
+      const blob = new Blob([bytes.buffer], { type: "image/jpeg" });
       const score = await scoreImageBlob(blob);
       if (!best || score > best.score) best = { name: candidates[index], score, index };
     }
@@ -402,7 +403,8 @@ async function extractBestFrameWithFfmpeg(file: File) {
 
     const value = await ffmpeg.readFile(best.name);
     if (typeof value === "string") throw new Error("frame_ffmpeg_read_failed");
-    const blob = new Blob([value], { type: "image/jpeg" });
+    const bytes = new Uint8Array(value.byteLength); bytes.set(value);
+    const blob = new Blob([bytes.buffer], { type: "image/jpeg" });
 
     for (const name of candidates) {
       await ffmpeg.deleteFile(name).catch(() => undefined);
