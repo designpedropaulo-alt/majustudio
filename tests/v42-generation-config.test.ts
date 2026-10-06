@@ -87,7 +87,7 @@ describe("v42 generation config and credits", () => {
   });
 
   it("exposes writable model config to the connected runtime", () => {
-    const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+    const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
     const adapter = fs.readFileSync("src/client/canvas-v42/croqui/dom-adapter.ts", "utf8");
     expect(exposure).toContain("setCreateConfig(patch)");
     expect(exposure).toContain("setManualConfig(nodeId,patch)");

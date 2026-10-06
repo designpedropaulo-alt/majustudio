@@ -5,7 +5,7 @@ import { V42_APPROVED_SOURCE } from "../src/client/canvas-v42/croqui/canonical-s
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const catalog = fs.readFileSync("src/client/canvas-v42/croqui/resource-catalog.ts", "utf8");
-const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
+const exposure = fs.readFileSync("canonical/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("Canvas v42 croqui-first runtime", () => {
   it("locks the exact approved croqui identity", () => {
