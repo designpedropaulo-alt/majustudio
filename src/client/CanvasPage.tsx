@@ -306,7 +306,7 @@ async function ensureVideoDimensions(video: HTMLVideoElement, timeoutMs = 6_000)
 }
 
 type LazyFfmpeg = {
-  load(options: { coreURL: string; wasmURL: string }): Promise<boolean>;
+  load(options: { coreURL: string; wasmURL: string; classWorkerURL?: string }): Promise<boolean>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
   exec(args: string[]): Promise<number>;
   listDir(path: string): Promise<Array<{ name: string; isDir: boolean }>>;
@@ -323,24 +323,67 @@ async function blobUrlFromRemote(url: string, mimeType: string) {
   return URL.createObjectURL(new Blob([blob], { type: mimeType }));
 }
 
+async function ffmpegClassWorkerUrl() {
+  const base = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm";
+  const [workerResponse, constResponse, errorsResponse] = await Promise.all([
+    fetch(`${base}/worker.js`, { mode: "cors" }),
+    fetch(`${base}/const.js`, { mode: "cors" }),
+    fetch(`${base}/errors.js`, { mode: "cors" }),
+  ]);
+  if (!workerResponse.ok || !constResponse.ok || !errorsResponse.ok) {
+    throw new Error("frame_ffmpeg_worker_asset_failed");
+  }
+
+  const [workerSource, constSource, errorsSource] = await Promise.all([
+    workerResponse.text(),
+    constResponse.text(),
+    errorsResponse.text(),
+  ]);
+  const constURL = URL.createObjectURL(new Blob([constSource], { type: "text/javascript" }));
+  const errorsURL = URL.createObjectURL(new Blob([errorsSource], { type: "text/javascript" }));
+  const patchedWorker = workerSource
+    .replace("./const.js", constURL)
+    .replace("./errors.js", errorsURL);
+  const workerURL = URL.createObjectURL(new Blob([patchedWorker], { type: "text/javascript" }));
+
+  return {
+    workerURL,
+    dispose() {
+      URL.revokeObjectURL(workerURL);
+      URL.revokeObjectURL(constURL);
+      URL.revokeObjectURL(errorsURL);
+    },
+  };
+}
+
 async function getFrameFfmpeg() {
   if (ffmpegFallbackPromise) return ffmpegFallbackPromise;
   ffmpegFallbackPromise = (async () => {
-    const moduleUrl = "https://esm.sh/@ffmpeg/ffmpeg@0.12.15";
-    const ffmpegModule = await import(/* @vite-ignore */ moduleUrl) as {
-      FFmpeg: new () => LazyFfmpeg;
-    };
-    const [coreURL, wasmURL] = await Promise.all([
-      blobUrlFromRemote("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js", "text/javascript"),
-      blobUrlFromRemote("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.wasm", "application/wasm"),
-    ]);
-    const ffmpeg = new ffmpegModule.FFmpeg();
     try {
-      await ffmpeg.load({ coreURL, wasmURL });
-      return ffmpeg;
-    } finally {
-      URL.revokeObjectURL(coreURL);
-      URL.revokeObjectURL(wasmURL);
+      const moduleUrl = "https://esm.sh/@ffmpeg/ffmpeg@0.12.15?bundle";
+      const ffmpegModule = await import(/* @vite-ignore */ moduleUrl) as {
+        FFmpeg: new () => LazyFfmpeg;
+      };
+      const worker = await ffmpegClassWorkerUrl();
+      const [coreURL, wasmURL] = await Promise.all([
+        blobUrlFromRemote("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.js", "text/javascript"),
+        blobUrlFromRemote("https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/ffmpeg-core.wasm", "application/wasm"),
+      ]);
+      const ffmpeg = new ffmpegModule.FFmpeg();
+      try {
+        await ffmpeg.load({ coreURL, wasmURL, classWorkerURL: worker.workerURL });
+        return ffmpeg;
+      } finally {
+        URL.revokeObjectURL(coreURL);
+        URL.revokeObjectURL(wasmURL);
+        // FFmpeg creates the Worker synchronously while loading, so the blob URLs
+        // can be released after load() resolves.
+        worker.dispose();
+      }
+    } catch (error) {
+      ffmpegFallbackPromise = null;
+      const detail = error instanceof Error ? error.message : "unknown";
+      throw new Error(`frame_ffmpeg_bootstrap_failed:${detail}`);
     }
   })();
   return ffmpegFallbackPromise;
@@ -1195,7 +1238,12 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           || code === "frame_invalid_video";
         if (!shouldFallback) throw nativeError;
         dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "analyzing" } });
-        extracted = await extractBestFrameWithFfmpeg(file);
+        try {
+          extracted = await extractBestFrameWithFfmpeg(file);
+        } catch (fallbackError) {
+          const fallbackCode = fallbackError instanceof Error ? fallbackError.message : "frame_ffmpeg_failed";
+          throw new Error(fallbackCode.startsWith("frame_ffmpeg") ? fallbackCode : `frame_ffmpeg_failed:${fallbackCode}`);
+        }
       }
       const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
       // Keep the source video local, like dedicated frame-extractor tools.
