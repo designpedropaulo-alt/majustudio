@@ -64,4 +64,15 @@ describe("v42 repeated UI regressions", () => {
     expect(exposure).toContain("preview.classList.add('v42-real-media')");
     expect(exposure).toContain("z-index:2!important");
   });
+  it("binds global settings before async project loading can fail", () => {
+    const bindIndex = runtime.indexOf("bindRealSettingsControls(api, () => settingsState)");
+    const loadIndex = runtime.indexOf("await runtime.load()");
+    expect(bindIndex).toBeGreaterThan(-1);
+    expect(loadIndex).toBeGreaterThan(-1);
+    expect(bindIndex).toBeLessThan(loadIndex);
+    expect(runtime).toContain("let settingsState: CroquiRuntimeState | null = null");
+    expect(settings).toContain("CroquiRuntimeState | null");
+    expect(settings).toContain("if (state) paintCreditEstimates(croqui, state)");
+  });
+
 });
