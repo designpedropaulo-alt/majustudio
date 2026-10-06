@@ -818,7 +818,7 @@ async function startVideoGeneration(
       preflightId,
       sourceNode.id,
       kind,
-      `workspace:${sourceNode.id}:${index}`,
+      `workspace:${sourceNode.id}:${preflightId}:${index}`,
       JSON.stringify(baseRequest),
       now,
     ).run();
@@ -929,7 +929,7 @@ workspaceGenerationRoutes.post("/projects/:id/workspace-generations", async (c) 
       `INSERT INTO generation_jobs(
         id,project_id,preflight_id,source_node_id,kind,status,idempotency_key,request_json,provider_key,error_code,created_at
       ) VALUES(?1,?2,?3,?4,'image','queued',?5,?6,NULL,NULL,?7)`,
-    ).bind(jobId,projectId,preflightId,sourceNode.id,`workspace:${sourceNode.id}:${index}`,JSON.stringify(request),now).run();
+    ).bind(jobId,projectId,preflightId,sourceNode.id,`workspace:${sourceNode.id}:${preflightId}:${index}`,JSON.stringify(request),now).run();
     jobIds.push(jobId);
 
     try {
