@@ -73,6 +73,16 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).toContain("slice(0, 220)");
   });
 
+  it("extracts nested PoYo error.message and renders generation errors without ellipsis", () => {
+    expect(videoProvider).toContain('typeof payload.error === "object"');
+    expect(videoProvider).toContain("payload.error.message");
+    expect(videoProvider).toContain("nestedDataError");
+    expect(canvasPage).toContain('className="canvasGenerationErrorDetail"');
+    expect(canvasCss).toContain(".canvasGenerationErrorDetail");
+    expect(canvasCss).toContain("overflow-wrap: anywhere");
+    expect(canvasCss).toContain("white-space: normal");
+  });
+
   it("validates Motion media before submit and records safe 400 diagnostics", () => {
     expect(videoProvider).toContain("poyo_motion_image_dimensions_out_of_range");
     expect(videoProvider).toContain("poyo_motion_image_aspect_ratio_out_of_range");
