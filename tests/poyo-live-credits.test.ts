@@ -29,6 +29,17 @@ describe("PoYo live credits backend", () => {
     expect(retryAtFromHeader(null, now)).toBeNull();
   });
 
+  it("keeps the Canvas balance live and refreshes after completed generations", () => {
+    const page = fs.readFileSync("src/client/CanvasPage.tsx", "utf8");
+    expect(page).toContain("refreshProviderCredits");
+    expect(page).toContain('?refresh=1');
+    expect(page).toContain('window.setInterval');
+    expect(page).toContain('window.addEventListener("focus"');
+    expect(page).toContain('document.addEventListener("visibilitychange"');
+    expect(page).toContain('window.setTimeout(() => void refreshProviderCredits(true), 2500)');
+    expect(page).toContain('window.setTimeout(() => void refreshProviderCredits(true), 6000)');
+  });
+
   it("persists 429 cooldown in D1 so Worker restarts cannot hammer the provider", () => {
     const route = fs.readFileSync("src/server/provider-account-routes.ts", "utf8");
     const balanceMigration = fs.readFileSync("migrations/0023_provider_balance_cache.sql", "utf8");

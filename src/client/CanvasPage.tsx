@@ -207,6 +207,22 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const stateRef = useRef(state);
   const [nodeGeometries, setNodeGeometries] = useState<Record<string, NodeGeometry>>({});
 
+  async function refreshProviderCredits(force = false) {
+    setProviderCreditsState("loading");
+    try {
+      const response = await fetch(`/api/provider-account${force ? "?refresh=1" : ""}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("provider_credits_failed");
+      const payload = await response.json() as { credits?: number };
+      if (typeof payload.credits !== "number" || !Number.isFinite(payload.credits)) throw new Error("provider_credits_missing");
+      setProviderCredits(payload.credits);
+      setProviderCreditsState("ready");
+      return payload.credits;
+    } catch {
+      setProviderCreditsState("error");
+      return null;
+    }
+  }
+
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
@@ -293,23 +309,27 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    setProviderCreditsState("loading");
-    void fetch("/api/provider-account", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("provider_credits_failed");
-        return response.json() as Promise<{ credits?: number }>;
-      })
-      .then((payload) => {
-        if (cancelled) return;
-        if (typeof payload.credits !== "number" || !Number.isFinite(payload.credits)) throw new Error("provider_credits_missing");
-        setProviderCredits(payload.credits);
-        setProviderCreditsState("ready");
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setProviderCreditsState("error");
-      });
-    return () => { cancelled = true; };
+    void refreshProviderCredits(false);
+
+    const timer = window.setInterval(() => {
+      if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(true);
+    }, 60_000);
+
+    function onVisible() {
+      if (!cancelled && document.visibilityState === "visible") void refreshProviderCredits(true);
+    }
+    function onFocus() {
+      if (!cancelled) void refreshProviderCredits(true);
+    }
+
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
+    };
   }, []);
 
   useEffect(() => {
@@ -454,6 +474,14 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
               errorCode: failed?.job.errorCode ?? null,
             },
           });
+
+          // Provider billing can settle a moment after a completed generation.
+          // Force-refresh the real balance now, then retry shortly after.
+          void refreshProviderCredits(true);
+          if (!failed) {
+            window.setTimeout(() => void refreshProviderCredits(true), 2500);
+            window.setTimeout(() => void refreshProviderCredits(true), 6000);
+          }
         } else if (statuses.some((status) => status === "running")) {
           dispatch({ type: "patchGenerationNode", id: generation.id, patch: { status: "running", errorCode: null } });
         }
@@ -1115,7 +1143,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           <span className={`canvasSaveStatus ${saveStatus}`}>
             {saveStatus === "saving" ? "Salvando…" : saveStatus === "error" ? "Erro ao salvar" : saveStatus === "saved" ? "Salvo" : ""}
           </span>
-          <div className={`canvasCredits ${providerCreditsState}`} title="Créditos reais do provedor PoYo">
+          <div className={`canvasCredits ${providerCreditsState}`} title={providerCreditsState === "ready" ? "Saldo real atualizado do provedor PoYo" : "Atualizando saldo real do provedor PoYo"}>
             <span>CRÉDITOS</span>
             <strong>{providerCreditsState === "ready" && providerCredits !== null ? formatCredits(providerCredits) : providerCreditsState === "loading" ? "…" : "—"}</strong>
           </div>
