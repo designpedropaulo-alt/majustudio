@@ -81,6 +81,17 @@ function generationLabel(status: WorkspaceGenerationNode["status"]) {
   return "Falhou";
 }
 
+function snapScreenPixel(value: number) {
+  const ratio = Math.max(1, window.devicePixelRatio || 1);
+  return Math.round(value * ratio) / ratio;
+}
+
+function snapWorldPixel(value: number, zoom: number) {
+  const ratio = Math.max(1, window.devicePixelRatio || 1);
+  const safeZoom = zoom || 1;
+  return Math.round(value * safeZoom * ratio) / (safeZoom * ratio);
+}
+
 export function CanvasPage({ project, onBack }: Props) {
   const [state, dispatch] = useReducer(canvasWorkspaceReducer, INITIAL_CANVAS_WORKSPACE_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -448,8 +459,8 @@ export function CanvasPage({ project, onBack }: Props) {
     dispatch({
       type: "moveNode",
       id: drag.id,
-      x: drag.nodeX + (event.clientX - drag.startX) / zoom,
-      y: drag.nodeY + (event.clientY - drag.startY) / zoom,
+      x: snapWorldPixel(drag.nodeX + (event.clientX - drag.startX) / zoom, zoom),
+      y: snapWorldPixel(drag.nodeY + (event.clientY - drag.startY) / zoom, zoom),
     });
   }
 
@@ -475,14 +486,28 @@ export function CanvasPage({ project, onBack }: Props) {
     if (!pan) return;
     dispatch({
       type: "setViewport",
-      x: pan.viewportX + event.clientX - pan.startX,
-      y: pan.viewportY + event.clientY - pan.startY,
+      x: snapScreenPixel(pan.viewportX + event.clientX - pan.startX),
+      y: snapScreenPixel(pan.viewportY + event.clientY - pan.startY),
     });
   }
 
   function endCanvasPan() {
     panRef.current = null;
   }
+
+  const worldX = snapScreenPixel(state.viewport.x);
+  const worldY = snapScreenPixel(state.viewport.y);
+  const isNativeScale = Math.abs(state.viewport.zoom - 1) < 0.0001;
+  const worldStyle = isNativeScale
+    ? {
+        left: worldX,
+        top: worldY,
+        right: -worldX,
+        bottom: -worldY,
+      }
+    : {
+        transform: `translate(${worldX}px, ${worldY}px) scale(${state.viewport.zoom})`,
+      };
 
   return (
     <main className="canvasWorkspace" aria-label={`Canvas do projeto ${project.name}`}>
@@ -513,7 +538,7 @@ export function CanvasPage({ project, onBack }: Props) {
       >
         <div
           className="canvasWorld"
-          style={{ transform: `translate(${state.viewport.x}px, ${state.viewport.y}px) scale(${state.viewport.zoom})` }}
+          style={worldStyle}
         >
           <div className="canvasGrid" aria-hidden="true" />
 
