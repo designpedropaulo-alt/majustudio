@@ -1,39 +1,47 @@
-export type CanvasMode = "image" | "video";
-export type CanvasRatio = "1:1" | "4:5" | "3:4" | "9:16" | "16:9";
-export type CanvasResolution = "1K" | "2K" | "4K";
+import {
+  EMPTY_WORKSPACE_SNAPSHOT,
+  type WorkspaceAssetNode,
+  type WorkspaceDnaNode,
+  type WorkspaceMode,
+  type WorkspaceNode,
+  type WorkspaceRatio,
+  type WorkspaceResolution,
+  type WorkspaceSettings,
+  type WorkspaceSnapshot,
+} from "../shared/workspace";
 
-export type CanvasSettings = {
-  mode: CanvasMode;
-  ratio: CanvasRatio;
-  resolution: CanvasResolution;
-  quantity: 1 | 2 | 3 | 4;
-};
-
-export type CanvasWorkspaceState = {
-  prompt: string;
-  settings: CanvasSettings;
-  viewport: { x: number; y: number; zoom: number };
-};
+export type CanvasMode = WorkspaceMode;
+export type CanvasRatio = WorkspaceRatio;
+export type CanvasResolution = WorkspaceResolution;
+export type CanvasSettings = WorkspaceSettings;
+export type CanvasWorkspaceState = WorkspaceSnapshot;
 
 export type CanvasWorkspaceAction =
+  | { type: "load"; value: WorkspaceSnapshot }
   | { type: "prompt"; value: string }
   | { type: "mode"; value: CanvasMode }
   | { type: "ratio"; value: CanvasRatio }
   | { type: "resolution"; value: CanvasResolution }
   | { type: "quantity"; value: 1 | 2 | 3 | 4 }
   | { type: "zoom"; value: number }
-  | { type: "resetViewport" };
+  | { type: "resetViewport" }
+  | { type: "addAssetNode"; value: WorkspaceAssetNode }
+  | { type: "addDnaNode"; value: WorkspaceDnaNode }
+  | { type: "moveNode"; id: string; x: number; y: number }
+  | { type: "removeNode"; id: string };
 
 export const INITIAL_CANVAS_WORKSPACE_STATE: CanvasWorkspaceState = {
-  prompt: "",
-  settings: { mode: "image", ratio: "1:1", resolution: "2K", quantity: 3 },
-  viewport: { x: 0, y: 0, zoom: 1 },
+  ...EMPTY_WORKSPACE_SNAPSHOT,
+  settings: { ...EMPTY_WORKSPACE_SNAPSHOT.settings },
+  viewport: { ...EMPTY_WORKSPACE_SNAPSHOT.viewport },
+  nodes: [],
 };
 
 export function canvasWorkspaceReducer(
   state: CanvasWorkspaceState,
   action: CanvasWorkspaceAction,
 ): CanvasWorkspaceState {
+  if (action.type === "load") return action.value;
   if (action.type === "prompt") return { ...state, prompt: action.value };
   if (action.type === "mode") return { ...state, settings: { ...state.settings, mode: action.value } };
   if (action.type === "ratio") return { ...state, settings: { ...state.settings, ratio: action.value } };
@@ -43,6 +51,20 @@ export function canvasWorkspaceReducer(
     return { ...state, viewport: { ...state.viewport, zoom: Math.min(2, Math.max(.25, action.value)) } };
   }
   if (action.type === "resetViewport") return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
+  if (action.type === "addAssetNode" || action.type === "addDnaNode") {
+    return { ...state, nodes: [...state.nodes, action.value] };
+  }
+  if (action.type === "moveNode") {
+    return {
+      ...state,
+      nodes: state.nodes.map((node): WorkspaceNode =>
+        node.id === action.id ? { ...node, x: action.x, y: action.y } : node
+      ),
+    };
+  }
+  if (action.type === "removeNode") {
+    return { ...state, nodes: state.nodes.filter((node) => node.id !== action.id) };
+  }
   return state;
 }
 
