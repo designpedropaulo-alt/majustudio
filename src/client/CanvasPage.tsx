@@ -1552,20 +1552,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     dispatch({ type: "patchTikTokNode", id: node.id, patch: { status: "resolving", assetId: null } });
 
     try {
-      const metaResponse = await fetch("/api/tiktok/resolve", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ url }),
-      });
-      const metadata = await metaResponse.json().catch(() => ({})) as {
-        error?: string;
-        name?: string;
-        durationSeconds?: number | null;
-        width?: number | null;
-        height?: number | null;
-      };
-      if (!metaResponse.ok) throw new Error(metadata.error || "tiktok_resolve_failed");
-
+      // Resolve and fetch in one backend request. The previous two-step flow
+      // resolved the same TikTok twice and could be rate-limited between calls.
       const videoResponse = await fetch("/api/tiktok/video", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1575,6 +1563,22 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         const failed = await videoResponse.json().catch(() => ({})) as { error?: string };
         throw new Error(failed.error || "tiktok_download_failed");
       }
+
+      const numberHeader = (name: string) => {
+        const value = Number(videoResponse.headers.get(name) || "");
+        return Number.isFinite(value) && value > 0 ? value : null;
+      };
+      const encodedTitle = videoResponse.headers.get("x-majustudio-title");
+      let resolvedName = "TikTok";
+      if (encodedTitle) {
+        try { resolvedName = decodeURIComponent(encodedTitle); } catch { resolvedName = encodedTitle; }
+      }
+      const metadata = {
+        name: resolvedName,
+        durationSeconds: numberHeader("x-majustudio-duration"),
+        width: numberHeader("x-majustudio-width"),
+        height: numberHeader("x-majustudio-height"),
+      };
 
       let blob = await videoResponse.blob();
       let extension = "mp4";
