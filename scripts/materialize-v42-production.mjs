@@ -81,7 +81,7 @@ for (const target of runtimeOwnedOnclickTargets) {
 
 function replaceCanonicalHandler(name, pattern, replacement) {
   const matches = html.match(pattern) ?? [];
-  if (matches.length !== 1) throw new Error(\`v42_\${name}_match_count:\${matches.length}\`);
+  if (matches.length !== 1) throw new Error("v42_" + name + "_match_count:" + matches.length);
   html = html.replace(pattern, replacement);
 }
 
@@ -105,19 +105,19 @@ replaceCanonicalHandler(
 
 replaceCanonicalHandler(
   "legacy_multiref_remove_handler",
-  /preview\.querySelectorAll\('\.multiRefGroupRemove'\)\.forEach\(btn=>\{[\s\S]{0,700}?showToast\(\`Referência removida · \$\{refs\.length\}\`\);[\s\S]{0,80}?\}\);/g,
+  /preview\.querySelectorAll\('\.multiRefGroupRemove'\)\.forEach\(btn=>\{[\s\S]{0,700}?showToast\(`Referência removida · \$\{refs\.length\}`\);[\s\S]{0,80}?\}\);/g,
   "preview.querySelectorAll('.multiRefGroupRemove').forEach(btn=>{ btn.addEventListener('pointerdown',e=>e.stopPropagation()); btn.addEventListener('click',()=>{}); });",
 );
 
 replaceCanonicalHandler(
   "legacy_multiref_add_handler",
-  /const addCard=preview\.querySelector\('\.multiRefGroupAddCard'\);[\s\S]{0,600}?showToast\(\`Referência adicionada · \$\{refs\.length\}\`\);[\s\S]{0,80}?\}\);/g,
+  /const addCard=preview\.querySelector\('\.multiRefGroupAddCard'\);[\s\S]{0,600}?showToast\(`Referência adicionada · \$\{refs\.length\}`\);[\s\S]{0,80}?\}\);/g,
   "const addCard=preview.querySelector('.multiRefGroupAddCard'); addCard?.addEventListener('pointerdown',e=>e.stopPropagation()); addCard?.addEventListener('click',()=>{});",
 );
 
 replaceCanonicalHandler(
   "legacy_multiref_preview_handler",
-  /node\.querySelector\('\.nodePreview'\)\?\.addEventListener\('click',e=>\{[\s\S]{0,700}?showToast\(\`Referência adicionada · \$\{refs\.length\}\`\);[\s\S]{0,120}?\}\s*\}\);/g,
+  /node\.querySelector\('\.nodePreview'\)\?\.addEventListener\('click',e=>\{[\s\S]{0,700}?showToast\(`Referência adicionada · \$\{refs\.length\}`\);[\s\S]{0,120}?\}\s*\}\);/g,
   "node.querySelector('.nodePreview')?.addEventListener('click',()=>{});",
 );
 
