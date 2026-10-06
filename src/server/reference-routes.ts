@@ -150,7 +150,15 @@ referenceRoutes.post("/references", async (c) => {
   const duplicate = profileUrl
     ? await c.env.DB.prepare("SELECT id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at FROM reference_profiles WHERE profile_url=?1 LIMIT 1").bind(profileUrl).first<ProfileRow>()
     : null;
-  if (duplicate) return c.json({ reference: profileDto(duplicate), duplicate:true },200);
+  if (duplicate) {
+    if (metadata) {
+      const now = new Date().toISOString();
+      await c.env.DB.prepare("UPDATE reference_profiles SET name=?1,handle=?2,avatar_url=?3,bio=?4,followers_count=?5,metadata_status='fetched',updated_at=?6 WHERE id=?7")
+        .bind(enrichedName,enrichedHandle,avatarUrl,bio,followersCount,now,duplicate.id).run();
+      return c.json({ reference: profileDto({ ...duplicate, name:enrichedName!, handle:enrichedHandle, avatar_url:avatarUrl, bio, followers_count:followersCount, metadata_status:"fetched", updated_at:now }), duplicate:true, enriched:true },200);
+    }
+    return c.json({ reference: profileDto(duplicate), duplicate:true, enriched:false },200);
+  }
 
   const id=crypto.randomUUID(), now=new Date().toISOString();
   await c.env.DB.prepare("INSERT INTO reference_profiles(id,name,handle,platform,category,profile_url,avatar_url,bio,followers_count,metadata_status,favorite,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,0,?11,?11)").bind(id,enrichedName,enrichedHandle,p,category,profileUrl,avatarUrl,bio,followersCount,metadataStatus,now).run();
