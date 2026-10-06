@@ -267,6 +267,30 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     };
   }, [hasVideoSource, sourceVideoDuration, state.settings]);
 
+  function generationCost(kind: "image" | "video") {
+    const quantity = state.settings.quantity;
+    if (kind === "image") {
+      const perOutput = estimatedImageCredits({
+        quality: state.settings.image.quality,
+        resolution: state.settings.resolution,
+      });
+      return { total: perOutput * quantity, perOutput, message: null as string | null };
+    }
+    if (hasVideoSource) {
+      if (!sourceVideoDuration) {
+        return { total: null, perOutput: null, message: "Conecte um vídeo com duração conhecida para calcular o custo." };
+      }
+      const perOutput = estimatedMotionCredits(sourceVideoDuration, state.settings.video.motionResolution);
+      return { total: perOutput * quantity, perOutput, message: null };
+    }
+    const perOutput = estimatedImageAnimationCredits({
+      model: state.settings.video.model,
+      resolution: state.settings.video.resolution,
+      durationSeconds: state.settings.video.durationSeconds,
+    });
+    return { total: perOutput * quantity, perOutput, message: null };
+  }
+
   useEffect(() => {
     let cancelled = false;
     setProviderCreditsState("loading");
@@ -1358,19 +1382,24 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                               </div>
                               <div className="canvasNodeInlineRow">
                                 <span>Qualidade</span>
-                                <div className="canvasNodeInlineSegments">
-                                  {IMAGE_QUALITIES.map((quality) => (
-                                    <button key={quality} type="button" className={state.settings.image.quality === quality ? "active" : ""} onClick={() => dispatch({ type: "imageQuality", value: quality })}>
-                                      {quality === "xhigh" ? "XHigh" : quality === "max" ? "Max" : quality[0].toUpperCase() + quality.slice(1)}
-                                    </button>
+                                <div className="canvasNodeInlineSegments canvasNodeInlineQuality">
+                                  {IMAGE_RESOLUTIONS.map((resolution) => (
+                                    <button key={resolution} type="button" className={state.settings.resolution === resolution ? "active" : ""} onClick={() => dispatch({ type: "resolution", value: resolution })}>{resolution}</button>
                                   ))}
                                 </div>
                               </div>
                               <div className="canvasNodeInlineRow">
-                                <span>Proporção</span>
-                                <div className="canvasNodeInlineRatios">
-                                  {IMAGE_ASPECT_RATIOS.map((ratio) => (
-                                    <button key={ratio} type="button" className={state.settings.ratio === ratio ? "active" : ""} onClick={() => dispatch({ type: "ratio", value: ratio })}>{ratio}</button>
+                                <span>Formato</span>
+                                <div className="canvasNodeInlineSegments canvasNodeInlineFormat">
+                                  <button type="button" className={state.settings.ratio === "9:16" ? "active" : ""} onClick={() => dispatch({ type: "ratio", value: "9:16" })}>Story · 9:16</button>
+                                  <button type="button" className={state.settings.ratio === "4:5" ? "active" : ""} onClick={() => dispatch({ type: "ratio", value: "4:5" })}>Feed · 4:5</button>
+                                </div>
+                              </div>
+                              <div className="canvasNodeInlineRow">
+                                <span>Quantidade</span>
+                                <div className="canvasNodeInlineSegments canvasNodeInlineQuantity">
+                                  {([1, 2, 3, 4] as const).map((quantity) => (
+                                    <button key={quantity} type="button" className={state.settings.quantity === quantity ? "active" : ""} onClick={() => dispatch({ type: "quantity", value: quantity })}>{quantity}</button>
                                   ))}
                                 </div>
                               </div>
@@ -1430,6 +1459,14 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                                   ))}
                                 </div>
                               </div>
+                              <div className="canvasNodeInlineRow">
+                                <span>Quantidade</span>
+                                <div className="canvasNodeInlineSegments canvasNodeInlineQuantity">
+                                  {([1, 2, 3, 4] as const).map((quantity) => (
+                                    <button key={quantity} type="button" className={state.settings.quantity === quantity ? "active" : ""} onClick={() => dispatch({ type: "quantity", value: quantity })}>{quantity}</button>
+                                  ))}
+                                </div>
+                              </div>
                             </>
                           )}
                         </div>
@@ -1438,7 +1475,22 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                           type="button"
                           disabled={!node.prompt.trim() || generationSubmitting}
                           onClick={() => void runDraftGeneration(node)}
-                        >{generationSubmitting ? "Iniciando…" : node.generationKind === "video" ? "Gerar vídeo" : "Gerar imagem"}</button>
+                        >{generationSubmitting ? "Iniciando…" : node.generationKind === "video" ? "Gerar vídeo" : state.settings.quantity > 1 ? "Gerar imagens" : "Gerar imagem"}</button>
+                        {(() => {
+                          const cost = generationCost(node.generationKind);
+                          return (
+                            <div className="canvasNodeCost">
+                              <div>
+                                <span>Custo estimado</span>
+                                <strong>{cost.total == null ? "—" : `${formatCredits(cost.total)} créditos`}</strong>
+                              </div>
+                              <div>
+                                <strong>{state.settings.quantity} {state.settings.quantity === 1 ? "saída" : "saídas"}</strong>
+                                <small>{cost.perOutput == null ? cost.message : `${formatCredits(cost.perOutput)} créditos cada`}</small>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </>
                     ) : (
                       <>
@@ -1472,6 +1524,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   </div>
                 )}
 
+                {node.type !== "generation" && (
                 <div className="canvasNodeLabel">
                   <strong>
                     {node.type === "generation" ? "Criação"
@@ -1493,6 +1546,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         : "Resultado salvo na Biblioteca"}
                   </small>
                 </div>
+                )}
               </article>
             );
           })}
