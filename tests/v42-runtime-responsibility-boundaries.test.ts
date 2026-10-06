@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
 const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
+const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-runtime.ts", "utf8");
+const chrome = fs.readFileSync("src/client/canvas-v42/croqui/project-chrome.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("v42 runtime responsibility boundaries", () => {
@@ -16,6 +18,18 @@ describe("v42 runtime responsibility boundaries", () => {
     expect(runtime).not.toContain("v42CanonicalModelMenu");
     expect(settings).toContain("function openCanonicalSettings");
     expect(settings).toContain("function installResponsiveRuntimeStyles");
+  });
+
+  it("keeps persistence and chrome out of connected runtime orchestration", () => {
+    expect(runtime).toContain('from "./persistence-runtime"');
+    expect(runtime).toContain('from "./project-chrome"');
+    expect(runtime).not.toContain('console.error("v42 autosave", error)');
+    expect(runtime).not.toContain('fetch("/api/provider-account"');
+    expect(runtime).not.toContain('localStorage.setItem(NAVIGATION_KEY');
+    expect(persistence).toContain('console.error("v42 autosave", error)');
+    expect(persistence).toContain("majustudio:v42-config-change");
+    expect(chrome).toContain('fetch("/api/provider-account", { cache: "no-store" })');
+    expect(chrome).toContain("majustudio:v42-back");
   });
 
   it("limits runtime exposure to canonical adapter overrides, not business click handlers", () => {
