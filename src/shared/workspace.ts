@@ -111,6 +111,18 @@ export type WorkspaceDnaNode = {
   identityBoardAssetId: string | null;
 };
 
+export type WorkspaceFrameNode = {
+  id: string;
+  type: "frame";
+  x: number;
+  y: number;
+  sourceAssetId: string | null;
+  frameAssetId: string | null;
+  sourceName: string;
+  timestampSeconds: number | null;
+  status: "empty" | "analyzing" | "ready" | "failed";
+};
+
 export type WorkspaceGenerationNode = {
   id: string;
   type: "generation";
@@ -142,6 +154,7 @@ export type WorkspaceNode =
   | WorkspaceTextNode
   | WorkspaceReferenceGroupNode
   | WorkspaceDnaNode
+  | WorkspaceFrameNode
   | WorkspaceGenerationNode
   | WorkspaceResultNode;
 
@@ -364,6 +377,35 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
         profileId: "maju",
         name: "MAJU",
         identityBoardAssetId: board,
+      });
+      continue;
+    }
+
+    if (nodeSource.type === "frame") {
+      const sourceAssetId = nodeSource.sourceAssetId === null ? null : cleanId(nodeSource.sourceAssetId);
+      const frameAssetId = nodeSource.frameAssetId === null ? null : cleanId(nodeSource.frameAssetId);
+      const sourceName = cleanName(nodeSource.sourceName) ?? "Frame";
+      const timestampSeconds = nodeSource.timestampSeconds === null || nodeSource.timestampSeconds === undefined
+        ? null
+        : typeof nodeSource.timestampSeconds === "number" && Number.isFinite(nodeSource.timestampSeconds) && nodeSource.timestampSeconds >= 0
+          ? nodeSource.timestampSeconds
+          : null;
+      const status = nodeSource.status === "empty" || nodeSource.status === "analyzing" || nodeSource.status === "ready" || nodeSource.status === "failed"
+        ? nodeSource.status
+        : null;
+      if (nodeSource.sourceAssetId !== null && !sourceAssetId) return null;
+      if (nodeSource.frameAssetId !== null && !frameAssetId) return null;
+      if (!status) return null;
+      nodes.push({
+        id,
+        type: "frame",
+        x: nodeX,
+        y: nodeY,
+        sourceAssetId,
+        frameAssetId,
+        sourceName,
+        timestampSeconds,
+        status,
       });
       continue;
     }
