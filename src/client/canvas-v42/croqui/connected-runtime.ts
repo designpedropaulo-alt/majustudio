@@ -1,13 +1,11 @@
-import type { V42BoardSnapshot, V42Result } from "../canvas-v42-adapter";
 import { v42GenerationCount } from "../v42-generation-config";
 import { V42CroquiRuntimeBridge, type CroquiRuntimeState } from "./runtime-bridge";
 import { bindProviderCredits, bindProjectChrome } from "./project-chrome";
 import { bindRuntimePersistence } from "./persistence-runtime";
 import { bindRealSettingsControls, hydratePersistedGenerationConfigs, paintCreditEstimates } from "./settings-runtime";
 import { hydrateCroqui, readCroquiSnapshot, type CroquiApi, type CroquiAsset } from "./dom-adapter";
+import { bindResourceInteractions } from "./resource-interactions";
 import { buildCroquiResourceCatalog } from "./resource-catalog";
-import { addResourceToSnapshot, attachResourceToPrompt } from "./resource-actions";
-import type { V42UploadedAsset } from "../canvas-v42-upload";
 
 const params = new URLSearchParams(window.location.search);
 const projectId = (params.get("projectId") ?? "").trim();
@@ -43,29 +41,6 @@ function renderRealResources(croqui: CroquiApi, assets: CroquiAsset[]) {
   croqui.setAssets(assets);
   if (!assets.length) clearResourcePanel("Nenhum recurso real disponível");
   else setResourcePanelAvailability(true);
-}
-
-function uploadedAssetForCanvas(asset: V42UploadedAsset): CroquiAsset {
-  return {
-    id: `upload:${asset.assetId}`,
-    assetId: asset.assetId,
-    name: asset.name,
-    type: asset.mediaKind,
-    mediaKind: asset.mediaKind,
-    cat: "resultados",
-    cats: ["resultados"],
-    origin: "Upload direto",
-    cls: "upload",
-    url: asset.assetUrl,
-    source: "library",
-    sourceType: "upload",
-  };
-}
-
-function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | null {
-  const node = snapshot.nodes.find((candidate) => candidate.id === nodeId);
-  if (!node?.results.length) return null;
-  return node.results[node.activeResultIndex] ?? node.results.at(-1) ?? null;
 }
 
 function withCanonicalDnaMedia(state: CroquiRuntimeState) {
@@ -132,42 +107,6 @@ async function start() {
     setState: (next) => { state = next; },
     scheduleCreditPaint,
   });
-
-  document.getElementById("openCanvas")?.addEventListener("click", async (event) => {
-    event.preventDefault();
-    
-    const selected = api.getSelectedAsset();
-    if (!selected) return api.showToast("Selecione um recurso");
-    try {
-      const current = readCroquiSnapshot(api, state.snapshot);
-      const prepared = addResourceToSnapshot(current, selected);
-      state = await runtime.saveSnapshot(prepared.snapshot);
-      refresh();
-      document.getElementById("closeSel")?.click();
-      api.showToast(selected.type === "dna" ? "DNA adicionado ao Canvas" : "Recurso adicionado ao Canvas");
-    } catch (error) {
-      console.error("v42 open resource", error);
-      api.showToast("Não foi possível adicionar o recurso");
-    }
-  }, true);
-
-  document.getElementById("addPrompt")?.addEventListener("click", async (event) => {
-    event.preventDefault();
-    
-    const selected = api.getSelectedAsset();
-    if (!selected) return api.showToast("Selecione um recurso");
-    try {
-      const current = readCroquiSnapshot(api, state.snapshot);
-      const prepared = attachResourceToPrompt(current, selected, api.getActiveManualNodeId());
-      state = await runtime.saveSnapshot(prepared.snapshot);
-      refresh();
-      document.getElementById("closeSel")?.click();
-      api.showToast(selected.type === "dna" ? "DNA conectado ao prompt" : "Referência conectada ao prompt");
-    } catch (error) {
-      console.error("v42 attach resource", error);
-      api.showToast("Não foi possível conectar o recurso");
-    }
-  }, true);
 
   document.getElementById("send")?.addEventListener("click", async (event) => {
     event.preventDefault();
@@ -262,177 +201,15 @@ async function start() {
     }
   }, true);
 
-  const palettePicker = document.createElement("input");
-  palettePicker.type = "file";
-  palettePicker.accept = "image/*,video/*";
-  palettePicker.multiple = true;
-  palettePicker.hidden = true;
-  document.body.appendChild(palettePicker);
-  document.getElementById("uploadBtn")?.addEventListener("click", (event) => {
-    event.preventDefault();
-    
-    palettePicker.click();
-  }, true);
-  palettePicker.addEventListener("change", async () => {
-    const files = [...(palettePicker.files ?? [])];
-    palettePicker.value = "";
-    if (!files.length) return;
-    try {
-      const uploaded = await runtime.upload(files);
-      let snapshot = readCroquiSnapshot(api, state.snapshot);
-      uploaded.forEach((asset, index) => {
-        const prepared = addResourceToSnapshot(
-          snapshot,
-          uploadedAssetForCanvas(asset),
-          { x: 120 + index * 34, y: 100 + index * 28 },
-        );
-        snapshot = prepared.snapshot;
-      });
-      state = await runtime.saveSnapshot(snapshot);
-      state = await runtime.refreshResources();
-      refresh();
-      scheduleCreditPaint();
-      document.getElementById("closeSel")?.click();
-      api.showToast(`${uploaded.length} arquivo(s) adicionado(s) ao Canvas`);
-    } catch (error) {
-      console.error("v42 upload", error);
-      api.showToast("Falha no upload");
-    }
+  bindResourceInteractions({
+    croqui: api,
+    runtime,
+    getState: () => state,
+    setState: (next) => { state = next; },
+    refresh,
+    scheduleCreditPaint,
   });
 
-  const nodePicker = document.createElement("input");
-  nodePicker.type = "file";
-  nodePicker.hidden = true;
-  document.body.appendChild(nodePicker);
-  let nodeUploadTarget: { id: string; mode: "upload" | "refs" } | null = null;
-
-  document.addEventListener("click", async (event) => {
-    const target = event.target as Element | null;
-    const node = target?.closest<HTMLElement>(".node");
-    if (!node) return;
-    const type = node.dataset.type;
-
-    if (type === "multiref") {
-      const removeButton = target?.closest<HTMLButtonElement>(".multiRefGroupRemove");
-      if (removeButton) {
-        event.preventDefault();
-        const index = Number(removeButton.dataset.index);
-        if (!Number.isInteger(index) || index < 0) return;
-        try {
-          let snapshot = readCroquiSnapshot(api, state.snapshot);
-          let removed = false;
-          snapshot = {
-            ...snapshot,
-            nodes: snapshot.nodes.map((candidate) => {
-              if (candidate.id !== node.id || index >= candidate.refs.length) return candidate;
-              removed = true;
-              return { ...candidate, refs: candidate.refs.filter((_, refIndex) => refIndex !== index) };
-            }),
-          };
-          if (!removed) return;
-          state = await runtime.saveSnapshot(snapshot);
-          refresh();
-          api.showToast("Referência removida");
-        } catch (error) {
-          console.error("v42 reference remove", error);
-          api.showToast("Falha ao remover referência");
-        }
-        return;
-      }
-    }
-
-    const snapshotNode = state.snapshot.nodes.find((candidate) => candidate.id === node.id);
-    const hasRefs = Boolean(snapshotNode?.refs.length);
-    const explicitRefAdd = Boolean(target?.closest(".multiRefGroupAddCard,.multiRefFloatingAdd,.multiRefAddSolo"));
-    const emptyRefPreview = !hasRefs && Boolean(target?.closest(".nodePreview"));
-    const isRefTrigger = type === "multiref" && (explicitRefAdd || emptyRefPreview);
-    const isUploadTrigger = type === "upload" && Boolean(target?.closest(".nodePreview"));
-    if (!isRefTrigger && !isUploadTrigger) return;
-    event.preventDefault();
-    nodeUploadTarget = { id: node.id, mode: isRefTrigger ? "refs" : "upload" };
-    nodePicker.accept = isRefTrigger ? "image/*" : "image/*,video/*";
-    nodePicker.multiple = isRefTrigger;
-    nodePicker.click();
-  });
-
-  nodePicker.addEventListener("change", async () => {
-    const target = nodeUploadTarget;
-    const files = [...(nodePicker.files ?? [])];
-    nodePicker.value = "";
-    nodeUploadTarget = null;
-    if (!target || !files.length) return;
-    try {
-      const uploaded = await runtime.upload(files);
-      let snapshot = readCroquiSnapshot(api, state.snapshot);
-      snapshot = {
-        ...snapshot,
-        nodes: snapshot.nodes.map((node) => {
-          if (node.id !== target.id) return node;
-          if (target.mode === "refs") {
-            const existing = new Set(node.refs.map((ref) => ref.assetId));
-            return {
-              ...node,
-              refs: [...node.refs, ...uploaded
-                .filter((asset) => asset.mediaKind === "image" && !existing.has(asset.assetId))
-                .map((asset) => ({ id: asset.id, assetId: asset.assetId, assetUrl: asset.assetUrl }))],
-            };
-          }
-          const asset = uploaded[0];
-          return asset ? {
-            ...node,
-            results: [{ id: asset.id, assetId: asset.assetId, assetUrl: asset.assetUrl, mediaKind: asset.mediaKind }],
-            activeResultIndex: 0,
-          } : node;
-        }),
-      };
-      state = await runtime.saveSnapshot(snapshot);
-      state = await runtime.refreshResources();
-      refresh();
-      api.showToast(target.mode === "refs" ? "Referências adicionadas" : "Upload adicionado ao node");
-    } catch (error) {
-      console.error("v42 node upload", error);
-      api.showToast("Falha no upload");
-    }
-  });
-
-  document.addEventListener("click", async (event) => {
-    const button = (event.target as Element | null)?.closest<HTMLButtonElement>("[data-menu],[data-tool]");
-    if (!button) return;
-    const action = button.dataset.menu ?? button.dataset.tool;
-    if (!action || action === "menu") return;
-    const node = button.closest<HTMLElement>(".node");
-    if (!node) return;
-    const result = activeResult(state.snapshot, node.id);
-    if (!result) return;
-    event.preventDefault();
-    try {
-      if (action === "favorite") {
-        if (result.assetId) state = await runtime.favorite(result.assetId, true);
-        api.showToast("Favoritado");
-        return;
-      }
-      if (action === "download") {
-        if (result.assetUrl) {
-          const link = document.createElement("a");
-          link.href = result.assetUrl;
-          link.download = "";
-          link.click();
-        }
-        return;
-      }
-      const mapped = action === "reuse" ? "variation" : action === "addPrompt" ? "reference" : action === "animate" ? "animate" : null;
-      if (!mapped) {
-        api.showToast("Ação ainda não conectada");
-        return;
-      }
-      state = await runtime.actOnResult(result, mapped);
-      refresh();
-      api.showToast(mapped === "variation" ? "Variação preparada" : mapped === "reference" ? "Incluído no comando" : "Animação preparada");
-    } catch (error) {
-      console.error("v42 result action", error);
-      api.showToast("Ação não concluída");
-    }
-  });
 }
 
 void start();

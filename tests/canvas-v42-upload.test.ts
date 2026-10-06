@@ -115,10 +115,12 @@ describe("Canvas v42 real uploads", () => {
   it("wires uploads only through the production croqui runtime", () => {
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
     const connected = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
     expect(bridge).toContain("uploadV42Files(files)");
-    expect(connected).toContain("runtime.upload(files)");
-    expect(connected).toContain("uploadedAssetForCanvas");
-    expect(connected).toContain("addResourceToSnapshot(");
-    expect(connected).toContain("arquivo(s) adicionado(s) ao Canvas");
+    expect(connected).toContain("bindResourceInteractions");
+    expect(interactions).toContain("runtime.upload(files)");
+    expect(interactions).toContain("uploadedAssetForCanvas");
+    expect(interactions).toContain("addResourceToSnapshot(");
+    expect(interactions).toContain("arquivo(s) adicionado(s) ao Canvas");
   });
 });

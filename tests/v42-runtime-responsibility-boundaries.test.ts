@@ -5,6 +5,7 @@ const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.
 const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
 const persistence = fs.readFileSync("src/client/canvas-v42/croqui/persistence-runtime.ts", "utf8");
 const chrome = fs.readFileSync("src/client/canvas-v42/croqui/project-chrome.ts", "utf8");
+const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
 describe("v42 runtime responsibility boundaries", () => {
@@ -30,6 +31,17 @@ describe("v42 runtime responsibility boundaries", () => {
     expect(persistence).toContain("majustudio:v42-config-change");
     expect(chrome).toContain('fetch("/api/provider-account", { cache: "no-store" })');
     expect(chrome).toContain("majustudio:v42-back");
+  });
+
+  it("keeps resource business actions out of connected runtime orchestration", () => {
+    expect(runtime).toContain('from "./resource-interactions"');
+    expect(runtime).toContain("bindResourceInteractions");
+    expect(runtime).not.toContain("uploadedAssetForCanvas");
+    expect(runtime).not.toContain("multiRefGroupRemove");
+    expect(runtime).not.toContain('"[data-menu],[data-tool]"');
+    expect(interactions).toContain("uploadedAssetForCanvas");
+    expect(interactions).toContain("multiRefGroupRemove");
+    expect(interactions).toContain('"[data-menu],[data-tool]"');
   });
 
   it("limits runtime exposure to canonical adapter overrides, not business click handlers", () => {
