@@ -82,6 +82,11 @@ describe("Canvas node system v2", () => {
     expect(css).toContain("grid-template-columns: 65px minmax(0,1fr) !important");
   });
 
+  it("closes the generation model dropdown with Escape", () => {
+    expect(page).toContain('if (event.key === "Escape")');
+    expect(page).toContain("setNodeModelMenuOpenId(null)");
+  });
+
   it("supports compact inline generation controls and live drag connections", () => {
     expect(page).toContain("beginConnectionDrag");
     expect(page).toContain("moveConnectionDrag");
