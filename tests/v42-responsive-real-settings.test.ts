@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const runtime = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
 
 describe("v42 responsive canonical settings", () => {
   it("reuses the approved Studio settings language with provider-backed controls", () => {

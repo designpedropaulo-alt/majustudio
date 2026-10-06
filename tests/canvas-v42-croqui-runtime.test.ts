@@ -4,6 +4,7 @@ import { V42_APPROVED_SOURCE } from "../src/client/canvas-v42/croqui/canonical-s
 
 const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
 const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const settings = fs.readFileSync("src/client/canvas-v42/croqui/settings-runtime.ts", "utf8");
 const catalog = fs.readFileSync("src/client/canvas-v42/croqui/resource-catalog.ts", "utf8");
 const exposure = fs.readFileSync("public/v42-approved/runtime-exposure.js.txt", "utf8");
 
@@ -64,11 +65,11 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(exposure).toContain("child.style.visibility=visible?'':'hidden'");
     expect(exposure).toContain("clearResourceSelection(message='')");
     expect(runtime).not.toContain('name: "DNA MAJU canônico"');
-    expect(runtime).toContain("installResponsiveRuntimeStyles");
-    expect(runtime).toContain("@media (max-width:760px)");
-    expect(runtime).toContain("overflow-wrap:anywhere");
-    expect(runtime).toContain("text-overflow:ellipsis");
-    expect(runtime).toContain("openCanonicalSettings");
-    expect(runtime).toContain('button.id === "modeSummary"');
+    expect(settings).toContain("installResponsiveRuntimeStyles");
+    expect(settings).toContain("@media (max-width:760px)");
+    expect(settings).toContain("overflow-wrap:anywhere");
+    expect(settings).toContain("text-overflow:ellipsis");
+    expect(settings).toContain("openCanonicalSettings");
+    expect(settings).toContain('button.id === "modeSummary"');
   });
 });
