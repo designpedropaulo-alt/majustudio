@@ -3,7 +3,6 @@ import type { DnaProfile } from "../shared/dna";
 import {
   IMAGE_ANIMATION_ASPECT_RATIOS,
   IMAGE_ANIMATION_MODELS,
-  defaultAnimationResolution,
   estimatedImageAnimationCredits,
   imageAnimationModelLabel,
   maxAnimationDuration,
