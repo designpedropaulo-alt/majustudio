@@ -203,10 +203,15 @@ export async function submitWorkspaceVideo(
         };
   }
 
+  const callbackOrigin = new URL(imageUrl).origin;
   const response = await fetch(`${providerBase(env)}/api/generate/submit`, {
     method: "POST",
     headers: providerHeaders(env),
-    body: JSON.stringify({ model, input }),
+    body: JSON.stringify({
+      model,
+      callback_url: `${callbackOrigin}/provider-callback/poyo`,
+      input,
+    }),
   });
   if (!response.ok) {
     const detail = (await response.text().catch(() => ""))
