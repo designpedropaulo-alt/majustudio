@@ -15,6 +15,9 @@ import {
   IMAGE_QUALITIES,
   IMAGE_RESOLUTIONS,
   estimatedImageCredits,
+  imageModelSupportsAutoRatio,
+  imageModelSupportsQuality,
+  imageModelSupportsResolution,
   type ImageModel,
 } from "../shared/image-generation-config";
 import type { LibraryAsset } from "../shared/library";
@@ -202,7 +205,10 @@ function keepWorkspaceVisible(snapshot: WorkspaceSnapshot) {
 }
 
 function imageModelLabel(model: ImageModel) {
-  return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
+  if (model === "gpt-image-2.5-sunburst") return "GPT Image 2.5 · Sunburst";
+  if (model === "nano-banana-pro") return "Nano Banana Pro";
+  if (model === "flux-2-pro") return "FLUX.2 Pro";
+  return "GPT Image 2.5 · Flare";
 }
 
 function ratioGlyph(value: string) {
@@ -1009,6 +1015,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     if (state.settings.mode === "image") {
       return {
         credits: estimatedImageCredits({
+          model: state.settings.image.model,
           quality: state.settings.image.quality,
           resolution: state.settings.resolution,
         }) * quantity,
@@ -1038,6 +1045,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     const quantity = state.settings.quantity;
     if (kind === "image") {
       const perOutput = estimatedImageCredits({
+        model: state.settings.image.model,
         quality: state.settings.image.quality,
         resolution: state.settings.resolution,
       });
@@ -3365,6 +3373,12 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                             {IMAGE_MODELS.map((model) => (
                               <button key={model} type="button" className={state.settings.image.model === model ? "active" : ""} onClick={() => {
                                 dispatch({ type: "imageModel", value: model });
+                                if (!imageModelSupportsResolution(model, state.settings.resolution)) {
+                                  dispatch({ type: "resolution", value: "2K" });
+                                }
+                                if (!imageModelSupportsAutoRatio(model) && state.settings.ratio === "auto") {
+                                  dispatch({ type: "ratio", value: "1:1" });
+                                }
                                 setModelMenuOpen(null);
                               }}>{imageModelLabel(model)}</button>
                             ))}
@@ -3373,16 +3387,18 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       </div>
                     </div>
 
-                    <div className="canvasSettingGroup">
-                      <span>Qualidade</span>
-                      <div className="canvasSegmented canvasSegmentedThree">
-                        {IMAGE_QUALITIES.map((quality) => (
-                          <button key={quality} className={state.settings.image.quality === quality ? "active" : ""} type="button" onClick={() => dispatch({ type: "imageQuality", value: quality })}>
-                            {quality === "xhigh" ? "XHigh" : quality === "max" ? "Max" : quality[0].toUpperCase() + quality.slice(1)}
-                          </button>
-                        ))}
+                    {imageModelSupportsQuality(state.settings.image.model) && (
+                      <div className="canvasSettingGroup">
+                        <span>Qualidade</span>
+                        <div className="canvasSegmented canvasSegmentedThree">
+                          {IMAGE_QUALITIES.map((quality) => (
+                            <button key={quality} className={state.settings.image.quality === quality ? "active" : ""} type="button" onClick={() => dispatch({ type: "imageQuality", value: quality })}>
+                              {quality === "xhigh" ? "XHigh" : quality === "max" ? "Max" : quality[0].toUpperCase() + quality.slice(1)}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div className="canvasSettingGroup">
                       <span>Proporção</span>
@@ -3390,7 +3406,13 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         {IMAGE_ASPECT_RATIOS.map((ratio) => {
                           const glyph = ratioGlyph(ratio);
                           return (
-                            <button key={ratio} className={state.settings.ratio === ratio ? "active" : ""} type="button" onClick={() => dispatch({ type: "ratio", value: ratio })}>
+                            <button
+                              key={ratio}
+                              className={state.settings.ratio === ratio ? "active" : ""}
+                              type="button"
+                              disabled={ratio === "auto" && !imageModelSupportsAutoRatio(state.settings.image.model)}
+                              onClick={() => dispatch({ type: "ratio", value: ratio })}
+                            >
                               <i style={{ width: glyph.width, height: glyph.height }} />
                               <b>{ratio}</b>
                             </button>
@@ -3403,7 +3425,13 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       <span>Resolução</span>
                       <div className="canvasSegmented canvasSegmentedThree">
                         {IMAGE_RESOLUTIONS.map((resolution) => (
-                          <button key={resolution} className={state.settings.resolution === resolution ? "active" : ""} type="button" onClick={() => dispatch({ type: "resolution", value: resolution })}>{resolution}</button>
+                          <button
+                            key={resolution}
+                            className={state.settings.resolution === resolution ? "active" : ""}
+                            type="button"
+                            disabled={!imageModelSupportsResolution(state.settings.image.model, resolution)}
+                            onClick={() => dispatch({ type: "resolution", value: resolution })}
+                          >{resolution}</button>
                         ))}
                       </div>
                     </div>
