@@ -13,10 +13,11 @@ describe("v42 repeated UI regressions", () => {
   it("reuses canonical settings containers instead of replacing the Studio design", () => {
     expect(settings).toContain('document.getElementById(nodeId ? "nodeSettingsPopover" : "createSettings")');
     expect(settings).toContain("openCanonicalSettings");
-    expect(settings).toContain('#modeSummary,#nodeSettingsBtn,.modeBtn,.nodeSettingsBtn');
+    expect(settings).toContain('document.getElementById("modeSummary")');
+    expect(settings).toContain('document.getElementById("nodeSettingsBtn")');
     expect(settings).toContain("v42CanonicalSettings");
-    expect(settings).toContain('trigger.id === "nodeSettingsBtn"');
-    expect(settings).toContain('trigger.id === "modeSummary"');
+    expect(settings).toContain('modeSummary?.addEventListener("click"');
+    expect(settings).toContain('nodeSettingsBtn?.addEventListener("click"');
     expect(settings).not.toContain("suppressLegacySettingsUi");
     expect(settings).not.toContain("data-v42-real-settings");
   });
