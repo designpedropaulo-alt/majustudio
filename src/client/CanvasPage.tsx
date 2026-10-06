@@ -106,6 +106,60 @@ function generationLabel(status: WorkspaceGenerationNode["status"]) {
   return "Falhou";
 }
 
+type MentionMenuState = {
+  target: "composer" | string;
+  start: number;
+  end: number;
+  query: string;
+};
+
+function mentionNodeLabel(node: WorkspaceNode) {
+  if (node.type === "dna") return node.name || "DNA MAJU";
+  if (node.type === "text") return "Texto";
+  if (node.type === "references") return node.name || "Várias Referências";
+  if (node.type === "frame") return node.sourceName || "Frame";
+  if (node.type === "upscale") return node.name || "Upscale";
+  if (node.type === "tiktok") return node.name || "TikTok";
+  if (node.type === "upload") return node.name || "Upload";
+  if (node.type === "asset" || node.type === "result") return node.name || (node.mediaKind === "video" ? "Vídeo" : "Imagem");
+  if (node.type === "generation") return node.generationKind === "video" ? "Geração de vídeo" : "Geração de imagem";
+  return "Node";
+}
+
+function mentionNodeKind(node: WorkspaceNode) {
+  if (node.type === "dna") return "Identidade";
+  if (node.type === "text") return "Texto";
+  if (node.type === "references") return "Grupo";
+  if (node.type === "frame") return "Frame";
+  if (node.type === "upscale") return "Upscale";
+  if (node.type === "tiktok") return "TikTok";
+  if (node.type === "upload") return node.mediaKind === "video" ? "Vídeo" : node.mediaKind === "image" ? "Imagem" : "Upload";
+  if (node.type === "asset" || node.type === "result") return node.mediaKind === "video" ? "Vídeo" : "Imagem";
+  return node.type === "generation" ? "Geração" : "Node";
+}
+
+function isMentionableNode(node: WorkspaceNode) {
+  if (node.type === "dna" || node.type === "text" || node.type === "references") return true;
+  if (node.type === "asset" || node.type === "result") return true;
+  if (node.type === "upload") return Boolean(node.assetId && node.mediaKind);
+  if (node.type === "frame") return Boolean(node.frameAssetId);
+  if (node.type === "upscale") return Boolean(node.outputAssetId);
+  if (node.type === "tiktok") return Boolean(node.assetId);
+  return false;
+}
+
+function mentionTrigger(value: string, cursor: number) {
+  const before = value.slice(0, cursor);
+  const match = before.match(/(?:^|\s)@([^\s@]*)$/);
+  if (!match) return null;
+  const query = match[1] ?? "";
+  return {
+    start: cursor - query.length - 1,
+    end: cursor,
+    query,
+  };
+}
+
 function snapScreenPixel(value: number) {
   const ratio = Math.max(1, window.devicePixelRatio || 1);
   return Math.round(value * ratio) / ratio;
@@ -855,6 +909,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [expandedNodeId, setExpandedNodeId] = useState<string | null>(null);
   const [mediaPreview, setMediaPreview] = useState<{ src: string; title: string } | null>(null);
   const [nodeModelMenuOpenId, setNodeModelMenuOpenId] = useState<string | null>(null);
+  const [mentionMenu, setMentionMenu] = useState<MentionMenuState | null>(null);
+  const [composerMentionNodeIds, setComposerMentionNodeIds] = useState<string[]>([]);
   const [pendingConnectionSourceId, setPendingConnectionSourceId] = useState<string | null>(null);
   const [connectionPreview, setConnectionPreview] = useState<{ sourceId: string; x: number; y: number } | null>(null);
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
@@ -1890,6 +1946,82 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   }
 
 
+  function updateMentionMenu(target: "composer" | string, value: string, cursor: number | null) {
+    const trigger = mentionTrigger(value, cursor ?? value.length);
+    if (!trigger) {
+      setMentionMenu((current) => current?.target === target ? null : current);
+      return;
+    }
+    setMentionMenu({ target, ...trigger });
+  }
+
+  function mentionSuggestions(target: "composer" | string) {
+    const query = mentionMenu?.target === target ? mentionMenu.query.trim().toLocaleLowerCase("pt-BR") : "";
+    const incomingIds = target === "composer"
+      ? new Set(composerMentionNodeIds)
+      : new Set(state.edges.filter((edge) => edge.target === target).map((edge) => edge.source));
+    return state.nodes
+      .filter((node) => node.id !== target && isMentionableNode(node))
+      .filter((node) => {
+        if (!query) return true;
+        return `${mentionNodeLabel(node)} ${mentionNodeKind(node)}`.toLocaleLowerCase("pt-BR").includes(query);
+      })
+      .sort((a, b) => Number(incomingIds.has(b.id)) - Number(incomingIds.has(a.id)))
+      .slice(0, 12);
+  }
+
+  function addMentionEdge(source: WorkspaceNode, targetNodeId: string) {
+    const current = stateRef.current;
+    if (current.edges.some((edge) => edge.source === source.id && edge.target === targetNodeId)) return;
+    dispatch({
+      type: "addEdge",
+      value: {
+        id: crypto.randomUUID(),
+        source: source.id,
+        target: targetNodeId,
+        role: source.type === "dna" ? "identity" : "reference",
+      },
+    });
+  }
+
+  function chooseMention(source: WorkspaceNode, target: "composer" | string, value: string) {
+    if (!mentionMenu || mentionMenu.target !== target) return;
+    const label = mentionNodeLabel(source).replace(/\s+/g, " ").trim();
+    const next = `${value.slice(0, mentionMenu.start)}@${label} ${value.slice(mentionMenu.end)}`;
+    if (target === "composer") {
+      dispatch({ type: "prompt", value: next });
+      setComposerMentionNodeIds((current) => current.includes(source.id) ? current : [...current, source.id]);
+    } else {
+      dispatch({ type: "patchGenerationNode", id: target, patch: { prompt: next } });
+      addMentionEdge(source, target);
+    }
+    setMentionMenu(null);
+  }
+
+  function renderMentionMenu(target: "composer" | string, value: string) {
+    if (!mentionMenu || mentionMenu.target !== target) return null;
+    const suggestions = mentionSuggestions(target);
+    return (
+      <div className="canvasMentionMenu" role="listbox" aria-label="Mencionar node" onPointerDown={(event) => event.stopPropagation()}>
+        <div className="canvasMentionMenuHead"><strong>Referenciar node</strong><small>Digite para buscar</small></div>
+        {suggestions.length ? suggestions.map((candidate) => (
+          <button
+            key={candidate.id}
+            type="button"
+            role="option"
+            className="canvasMentionOption"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => chooseMention(candidate, target, value)}
+          >
+            <span className="canvasMentionAt">@</span>
+            <span><strong>{mentionNodeLabel(candidate)}</strong><small>{mentionNodeKind(candidate)}</small></span>
+            {(target === "composer" ? composerMentionNodeIds.includes(candidate.id) : state.edges.some((edge) => edge.source === candidate.id && edge.target === target)) && <b>Conectado</b>}
+          </button>
+        )) : <div className="canvasMentionEmpty">Nenhum node encontrado</div>}
+      </div>
+    );
+  }
+
   function createDraftGenerationNode(kind: "image" | "video", position = visibleNodePosition()) {
     const value: WorkspaceGenerationNode = {
       id: crypto.randomUUID(),
@@ -2047,7 +2179,17 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           mediaNodes.find((node) => node.mediaKind === "video"),
         ].filter((node): node is WorkspaceAssetNode | WorkspaceResultNode => Boolean(node));
 
-    const edges: WorkspaceEdge[] = inheritedEdges ?? [
+    const mentionedNodes = composerMentionNodeIds
+      .map((id) => state.nodes.find((node) => node.id === id))
+      .filter((node): node is WorkspaceNode => Boolean(node) && isMentionableNode(node!));
+    const mentionedEdges: WorkspaceEdge[] = mentionedNodes.map((node) => ({
+      id: crypto.randomUUID(),
+      source: node.id,
+      target: generationId,
+      role: node.type === "dna" ? "identity" as const : "reference" as const,
+    }));
+
+    const edges: WorkspaceEdge[] = inheritedEdges ?? (mentionedEdges.length ? mentionedEdges : [
       ...connectedMedia.map((node) => ({
         id: crypto.randomUUID(),
         source: node.id,
@@ -2071,7 +2213,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           target: generationId,
           role: "identity" as const,
         })),
-    ];
+    ]);
 
     const requestSnapshot: WorkspaceSnapshot = {
       ...state,
@@ -2101,6 +2243,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         id: generationId,
         patch: { jobIds: payload.jobs.map((job) => job.id), status: "queued", errorCode: null },
       });
+      setComposerMentionNodeIds([]);
+      setMentionMenu(null);
     } catch (error) {
       const code = error instanceof Error ? error.message : "generation_start_failed";
       dispatch({ type: "patchGenerationNode", id: generationId, patch: { status: "failed", errorCode: code } });
@@ -2702,17 +2846,32 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                   <div className="canvasGenerationBody">
                     {node.status === "draft" ? (
                       <>
-                        <textarea
-                          className="canvasDraftPrompt"
-                          value={node.prompt}
-                          placeholder={node.generationKind === "video" ? "Descreva o vídeo…" : "Descreva a imagem…"}
-                          maxLength={12000}
-                          onChange={(event) => dispatch({
-                            type: "patchGenerationNode",
-                            id: node.id,
-                            patch: { prompt: event.target.value },
-                          })}
-                        />
+                        <div className="canvasMentionInputWrap">
+                          <textarea
+                            className="canvasDraftPrompt"
+                            value={node.prompt}
+                            placeholder={node.generationKind === "video" ? "Descreva o vídeo… use @ para referenciar nodes" : "Descreva a imagem… use @ para referenciar nodes"}
+                            maxLength={12000}
+                            onChange={(event) => {
+                              dispatch({
+                                type: "patchGenerationNode",
+                                id: node.id,
+                                patch: { prompt: event.target.value },
+                              });
+                              updateMentionMenu(node.id, event.target.value, event.target.selectionStart);
+                            }}
+                            onClick={(event) => updateMentionMenu(node.id, event.currentTarget.value, event.currentTarget.selectionStart)}
+                            onKeyUp={(event) => {
+                              if (event.key === "Escape") {
+                                setMentionMenu(null);
+                                return;
+                              }
+                              updateMentionMenu(node.id, event.currentTarget.value, event.currentTarget.selectionStart);
+                            }}
+                            onBlur={() => window.setTimeout(() => setMentionMenu((current) => current?.target === node.id ? null : current), 120)}
+                          />
+                          {renderMentionMenu(node.id, node.prompt)}
+                        </div>
                         <div className="canvasNodeApprovedControls" onPointerDown={(event) => event.stopPropagation()}>
                           {node.generationKind === "image" ? (
                             <>
@@ -3066,7 +3225,27 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
             />
           </div>
 
-          <textarea value={state.prompt} onChange={(event) => dispatch({ type: "prompt", value: event.target.value })} placeholder="O que você quer criar?" rows={1} />
+          <div className="canvasMentionInputWrap canvasComposerMentionWrap">
+            <textarea
+              value={state.prompt}
+              onChange={(event) => {
+                dispatch({ type: "prompt", value: event.target.value });
+                updateMentionMenu("composer", event.target.value, event.target.selectionStart);
+              }}
+              onClick={(event) => updateMentionMenu("composer", event.currentTarget.value, event.currentTarget.selectionStart)}
+              onKeyUp={(event) => {
+                if (event.key === "Escape") {
+                  setMentionMenu(null);
+                  return;
+                }
+                updateMentionMenu("composer", event.currentTarget.value, event.currentTarget.selectionStart);
+              }}
+              onBlur={() => window.setTimeout(() => setMentionMenu((current) => current?.target === "composer" ? null : current), 120)}
+              placeholder="O que você quer criar? Use @ para referenciar nodes"
+              rows={1}
+            />
+            {renderMentionMenu("composer", state.prompt)}
+          </div>
 
           <button
             className="canvasSendButton"
