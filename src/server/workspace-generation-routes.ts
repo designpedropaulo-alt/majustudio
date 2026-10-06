@@ -247,6 +247,115 @@ function imageConfig(snapshot: WorkspaceSnapshot): ImageGenerationConfig {
   };
 }
 
+function videoConfig(snapshot: WorkspaceSnapshot): WorkspaceVideoConfig {
+  return {
+    resolution: snapshot.settings.video.resolution,
+    durationSeconds: snapshot.settings.video.durationSeconds,
+    movement: snapshot.settings.video.movement,
+  };
+}
+
+async function videoInputFromAsset(
+  env: Bindings,
+  assetId: string,
+  mediaKind: "image" | "video",
+): Promise<WorkspaceVideoInput> {
+  const asset = await loadLibraryAsset(env.DB, assetId);
+  if (!asset) throw new Error("video_reference_not_found");
+  const object = await env.MEDIA.get(asset.r2_key);
+  if (!object) throw new Error("video_reference_blob_not_found");
+  const max = mediaKind === "image" ? 10 * 1024 * 1024 : 40 * 1024 * 1024;
+  if (!object.size || object.size > max) throw new Error(`video_reference_invalid_${mediaKind}_size`);
+  return {
+    assetId: asset.id,
+    name: asset.name,
+    mediaKind,
+    mimeType: asset.mime_type.split(";")[0],
+    durationSeconds: asset.duration_seconds,
+    bytes: new Uint8Array(await object.arrayBuffer()),
+  };
+}
+
+async function buildVideoInputs(
+  env: Bindings,
+  snapshot: WorkspaceSnapshot,
+  sourceNodeId: string,
+) {
+  const base = await buildInputs(env, snapshot, sourceNodeId);
+  const incoming = snapshot.edges.filter((edge) => edge.target === sourceNodeId && edge.role === "reference");
+  const assetNodes = incoming
+    .map((edge) => snapshot.nodes.find((node) => node.id === edge.source && node.type === "asset"))
+    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" }> => Boolean(node && node.type === "asset"));
+
+  const imageNode = assetNodes.find((node) => node.mediaKind === "image");
+  const videoNode = assetNodes.find((node) => node.mediaKind === "video");
+  let anchor: WorkspaceVideoInput | null = imageNode
+    ? await videoInputFromAsset(env, imageNode.assetId, "image")
+    : null;
+
+  if (!anchor && base.providerReferences.length) {
+    const reference = base.providerReferences[0];
+    anchor = {
+      assetId: reference.assetId,
+      name: reference.name,
+      mediaKind: "image",
+      mimeType: reference.mimeType,
+      durationSeconds: null,
+      bytes: reference.bytes,
+    };
+  }
+
+  if (!anchor) throw new Error("video_anchor_image_required");
+
+  const inputs: WorkspaceVideoInput[] = [anchor];
+  const references = [...base.references];
+
+  if (imageNode) {
+    const existing = references.find((reference) => reference.assetId === imageNode.assetId);
+    if (existing) existing.role = "anchor";
+  } else {
+    const existing = references.find((reference) => reference.assetId === anchor.assetId);
+    if (existing) existing.role = "anchor";
+  }
+
+  if (videoNode) {
+    const video = await videoInputFromAsset(env, videoNode.assetId, "video");
+    inputs.push(video);
+    const asset = await loadLibraryAsset(env.DB, videoNode.assetId);
+    references.push({
+      sourceId: videoNode.id,
+      sourceKind: "workspace_asset",
+      role: "source",
+      assetId: videoNode.assetId,
+      text: null,
+      name: videoNode.name,
+      mediaKind: "video",
+      mimeType: asset?.mime_type ?? null,
+      sizeBytes: asset?.size_bytes ?? null,
+      durationSeconds: asset?.duration_seconds ?? null,
+    });
+  }
+
+  return {
+    ...base,
+    references,
+    inputs,
+    sourceVideoDurationSeconds: videoNode
+      ? inputs.find((item) => item.mediaKind === "video")?.durationSeconds ?? null
+      : null,
+  };
+}
+
+type WorkspaceVideoRequest = GenerationRequest & {
+  workspaceVideoConfig: WorkspaceVideoConfig;
+  workspaceVideoProvider: {
+    providerKey: "poyo-kling-image-to-video" | "poyo-kling-motion-control";
+    providerModel: string;
+    estimatedCredits: number;
+    durationSeconds: number | null;
+  };
+};
+
 async function patchGenerationNode(
   db: D1Database,
   projectId: string,
