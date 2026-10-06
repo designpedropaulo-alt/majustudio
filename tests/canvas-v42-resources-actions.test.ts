@@ -76,11 +76,12 @@ describe("Canvas v42 real resources", () => {
   it("wires the canonical project-backed resource bundle through the production runtime bridge", () => {
     const bridge = fs.readFileSync("src/client/canvas-v42/croqui/runtime-bridge.ts", "utf8");
     const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    const interactions = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
     expect(bridge).toContain("loadV42Resources(this.projectId)");
     expect(bridge).toContain("saveV42Board(this.projectId, prepared.board)");
     expect(runtime).toContain("new V42CroquiRuntimeBridge(projectId)");
     expect(runtime).toContain("buildCroquiResourceCatalog(state.resources)");
-    expect(runtime).toContain("api.getSelectedAsset()");
-    expect(runtime).toContain("runtime.actOnResult(result, mapped)");
+    expect(interactions).toContain("croqui.getSelectedAsset()");
+    expect(interactions).toContain("runtime.actOnResult(result, mapped)");
   });
 });
