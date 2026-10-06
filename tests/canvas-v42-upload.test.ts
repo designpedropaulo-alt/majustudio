@@ -123,5 +123,9 @@ describe("Canvas v42 real uploads", () => {
     expect(preview).toContain("new V42CroquiRuntimeBridge(projectId)");
     expect(preview).toContain("bridge.upload(files)");
     expect(bridge).toContain("uploadV42Files(files)");
+    const connected = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+    expect(connected).toContain("uploadedAssetForCanvas");
+    expect(connected).toContain("addResourceToSnapshot(");
+    expect(connected).toContain("arquivo(s) adicionado(s) ao Canvas");
   });
 });
