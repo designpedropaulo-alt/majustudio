@@ -636,7 +636,7 @@ export function CanvasPage({ project, onBack }: Props) {
       </header>
 
       <section className="canvasStage" onPointerDown={beginCanvasPan} onPointerMove={moveCanvas} onPointerUp={endCanvasPan} onPointerCancel={endCanvasPan}>
-        <div className="canvasWorld" style={{ transform: `translate(${state.viewport.x}px, ${state.viewport.y}px) scale(${state.viewport.zoom})` }}>
+        <div className="canvasWorld" style={worldStyle}>
           <div className="canvasGrid" aria-hidden="true" />
           <svg className="canvasEdges" aria-hidden="true">
             {state.edges.map((edge) => {
