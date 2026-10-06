@@ -450,6 +450,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
         setSettingsOpen(false);
         setResourcesOpen(false);
         setModelMenuOpen(null);
+        setNodeModelMenuOpenId(null);
         setSelectedNodeId(null);
         return;
       }
