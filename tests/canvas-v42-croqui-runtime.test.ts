@@ -68,8 +68,7 @@ describe("Canvas v42 croqui-first runtime", () => {
     expect(runtime).toContain("@media (max-width:760px)");
     expect(runtime).toContain("overflow-wrap:anywhere");
     expect(runtime).toContain("text-overflow:ellipsis");
-    expect(runtime).toContain("grid-template-columns:1fr");
-    expect(runtime).toContain('label === "Configurações"');
-    expect(runtime).toContain('button.matches(".modeBtn")');
+    expect(runtime).toContain("openCanonicalSettings");
+    expect(runtime).toContain('button.id === "modeSummary"');
   });
 });
