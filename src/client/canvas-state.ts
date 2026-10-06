@@ -61,7 +61,7 @@ export type CanvasWorkspaceAction =
   | { type: "patchReferenceGroupNode"; id: string; memberNodeIds: string[] }
   | { type: "addDnaNode"; value: WorkspaceDnaNode }
   | { type: "addFrameNode"; value: WorkspaceFrameNode }
-  | { type: "patchFrameNode"; id: string; patch: Partial<Pick<WorkspaceFrameNode, "sourceAssetId" | "frameAssetId" | "sourceName" | "timestampSeconds" | "status">> }
+  | { type: "patchFrameNode"; id: string; patch: Partial<Pick<WorkspaceFrameNode, "sourceAssetId" | "frameAssetId" | "sourceName" | "name" | "timestampSeconds" | "status">> }
   | { type: "addEdge"; value: WorkspaceEdge }
   | { type: "removeEdge"; id: string }
   | { type: "addGenerationNode"; value: WorkspaceGenerationNode; edges: WorkspaceEdge[] }
