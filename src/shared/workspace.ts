@@ -42,7 +42,7 @@ export type WorkspaceGenerationNode = {
   y: number;
   prompt: string;
   status: "queued" | "running" | "succeeded" | "failed";
-  jobId: string | null;
+  jobIds: string[];
   errorCode: string | null;
 };
 
@@ -192,10 +192,17 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
       const status = nodeSource.status === "queued" || nodeSource.status === "running" || nodeSource.status === "succeeded" || nodeSource.status === "failed"
         ? nodeSource.status
         : null;
-      const jobId = nodeSource.jobId === null ? null : cleanId(nodeSource.jobId);
+      const rawJobIds = Array.isArray(nodeSource.jobIds) ? nodeSource.jobIds : [];
+      if (rawJobIds.length > 4) return null;
+      const jobIds: string[] = [];
+      for (const rawJobId of rawJobIds) {
+        const jobId = cleanId(rawJobId);
+        if (!jobId || jobIds.includes(jobId)) return null;
+        jobIds.push(jobId);
+      }
       const errorCode = nodeSource.errorCode === null ? null : cleanName(nodeSource.errorCode, 300);
-      if (generationPrompt === null || !status || (nodeSource.jobId !== null && !jobId) || (nodeSource.errorCode !== null && !errorCode)) return null;
-      nodes.push({ id, type: "generation", x: nodeX, y: nodeY, prompt: generationPrompt, status, jobId, errorCode });
+      if (generationPrompt === null || !status || (nodeSource.errorCode !== null && !errorCode)) return null;
+      nodes.push({ id, type: "generation", x: nodeX, y: nodeY, prompt: generationPrompt, status, jobIds, errorCode });
       continue;
     }
 
