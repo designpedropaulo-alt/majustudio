@@ -78,6 +78,37 @@ for (const target of runtimeOwnedOnclickTargets) {
   html = html.replace(pattern, (match) => `if(false) ${match}`);
 }
 
+
+const legacyManualUpload = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); if(type==='upload'){ showToast('Upload simulado'); return; } openManualComposer(node); });";
+const productionManualUpload = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(type==='upload') return; if(node.classList.contains('dragging')) return; if(node.dataset.justDragged==='1') return; e.stopPropagation(); openManualComposer(node); });";
+if (!html.includes(legacyManualUpload)) throw new Error("v42_legacy_manual_upload_handler_missing");
+html = html.replace(legacyManualUpload, productionManualUpload);
+
+const legacyQuickToolbar = "btn.addEventListener('click',e=>{ e.stopPropagation(); const tool=btn.dataset.tool; if(tool==='menu'){ document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); return; } if(tool==='favorite') showToast('Favoritado'); if(tool==='reuse') showToast('Comando reutilizado'); });";
+const productionQuickToolbar = "btn.addEventListener('click',e=>{ const tool=btn.dataset.tool; if(tool==='menu'){ e.stopPropagation(); document.querySelectorAll('.node.menuOpen').forEach(n=>{ if(n!==node) n.classList.remove('menuOpen'); }); node.classList.toggle('menuOpen'); return; } });";
+if (!html.includes(legacyQuickToolbar)) throw new Error("v42_legacy_quick_toolbar_handler_missing");
+html = html.replace(legacyQuickToolbar, productionQuickToolbar);
+
+const legacyQuickMenu = "btn.addEventListener('click',e=>{ e.stopPropagation(); const action=btn.dataset.menu; if(action==='favorite') showToast('Favoritado'); if(action==='reuse') showToast('Comando reutilizado'); if(action==='animate') showToast('Preparando animação'); if(action==='addPrompt') showToast('Incluído no comando'); if(action==='download') showToast('Download simulado'); if(action==='copy') showToast('Mídia copiada'); if(action==='rename') showToast('Renomear'); if(action==='share') showToast('Compartilhar'); if(action==='delete') showToast('Movido para a lixeira'); node.classList.remove('menuOpen'); });";
+const productionQuickMenu = "btn.addEventListener('click',()=>{ node.classList.remove('menuOpen'); });";
+if (!html.includes(legacyQuickMenu)) throw new Error("v42_legacy_quick_menu_handler_missing");
+html = html.replace(legacyQuickMenu, productionQuickMenu);
+
+const legacyRefRemove = "btn.addEventListener('click',e=>{ e.stopPropagation(); const idx = Number(btn.dataset.index); refs.splice(idx,1); renderRefs(); showToast(\`Referência removida · \${refs.length}\`); });";
+const productionRefRemove = "btn.addEventListener('click',()=>{});";
+if (!html.includes(legacyRefRemove)) throw new Error("v42_legacy_multiref_remove_handler_missing");
+html = html.replace(legacyRefRemove, productionRefRemove);
+
+const legacyRefAdd = "addCard?.addEventListener('click',e=>{ e.stopPropagation(); refs.push({id:\`ref_\${Date.now()}_\${refs.length}\`}); renderRefs(); showToast(\`Referência adicionada · \${refs.length}\`); });";
+const productionRefAdd = "addCard?.addEventListener('click',()=>{});";
+if (!html.includes(legacyRefAdd)) throw new Error("v42_legacy_multiref_add_handler_missing");
+html = html.replace(legacyRefAdd, productionRefAdd);
+
+const legacyRefPreview = "node.querySelector('.nodePreview')?.addEventListener('click',e=>{ if(node.classList.contains('dragging') || node.dataset.justDragged==='1') return; if(e.target.closest('.multiRefGroupAddCard') || e.target.closest('.multiRefGroupRemove')) return; if(refs.length===0){ e.stopPropagation(); refs.push({id:\`ref_\${Date.now()}_\${refs.length}\`}); renderRefs(); showToast(\`Referência adicionada · \${refs.length}\`); } });";
+const productionRefPreview = "node.querySelector('.nodePreview')?.addEventListener('click',()=>{});";
+if (!html.includes(legacyRefPreview)) throw new Error("v42_legacy_multiref_preview_handler_missing");
+html = html.replace(legacyRefPreview, productionRefPreview);
+
 html = html.replace("    let refs=[];", "    let refs=Array.isArray(def.refs)?[...def.refs]:[];");
 
 const lowerHtml = html.toLowerCase();
