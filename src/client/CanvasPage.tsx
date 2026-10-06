@@ -24,6 +24,7 @@ import type {
   WorkspaceAssetNode,
   WorkspaceEdge,
   WorkspaceGenerationNode,
+  WorkspaceFrameNode,
   WorkspaceReferenceGroupNode,
   WorkspaceTextNode,
   WorkspaceUploadNode,
@@ -160,8 +161,11 @@ function ratioGlyph(value: string) {
   };
 }
 
-function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode {
-  return node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind));
+function isReusableMediaNode(node: WorkspaceNode): node is WorkspaceAssetNode | WorkspaceResultNode | WorkspaceUploadNode | WorkspaceFrameNode {
+  return node.type === "asset"
+    || node.type === "result"
+    || (node.type === "upload" && Boolean(node.assetId && node.mediaKind))
+    || (node.type === "frame" && Boolean(node.frameAssetId));
 }
 
 function isEditableTarget(target: EventTarget | null) {
@@ -172,6 +176,109 @@ function isEditableTarget(target: EventTarget | null) {
 function formatCredits(value: number) {
   if (!Number.isFinite(value)) return "—";
   return value < 10 ? value.toFixed(2) : value.toFixed(1);
+}
+
+function waitForVideoEvent(video: HTMLVideoElement, eventName: "loadedmetadata" | "seeked" | "error") {
+  return new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      video.removeEventListener("loadedmetadata", onDone);
+      video.removeEventListener("seeked", onDone);
+      video.removeEventListener("error", onError);
+    };
+    const onDone = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(new Error("frame_video_error")); };
+    video.addEventListener(eventName, onDone, { once: true });
+    video.addEventListener("error", onError, { once: true });
+  });
+}
+
+async function seekVideo(video: HTMLVideoElement, time: number) {
+  if (Math.abs(video.currentTime - time) < .015) return;
+  const pending = waitForVideoEvent(video, "seeked");
+  video.currentTime = Math.max(0, Math.min(time, Math.max(0, video.duration - .001)));
+  await pending;
+}
+
+function frameScore(context: CanvasRenderingContext2D, width: number, height: number) {
+  const { data } = context.getImageData(0, 0, width, height);
+  let luminanceSum = 0;
+  let luminanceSq = 0;
+  let edgeSum = 0;
+  let samples = 0;
+  const gray = new Float32Array(width * height);
+  for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
+    const y = data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114;
+    gray[p] = y;
+    luminanceSum += y;
+    luminanceSq += y * y;
+    samples += 1;
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const i = y * width + x;
+      const gx = gray[i + 1] - gray[i - 1];
+      const gy = gray[i + width] - gray[i - width];
+      edgeSum += Math.abs(gx) + Math.abs(gy);
+    }
+  }
+  const mean = luminanceSum / Math.max(1, samples);
+  const variance = luminanceSq / Math.max(1, samples) - mean * mean;
+  const exposurePenalty = Math.abs(mean - 128) * .22;
+  return edgeSum / Math.max(1, (width - 2) * (height - 2)) + Math.sqrt(Math.max(0, variance)) - exposurePenalty;
+}
+
+async function extractBestFrame(file: File) {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.preload = "auto";
+  video.muted = true;
+  video.playsInline = true;
+  video.src = url;
+  try {
+    if (video.readyState < 1) await waitForVideoEvent(video, "loadedmetadata");
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    if (!duration || !video.videoWidth || !video.videoHeight) throw new Error("frame_invalid_video");
+
+    const previewScale = Math.min(1, 320 / Math.max(video.videoWidth, video.videoHeight));
+    const sampleWidth = Math.max(48, Math.round(video.videoWidth * previewScale));
+    const sampleHeight = Math.max(48, Math.round(video.videoHeight * previewScale));
+    const sampleCanvas = document.createElement("canvas");
+    sampleCanvas.width = sampleWidth;
+    sampleCanvas.height = sampleHeight;
+    const sampleContext = sampleCanvas.getContext("2d", { willReadFrequently: true });
+    if (!sampleContext) throw new Error("frame_canvas_unavailable");
+
+    const count = Math.min(18, Math.max(8, Math.ceil(duration * 1.5)));
+    let bestTime = Math.min(duration * .5, Math.max(.05, duration - .05));
+    let bestScore = -Infinity;
+    for (let index = 0; index < count; index += 1) {
+      const fraction = count === 1 ? .5 : .06 + (.88 * index) / (count - 1);
+      const time = Math.max(.01, Math.min(duration - .01, duration * fraction));
+      await seekVideo(video, time);
+      sampleContext.drawImage(video, 0, 0, sampleWidth, sampleHeight);
+      const score = frameScore(sampleContext, sampleWidth, sampleHeight);
+      if (score > bestScore) {
+        bestScore = score;
+        bestTime = time;
+      }
+    }
+
+    await seekVideo(video, bestTime);
+    const output = document.createElement("canvas");
+    output.width = video.videoWidth;
+    output.height = video.videoHeight;
+    const outputContext = output.getContext("2d");
+    if (!outputContext) throw new Error("frame_canvas_unavailable");
+    outputContext.drawImage(video, 0, 0, output.width, output.height);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      output.toBlob((value) => value ? resolve(value) : reject(new Error("frame_encode_failed")), "image/jpeg", .96);
+    });
+    return { blob, timestampSeconds: bestTime, durationSeconds: duration };
+  } finally {
+    URL.revokeObjectURL(url);
+    video.removeAttribute("src");
+    video.load();
+  }
 }
 
 export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
@@ -186,6 +293,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const [connectionPreview, setConnectionPreview] = useState<{ sourceId: string; x: number; y: number } | null>(null);
   const [uploadTargetNodeId, setUploadTargetNodeId] = useState<string | null>(null);
   const [uploadReferenceGroupId, setUploadReferenceGroupId] = useState<string | null>(null);
+  const [frameUploadTargetNodeId, setFrameUploadTargetNodeId] = useState<string | null>(null);
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [dna, setDna] = useState<DnaProfile | null>(null);
   const [, setResourceLoading] = useState(false);
@@ -204,6 +312,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
   const pendingDragRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const frameInputRef = useRef<HTMLInputElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const stateRef = useRef(state);
   const [nodeGeometries, setNodeGeometries] = useState<Record<string, NodeGeometry>>({});
@@ -622,6 +731,75 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     setResourcesOpen(false);
   }
 
+  function addFrameNode(position = visibleNodePosition(), openPicker = true) {
+    const id = crypto.randomUUID();
+    const value: WorkspaceFrameNode = {
+      id,
+      type: "frame",
+      x: position.x,
+      y: position.y,
+      sourceAssetId: null,
+      frameAssetId: null,
+      sourceName: "Frame",
+      name: "Frame",
+      mediaKind: "image",
+      timestampSeconds: null,
+      status: "empty",
+    };
+    dispatch({ type: "addFrameNode", value });
+    setSelectedNodeId(id);
+    setResourcesOpen(false);
+    if (openPicker) {
+      setFrameUploadTargetNodeId(id);
+      window.setTimeout(() => frameInputRef.current?.click(), 0);
+    }
+  }
+
+  async function uploadLibraryAsset(file: File, kind: "video" | "prepared", name: string, durationSeconds?: number | null) {
+    const form = new FormData();
+    form.set("file", file);
+    form.set("kind", kind);
+    form.set("name", name);
+    if (durationSeconds && Number.isFinite(durationSeconds)) form.set("durationSeconds", String(durationSeconds));
+    const response = await fetch("/api/library", { method: "POST", body: form });
+    if (!response.ok) throw new Error("frame_library_upload_failed");
+    const payload = await response.json() as { asset?: LibraryAsset };
+    if (!payload.asset) throw new Error("frame_library_asset_missing");
+    setAssets((current) => [payload.asset!, ...current.filter((asset) => asset.id !== payload.asset!.id)]);
+    return payload.asset;
+  }
+
+  async function processFrameVideo(nodeId: string, file: File) {
+    if (!file.type.startsWith("video/")) {
+      setGenerationError("O node Frame aceita somente vídeo.");
+      return;
+    }
+    const displayName = file.name.replace(/\.[^.]+$/, "") || "Frame";
+    dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "analyzing", sourceName: displayName, name: displayName } });
+    try {
+      const extracted = await extractBestFrame(file);
+      const baseName = file.name.replace(/\.[^.]+$/, "") || "video";
+      const sourceAsset = await uploadLibraryAsset(file, "video", baseName, extracted.durationSeconds);
+      const frameFile = new File([extracted.blob], `${baseName}-frame.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+      const frameAsset = await uploadLibraryAsset(frameFile, "prepared", `${baseName} · frame`);
+      dispatch({
+        type: "patchFrameNode",
+        id: nodeId,
+        patch: {
+          sourceAssetId: sourceAsset.id,
+          frameAssetId: frameAsset.id,
+          sourceName: baseName,
+          name: `${baseName} · frame`,
+          timestampSeconds: extracted.timestampSeconds,
+          status: "ready",
+        },
+      });
+    } catch {
+      dispatch({ type: "patchFrameNode", id: nodeId, patch: { status: "failed" } });
+      setGenerationError("Não foi possível extrair o melhor frame desse vídeo.");
+    }
+  }
+
   function addUploadNode(position = visibleNodePosition(), openPicker = true) {
     const id = crypto.randomUUID();
     const value: WorkspaceUploadNode = {
@@ -752,6 +930,10 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
     }
     if (payload.type === "upload") {
       addUploadNode(position, false);
+      return;
+    }
+    if (payload.type === "frame") {
+      addFrameNode(position, false);
       return;
     }
     if (payload.type === "generation" && (payload.kind === "image" || payload.kind === "video")) {
@@ -1227,8 +1409,8 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
           </svg>
 
           {state.nodes.map((node) => {
-            const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind));
-            const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId));
+            const isMediaNode = node.type === "asset" || node.type === "result" || (node.type === "upload" && Boolean(node.assetId && node.mediaKind)) || (node.type === "frame" && Boolean(node.frameAssetId));
+            const canConnectOut = node.type === "asset" || node.type === "result" || node.type === "dna" || node.type === "text" || node.type === "references" || (node.type === "upload" && Boolean(node.assetId)) || (node.type === "frame" && Boolean(node.frameAssetId));
             return (
               <article
                 key={node.id}
@@ -1240,6 +1422,45 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 onPointerUp={endNodeDrag}
                 onPointerCancel={endNodeDrag}
               >
+                {node.type === "frame" && (
+                  <div className="canvasFrameBody">
+                    {node.status === "ready" && node.frameAssetId ? (
+                      <>
+                        <div className="canvasNodeMedia" onDoubleClick={() => setExpandedNodeId((current) => current === node.id ? null : node.id)}>
+                          <img src={`/api/library/${node.frameAssetId}/content`} alt="" draggable={false} />
+                        </div>
+                        <div className="canvasFrameMeta">
+                          <span>Frame escolhido</span>
+                          <strong>{node.timestampSeconds == null ? "—" : `${node.timestampSeconds.toFixed(2)}s`}</strong>
+                        </div>
+                        <div className="canvasFrameActions">
+                          <a href={`/api/library/${node.frameAssetId}/content`} download={`${node.sourceName || "frame"}-frame.jpg`} onPointerDown={(event) => event.stopPropagation()}>Baixar</a>
+                          <button type="button" onClick={(event) => {
+                            event.stopPropagation();
+                            setFrameUploadTargetNodeId(node.id);
+                            frameInputRef.current?.click();
+                          }}>Trocar vídeo</button>
+                        </div>
+                      </>
+                    ) : (
+                      <button
+                        className="canvasFrameDropzone"
+                        type="button"
+                        disabled={node.status === "analyzing"}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setFrameUploadTargetNodeId(node.id);
+                          frameInputRef.current?.click();
+                        }}
+                      >
+                        <b>{node.status === "analyzing" ? "…" : "＋"}</b>
+                        <span>{node.status === "analyzing" ? "Analisando vídeo e escolhendo o melhor frame…" : node.status === "failed" ? "Tentar outro vídeo" : "Escolher vídeo"}</span>
+                        <small>{node.status === "analyzing" ? "Isso pode levar alguns segundos" : "O frame escolhido será salvo na Biblioteca"}</small>
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {node.type === "generation" && (
                   <button
                     className={`canvasPort canvasPortIn ${pendingConnectionSourceId ? "ready" : ""}`}
@@ -1277,6 +1498,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       : node.type === "upload" ? "UPLOAD"
                       : node.type === "text" ? "TEXTO"
                       : node.type === "references" ? "VÁRIAS REFERÊNCIAS"
+                      : node.type === "frame" ? "FRAME"
                       : node.type === "generation" ? (node.generationKind === "video" ? "GERAÇÃO · VÍDEO" : "GERAÇÃO · IMAGEM")
                       : (node.mediaKind === "video" ? "RESULTADO · VÍDEO" : "RESULTADO · IMAGEM")}
                   </span>
@@ -1575,6 +1797,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                       {node.type === "dna" ? node.name
                         : node.type === "text" ? "Texto"
                         : node.type === "references" ? node.name
+                        : node.type === "frame" ? node.sourceName
                         : node.type === "upload" ? node.name
                         : node.name}
                     </strong>
@@ -1584,6 +1807,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                         : node.type === "upload" ? (node.assetId ? "Upload conectado à Biblioteca" : "Aguardando arquivo")
                         : node.type === "text" ? "Contexto textual"
                         : node.type === "references" ? "Grupo de referências"
+                        : node.type === "frame" ? (node.status === "ready" ? "Frame salvo na Biblioteca" : "Extrair frame de vídeo")
                         : node.mediaKind === "video" && node.durationSeconds
                           ? `Vídeo · ${node.durationSeconds}s · salvo na Biblioteca`
                           : "Resultado salvo na Biblioteca"}
@@ -1626,6 +1850,7 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 </div>
                 <div className="canvasNodePalette">
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "upload" })} onClick={() => addUploadNode()}><b>＋</b><span><strong>Upload</strong><small>Imagem ou vídeo do computador</small></span></button>
+                  <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "frame" })} onClick={() => addFrameNode()}><b>▤</b><span><strong>Frame</strong><small>Encontra e salva o melhor frame de um vídeo</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "image" })} onClick={() => createDraftGenerationNode("image")}><b>▧</b><span><strong>Imagem</strong><small>Node de geração de imagem</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "generation", kind: "video" })} onClick={() => createDraftGenerationNode("video")}><b>▶</b><span><strong>Vídeo</strong><small>Node de geração de vídeo</small></span></button>
                   <button type="button" draggable onDragStart={(event) => handleResourceDragStart(event, { type: "text" })} onClick={() => addTextNode()}><b>T</b><span><strong>Texto</strong><small>Contexto e instruções conectáveis</small></span></button>
@@ -1636,6 +1861,21 @@ export function CanvasPage({ project, onBack, theme, onTheme }: Props) {
                 </div>
               </div>
             )}
+
+            <input
+              ref={frameInputRef}
+              className="canvasHiddenFileInput"
+              type="file"
+              accept="video/*"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                const targetId = frameUploadTargetNodeId;
+                event.target.value = "";
+                setFrameUploadTargetNodeId(null);
+                if (!file || !targetId) return;
+                void processFrameVideo(targetId, file);
+              }}
+            />
 
             <input
               ref={uploadInputRef}
