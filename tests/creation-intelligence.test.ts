@@ -59,6 +59,13 @@ describe("creation intelligence workspace", () => {
     expect(page).toContain("enrichImportedProfiles");
   });
 
+  it("falls back to a public TikTok avatar resolver when direct metadata has no image", () => {
+    const page=fs.readFileSync("src/client/ReferencesPage.tsx","utf8");
+    expect(page).toContain("fallbackTikTokAvatar");
+    expect(page).toContain("https://unavatar.io/tiktok/");
+    expect(page).toContain("onError");
+  });
+
   it("protects new mutations with Studio Access", () => {
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/references",{method:"POST"}))).toBe(true);
     expect(isProtectedStudioMutation(new Request("https://studio.test/api/results/r1/favorite",{method:"PATCH"}))).toBe(true);
