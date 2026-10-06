@@ -191,17 +191,20 @@ async function buildInputs(env: Bindings, snapshot: WorkspaceSnapshot, sourceNod
       continue;
     }
 
-    if (node.type !== "asset" && node.type !== "result" && node.type !== "upload" && node.type !== "frame") continue;
+    if (node.type !== "asset" && node.type !== "result" && node.type !== "upload" && node.type !== "frame" && node.type !== "upscale") continue;
     if (node.type === "upload" && (!node.assetId || !node.mediaKind)) continue;
     if (node.type === "frame" && !node.frameAssetId) continue;
-    if (node.type !== "frame" && node.mediaKind !== "image") continue;
+    if (node.type === "upscale" && !node.outputAssetId) continue;
+    if (node.type !== "frame" && node.type !== "upscale" && node.mediaKind !== "image") continue;
     const assetId = node.type === "asset"
       ? node.assetId
       : node.type === "result"
         ? node.libraryAssetId
         : node.type === "frame"
           ? node.frameAssetId
-          : node.assetId;
+          : node.type === "upscale"
+            ? node.outputAssetId
+            : node.assetId;
     if (!assetId || seen.has(assetId)) continue;
     const asset = await loadLibraryAsset(env.DB, assetId);
     if (!asset) throw new Error("generation_reference_not_found");
@@ -348,20 +351,21 @@ async function buildVideoInputs(
 ) {
   const base = await buildInputs(env, snapshot, sourceNodeId);
   const mediaNodes = expandReferenceNodes(snapshot, sourceNodeId)
-    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" | "result" | "upload" | "frame" }> =>
+    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" | "result" | "upload" | "frame" | "upscale" }> =>
       Boolean(
         (node.type === "asset" || node.type === "result") ||
         (node.type === "upload" && node.assetId && node.mediaKind) ||
-        (node.type === "frame" && node.frameAssetId)
+        (node.type === "frame" && node.frameAssetId) ||
+        (node.type === "upscale" && node.outputAssetId)
       )
     );
 
-  const imageNode = mediaNodes.find((node) => node.type === "frame" || node.mediaKind === "image");
-  const videoNode = mediaNodes.find((node) => node.type !== "frame" && node.mediaKind === "video");
+  const imageNode = mediaNodes.find((node) => node.type === "frame" || node.type === "upscale" || node.mediaKind === "image");
+  const videoNode = mediaNodes.find((node) => node.type !== "frame" && node.type !== "upscale" && node.mediaKind === "video");
   const imageAssetId = imageNode
-    ? imageNode.type === "asset" ? imageNode.assetId : imageNode.type === "result" ? imageNode.libraryAssetId : imageNode.type === "frame" ? imageNode.frameAssetId : imageNode.assetId
+    ? imageNode.type === "asset" ? imageNode.assetId : imageNode.type === "result" ? imageNode.libraryAssetId : imageNode.type === "frame" ? imageNode.frameAssetId : imageNode.type === "upscale" ? imageNode.outputAssetId : imageNode.assetId
     : null;
-  const videoAssetId = videoNode && videoNode.type !== "frame"
+  const videoAssetId = videoNode && videoNode.type !== "frame" && videoNode.type !== "upscale"
     ? videoNode.type === "asset" ? videoNode.assetId : videoNode.type === "result" ? videoNode.libraryAssetId : videoNode.assetId
     : null;
   let anchor: WorkspaceVideoInput | null = imageAssetId
