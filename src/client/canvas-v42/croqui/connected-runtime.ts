@@ -50,6 +50,37 @@ function renderRealResources(croqui: CroquiApi, assets: CroquiAsset[]) {
   else setResourcePanelAvailability(true);
 }
 
+function configureProjectResourcePicker() {
+  const allowed = ["DNA Maju", "Resultados"];
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".catBtn")) {
+    const label = button.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    const visible = allowed.some((item) => label.includes(item));
+    const wrapper = button.parentElement;
+    if (wrapper) wrapper.style.display = visible ? "" : "none";
+    else button.style.display = visible ? "" : "none";
+  }
+  document.querySelectorAll<HTMLElement>(".catDivider").forEach((divider) => {
+    divider.style.display = "none";
+  });
+}
+
+function uploadedAssetForCanvas(asset: V42UploadedAsset): CroquiAsset {
+  return {
+    id: `upload:${asset.assetId}`,
+    assetId: asset.assetId,
+    name: asset.name,
+    type: asset.mediaKind,
+    mediaKind: asset.mediaKind,
+    cat: "resultados",
+    cats: ["resultados"],
+    origin: "Upload direto",
+    cls: "upload",
+    url: asset.assetUrl,
+    source: "library",
+    sourceType: "upload",
+  };
+}
+
 function activeResult(snapshot: V42BoardSnapshot, nodeId: string): V42Result | null {
   const node = snapshot.nodes.find((candidate) => candidate.id === nodeId);
   if (!node?.results.length) return null;
@@ -346,6 +377,7 @@ async function bindProjectChrome() {
 async function start() {
   if (!api || !projectId) return;
   clearResourcePanel();
+  configureProjectResourcePicker();
   const runtime = new V42CroquiRuntimeBridge(projectId);
   let state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>;
   try {
@@ -547,10 +579,21 @@ async function start() {
     if (!files.length) return;
     try {
       const uploaded = await runtime.upload(files);
-      state = runtime.state;
-      renderRealResources(api, buildCroquiResourceCatalog(state.resources));
+      let snapshot = readCroquiSnapshot(api, state.snapshot);
+      uploaded.forEach((asset, index) => {
+        const prepared = addResourceToSnapshot(
+          snapshot,
+          uploadedAssetForCanvas(asset),
+          { x: 120 + index * 34, y: 100 + index * 28 },
+        );
+        snapshot = prepared.snapshot;
+      });
+      state = await runtime.saveSnapshot(snapshot);
+      state = await runtime.refreshResources();
+      refresh();
       scheduleCreditPaint();
-      api.showToast(`${uploaded.length} arquivo(s) enviado(s)`);
+      document.getElementById("closeSel")?.click();
+      api.showToast(`${uploaded.length} arquivo(s) adicionado(s) ao Canvas`);
     } catch (error) {
       console.error("v42 upload", error);
       api.showToast("Falha no upload");
