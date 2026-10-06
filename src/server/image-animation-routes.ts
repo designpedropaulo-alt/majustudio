@@ -11,6 +11,7 @@ import {
   type ImageAnimationConfig,
   type ImageAnimationInput,
 } from "./poyo-image-animation-provider";
+import { imageAnimationModelLabel } from "../shared/image-animation-config";
 
 type Bindings = { DB: D1Database; MEDIA: R2Bucket; POYO_API_KEY?: string; POYO_BASE_URL?: string; ENABLE_PAID_VIDEO_PROVIDER?: string };
 const paidVideoReady = (env: Bindings) => env.ENABLE_PAID_VIDEO_PROVIDER === "true" && Boolean(env.POYO_API_KEY?.trim());
@@ -112,9 +113,9 @@ async function runAnimation(env: Bindings, jobId: string, request: GenerationReq
     const resultNode: CanvasNode = {
       id: resultNodeId, kind: "result_video", x: source.x + 360, y: source.y, title: "Resultado animação", text: "",
       composition: source.composition, clothes: source.clothes, scene: source.scene, identity: request.preflight.controls.identity,
-      assetId: resultId, assetUrl: `/api/generation-results/${resultId}/media`, assetMediaKind: "video", videoEngine: "kling",
+      assetId: resultId, assetUrl: `/api/generation-results/${resultId}/media`, assetMediaKind: "video", videoEngine: config.model.startsWith("seedance-") ? "seed" : "kling",
       videoDurationSeconds: output.durationSeconds ?? config.durationSeconds, estimatedCredits, actualCredits, runId: jobId,
-      runStatus: "completed", progress: 100, stage: `Kling 3.0 Turbo · ${config.resolution} · ${config.movement}`,
+      runStatus: "completed", progress: 100, stage: `${imageAnimationModelLabel(config.model)} · ${config.resolution} · ${config.movement}`,
     };
     const resultEdge = { id: crypto.randomUUID(), source: request.sourceNodeId, target: resultNodeId, role: "result" as const };
     const metadata = { ...output.metadata, providerKey: provider.key, animationConfig: config, estimatedCredits, actualCredits, outputDurationSeconds: output.durationSeconds };
