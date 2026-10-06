@@ -7,6 +7,7 @@ import {
   INITIAL_CANVAS_WORKSPACE_STATE,
   canvasSettingsSummary,
   canvasWorkspaceReducer,
+  nextCanvasNodePosition,
   type CanvasRatio,
   type CanvasResolution,
 } from "./canvas-state";
@@ -26,6 +27,13 @@ type DragState = {
   nodeY: number;
 };
 
+type PanState = {
+  startX: number;
+  startY: number;
+  viewportX: number;
+  viewportY: number;
+};
+
 const RATIOS: Array<{ value: CanvasRatio; label: string; width: number; height: number }> = [
   { value: "1:1", label: "Quadrado", width: 22, height: 22 },
   { value: "4:5", label: "Retrato", width: 19, height: 24 },
@@ -40,12 +48,6 @@ function mediaKind(asset: LibraryAsset): "image" | "video" {
   return asset.kind === "video" || asset.mimeType.startsWith("video/") ? "video" : "image";
 }
 
-function nextNodePosition(count: number) {
-  const column = count % 4;
-  const row = Math.floor(count / 4) % 4;
-  return { x: 90 + column * 62, y: 90 + row * 48 };
-}
-
 export function CanvasPage({ project, onBack }: Props) {
   const [state, dispatch] = useReducer(canvasWorkspaceReducer, INITIAL_CANVAS_WORKSPACE_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -58,6 +60,7 @@ export function CanvasPage({ project, onBack }: Props) {
   const [hydrated, setHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const dragRef = useRef<DragState | null>(null);
+  const panRef = useRef<PanState | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,7 +133,7 @@ export function CanvasPage({ project, onBack }: Props) {
   }, [resourcesOpen]);
 
   function addAsset(asset: LibraryAsset) {
-    const position = nextNodePosition(state.nodes.length);
+    const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
     dispatch({
       type: "addAssetNode",
       value: {
@@ -148,7 +151,7 @@ export function CanvasPage({ project, onBack }: Props) {
 
   function addDna() {
     if (!dna) return;
-    const position = nextNodePosition(state.nodes.length);
+    const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
     dispatch({
       type: "addDnaNode",
       value: {
@@ -194,6 +197,33 @@ export function CanvasPage({ project, onBack }: Props) {
     dragRef.current = null;
   }
 
+  function beginCanvasPan(event: ReactPointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest(".canvasNode")) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    panRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      viewportX: state.viewport.x,
+      viewportY: state.viewport.y,
+    };
+  }
+
+  function moveCanvas(event: ReactPointerEvent<HTMLElement>) {
+    const pan = panRef.current;
+    if (!pan) return;
+    dispatch({
+      type: "setViewport",
+      x: pan.viewportX + event.clientX - pan.startX,
+      y: pan.viewportY + event.clientY - pan.startY,
+    });
+  }
+
+  function endCanvasPan() {
+    panRef.current = null;
+  }
+
   return (
     <main className="canvasWorkspace" aria-label={`Canvas do projeto ${project.name}`}>
       <header className="canvasTopbar">
@@ -214,7 +244,13 @@ export function CanvasPage({ project, onBack }: Props) {
         </div>
       </header>
 
-      <section className="canvasStage">
+      <section
+        className="canvasStage"
+        onPointerDown={beginCanvasPan}
+        onPointerMove={moveCanvas}
+        onPointerUp={endCanvasPan}
+        onPointerCancel={endCanvasPan}
+      >
         <div
           className="canvasWorld"
           style={{ transform: `translate(${state.viewport.x}px, ${state.viewport.y}px) scale(${state.viewport.zoom})` }}

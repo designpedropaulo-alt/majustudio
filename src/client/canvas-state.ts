@@ -24,6 +24,7 @@ export type CanvasWorkspaceAction =
   | { type: "resolution"; value: CanvasResolution }
   | { type: "quantity"; value: 1 | 2 | 3 | 4 }
   | { type: "zoom"; value: number }
+  | { type: "setViewport"; x: number; y: number }
   | { type: "resetViewport" }
   | { type: "addAssetNode"; value: WorkspaceAssetNode }
   | { type: "addDnaNode"; value: WorkspaceDnaNode }
@@ -50,6 +51,9 @@ export function canvasWorkspaceReducer(
   if (action.type === "zoom") {
     return { ...state, viewport: { ...state.viewport, zoom: Math.min(2, Math.max(.25, action.value)) } };
   }
+  if (action.type === "setViewport") {
+    return { ...state, viewport: { ...state.viewport, x: action.x, y: action.y } };
+  }
   if (action.type === "resetViewport") return { ...state, viewport: { x: 0, y: 0, zoom: 1 } };
   if (action.type === "addAssetNode" || action.type === "addDnaNode") {
     return { ...state, nodes: [...state.nodes, action.value] };
@@ -70,4 +74,20 @@ export function canvasWorkspaceReducer(
 
 export function canvasSettingsSummary(settings: CanvasSettings) {
   return `${settings.mode === "image" ? "Imagem" : "Vídeo"} · ${settings.ratio} · ${settings.resolution} · x${settings.quantity}`;
+}
+
+
+export function nextCanvasNodePosition(count: number, viewportWidth: number) {
+  const mobile = viewportWidth <= 720;
+  const nodeWidth = mobile ? 180 : 210;
+  const margin = mobile ? 20 : 32;
+  const gap = mobile ? 16 : 24;
+  const usableWidth = Math.max(nodeWidth, viewportWidth - margin * 2);
+  const columns = Math.max(1, Math.floor((usableWidth + gap) / (nodeWidth + gap)));
+  const column = count % columns;
+  const row = Math.floor(count / columns);
+  return {
+    x: margin + column * (nodeWidth + gap),
+    y: 72 + row * 72,
+  };
 }
