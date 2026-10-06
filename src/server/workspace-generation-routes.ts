@@ -351,12 +351,13 @@ async function buildVideoInputs(
 ) {
   const base = await buildInputs(env, snapshot, sourceNodeId);
   const mediaNodes = expandReferenceNodes(snapshot, sourceNodeId)
-    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" | "result" | "upload" | "frame" | "upscale" }> =>
+    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" | "result" | "upload" | "frame" | "upscale" | "tiktok" }> =>
       Boolean(
         (node.type === "asset" || node.type === "result") ||
         (node.type === "upload" && node.assetId && node.mediaKind) ||
         (node.type === "frame" && node.frameAssetId) ||
-        (node.type === "upscale" && node.outputAssetId)
+        (node.type === "upscale" && node.outputAssetId) ||
+        (node.type === "tiktok" && node.assetId)
       )
     );
 
