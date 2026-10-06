@@ -1,4 +1,4 @@
-import { V42CroquiRuntimeBridge } from "./runtime-bridge";
+import { V42CroquiRuntimeBridge, type CroquiRuntimeState } from "./runtime-bridge";
 import { bindProviderCredits, bindProjectChrome } from "./project-chrome";
 import { bindRuntimePersistence } from "./persistence-runtime";
 import { bindRealSettingsControls, hydratePersistedGenerationConfigs, paintCreditEstimates } from "./settings-runtime";
@@ -16,11 +16,14 @@ const api = window.__V42_CROQUI_API__ as CroquiApi | undefined;
 
 async function start() {
   if (!api || !projectId) return;
+  let settingsState: CroquiRuntimeState | null = null;
+  bindRealSettingsControls(api, () => settingsState);
   clearResourcePanel();
   const runtime = new V42CroquiRuntimeBridge(projectId);
   let state: Awaited<ReturnType<V42CroquiRuntimeBridge["load"]>>;
   try {
     state = await runtime.load();
+    settingsState = state;
     const migrated = withCanonicalDnaMedia(state);
     if (migrated.changed) state = await runtime.saveSnapshot(migrated.state.snapshot);
     else state = migrated.state;
@@ -38,7 +41,6 @@ async function start() {
     window.requestAnimationFrame(() => paintCreditEstimates(api, state));
   };
   refresh();
-  bindRealSettingsControls(api, () => state);
   await bindProjectChrome(projectId, embedded);
   await bindProviderCredits(api);
   api.showToast("Projeto conectado");
