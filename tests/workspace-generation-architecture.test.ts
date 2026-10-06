@@ -33,7 +33,7 @@ describe("workspace generation architecture", () => {
     expect(imageBlock.indexOf("cancel_requested")).toBeLessThan(imageBlock.indexOf("pollWorkspaceImage"));
   });
 
-  it("exposes cancel and retry controls without mutating the failed generation node", () => {
+  it("exposes cancel and retry controls in the clean Canvas", () => {
     expect(canvasPage).toContain("/generation-jobs/");
     expect(canvasPage).toContain("/cancel");
     expect(canvasPage).toContain("Tentar novamente");

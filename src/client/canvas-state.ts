@@ -1,4 +1,12 @@
 import {
+  defaultAnimationResolution,
+  maxAnimationDuration,
+  type ImageAnimationAspectRatio,
+  type ImageAnimationModel,
+} from "../shared/image-animation-config";
+import type { ImageModel, ImageQuality } from "../shared/image-generation-config";
+import type { MotionCharacterOrientation, MotionVideoResolution } from "../shared/video-generation-config";
+import {
   EMPTY_WORKSPACE_SNAPSHOT,
   type WorkspaceAssetNode,
   type WorkspaceDnaNode,
@@ -28,9 +36,15 @@ export type CanvasWorkspaceAction =
   | { type: "ratio"; value: CanvasRatio }
   | { type: "resolution"; value: CanvasResolution }
   | { type: "quantity"; value: 1 | 2 | 3 | 4 }
+  | { type: "imageModel"; value: ImageModel }
+  | { type: "imageQuality"; value: ImageQuality }
+  | { type: "videoModel"; value: ImageAnimationModel }
   | { type: "videoResolution"; value: WorkspaceVideoResolution }
-  | { type: "videoDuration"; value: 5 | 10 }
+  | { type: "videoDuration"; value: number }
   | { type: "videoMovement"; value: WorkspaceVideoMovement }
+  | { type: "videoAspectRatio"; value: ImageAnimationAspectRatio }
+  | { type: "motionResolution"; value: MotionVideoResolution }
+  | { type: "motionOrientation"; value: MotionCharacterOrientation }
   | { type: "zoom"; value: number }
   | { type: "setViewport"; x: number; y: number }
   | { type: "resetViewport" }
@@ -50,6 +64,7 @@ export const INITIAL_CANVAS_WORKSPACE_STATE: CanvasWorkspaceState = {
   ...EMPTY_WORKSPACE_SNAPSHOT,
   settings: {
     ...EMPTY_WORKSPACE_SNAPSHOT.settings,
+    image: { ...EMPTY_WORKSPACE_SNAPSHOT.settings.image },
     video: { ...EMPTY_WORKSPACE_SNAPSHOT.settings.video },
   },
   viewport: { ...EMPTY_WORKSPACE_SNAPSHOT.viewport },
@@ -64,17 +79,70 @@ export function canvasWorkspaceReducer(
   if (action.type === "load") return action.value;
   if (action.type === "prompt") return { ...state, prompt: action.value };
   if (action.type === "mode") return { ...state, settings: { ...state.settings, mode: action.value } };
-  if (action.type === "ratio") return { ...state, settings: { ...state.settings, ratio: action.value } };
-  if (action.type === "resolution") return { ...state, settings: { ...state.settings, resolution: action.value } };
+  if (action.type === "ratio") {
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        ratio: action.value,
+        resolution: action.value === "auto" ? "1K" : state.settings.resolution,
+      },
+    };
+  }
+  if (action.type === "resolution") {
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        resolution: action.value,
+        ratio: state.settings.ratio === "auto" && action.value !== "1K" ? "1:1" : state.settings.ratio,
+      },
+    };
+  }
   if (action.type === "quantity") return { ...state, settings: { ...state.settings, quantity: action.value } };
+  if (action.type === "imageModel") {
+    return { ...state, settings: { ...state.settings, image: { ...state.settings.image, model: action.value } } };
+  }
+  if (action.type === "imageQuality") {
+    return { ...state, settings: { ...state.settings, image: { ...state.settings.image, quality: action.value } } };
+  }
+  if (action.type === "videoModel") {
+    const resolution = defaultAnimationResolution(action.value);
+    const minDuration = action.value.startsWith("seedance-") ? 4 : 3;
+    const durationSeconds = Math.min(
+      maxAnimationDuration(action.value),
+      Math.max(minDuration, state.settings.video.durationSeconds),
+    );
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        video: { ...state.settings.video, model: action.value, resolution, durationSeconds },
+      },
+    };
+  }
   if (action.type === "videoResolution") {
     return { ...state, settings: { ...state.settings, video: { ...state.settings.video, resolution: action.value } } };
   }
   if (action.type === "videoDuration") {
-    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, durationSeconds: action.value } } };
+    const minDuration = state.settings.video.model.startsWith("seedance-") ? 4 : 3;
+    const durationSeconds = Math.min(
+      maxAnimationDuration(state.settings.video.model),
+      Math.max(minDuration, action.value),
+    );
+    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, durationSeconds } } };
   }
   if (action.type === "videoMovement") {
     return { ...state, settings: { ...state.settings, video: { ...state.settings.video, movement: action.value } } };
+  }
+  if (action.type === "videoAspectRatio") {
+    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, aspectRatio: action.value } } };
+  }
+  if (action.type === "motionResolution") {
+    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, motionResolution: action.value } } };
+  }
+  if (action.type === "motionOrientation") {
+    return { ...state, settings: { ...state.settings, video: { ...state.settings.video, characterOrientation: action.value } } };
   }
   if (action.type === "zoom") {
     return { ...state, viewport: { ...state.viewport, zoom: Math.min(2, Math.max(.25, action.value)) } };

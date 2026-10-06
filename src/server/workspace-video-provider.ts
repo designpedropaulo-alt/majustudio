@@ -1,12 +1,16 @@
 import {
   DEFAULT_IMAGE_ANIMATION_CONFIG,
   estimatedImageAnimationCredits,
+  providerModelForImageAnimation,
+  type ImageAnimationAspectRatio,
+  type ImageAnimationModel,
   type ImageAnimationMovement,
   type ImageAnimationResolution,
 } from "../shared/image-animation-config";
 import {
   DEFAULT_MOTION_VIDEO_CONFIG,
   estimatedMotionCredits,
+  type MotionCharacterOrientation,
   type MotionVideoResolution,
 } from "../shared/video-generation-config";
 
@@ -20,9 +24,13 @@ export type WorkspaceVideoInput = {
 };
 
 export type WorkspaceVideoConfig = {
-  resolution: "720p" | "1080p";
-  durationSeconds: 5 | 10;
-  movement: "subtle" | "natural" | "dynamic";
+  model: ImageAnimationModel;
+  resolution: ImageAnimationResolution;
+  durationSeconds: number;
+  movement: ImageAnimationMovement;
+  aspectRatio: ImageAnimationAspectRatio;
+  motionResolution: MotionVideoResolution;
+  characterOrientation: MotionCharacterOrientation;
 };
 
 export type WorkspaceVideoSubmission = {
@@ -145,7 +153,7 @@ export async function submitWorkspaceVideo(
 
   if (video) {
     const videoUrl = await upload(env, video);
-    const resolution = config.resolution as MotionVideoResolution;
+    const resolution = config.motionResolution;
     model = DEFAULT_MOTION_VIDEO_CONFIG.model;
     providerKey = "poyo-kling-motion-control";
     generationKind = "video_replicate";
@@ -154,15 +162,13 @@ export async function submitWorkspaceVideo(
       image_urls: [imageUrl],
       video_urls: [videoUrl],
       resolution,
-      character_orientation: "video",
+      character_orientation: config.characterOrientation,
     };
     if (prompt.trim()) input.prompt = prompt.trim().slice(0, 2500);
   } else {
-    const resolution = config.resolution as ImageAnimationResolution;
-    const animationModel = resolution === "1080p"
-      ? "kling-3.0-turbo/pro" as const
-      : "kling-3.0-turbo/standard" as const;
-    model = animationModel;
+    const resolution = config.resolution;
+    const animationModel = config.model;
+    model = providerModelForImageAnimation(animationModel);
     providerKey = "poyo-kling-image-to-video";
     generationKind = "video_animate";
     const animationConfig = {
@@ -171,17 +177,27 @@ export async function submitWorkspaceVideo(
       resolution,
       durationSeconds: config.durationSeconds,
       movement: config.movement,
-      aspectRatio: "auto" as const,
+      aspectRatio: config.aspectRatio,
     };
     estimatedCredits = estimatedImageAnimationCredits(animationConfig);
-    input = {
-      prompt: [
-        prompt.trim() || "Animate this still image naturally while preserving the original subject and scene.",
-        movementInstruction(config.movement),
-      ].join("\n\n").slice(0, 2500),
-      image_urls: [imageUrl],
-      duration: config.durationSeconds,
-    };
+    const finalPrompt = [
+      prompt.trim() || "Animate this still image naturally while preserving the original subject and scene.",
+      movementInstruction(config.movement),
+    ].join("\n\n");
+    const isSeedance = animationModel.startsWith("seedance-");
+    input = isSeedance
+      ? {
+          prompt: finalPrompt.slice(0, 20_000),
+          image_urls: [imageUrl],
+          duration: config.durationSeconds,
+          resolution,
+          aspect_ratio: config.aspectRatio,
+        }
+      : {
+          prompt: finalPrompt.slice(0, 2500),
+          image_urls: [imageUrl],
+          duration: config.durationSeconds,
+        };
   }
 
   const response = await fetch(`${providerBase(env)}/api/generate/submit`, {

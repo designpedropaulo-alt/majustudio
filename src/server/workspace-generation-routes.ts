@@ -3,6 +3,7 @@ import type { DnaAuthorityGroup } from "../shared/dna";
 import type { GenerationKind, GenerationPreflightSnapshot, GenerationReferenceSnapshot } from "../shared/generation";
 import type { GenerationJobStatus, GenerationRequest } from "../shared/generation-execution";
 import { DEFAULT_IMAGE_GENERATION_CONFIG, parseImageGenerationConfig, type ImageGenerationConfig } from "../shared/image-generation-config";
+import { parseImageAnimationConfig } from "../shared/image-animation-config";
 import { DEFAULT_MOTION_VIDEO_CONFIG } from "../shared/video-generation-config";
 import {
   normalizeWorkspaceSnapshot,
@@ -146,14 +147,16 @@ async function buildInputs(env: Bindings, snapshot: WorkspaceSnapshot, sourceNod
   const seen = new Set<string>();
 
   for (const edge of incoming.filter((item) => item.role === "reference")) {
-    const node = snapshot.nodes.find((item) => item.id === edge.source && item.type === "asset");
-    if (!node || node.type !== "asset" || node.mediaKind !== "image" || seen.has(node.assetId)) continue;
-    const asset = await loadLibraryAsset(env.DB, node.assetId);
+    const node = snapshot.nodes.find((item) => item.id === edge.source);
+    if (!node || (node.type !== "asset" && node.type !== "result") || node.mediaKind !== "image") continue;
+    const assetId = node.type === "asset" ? node.assetId : node.libraryAssetId;
+    if (seen.has(assetId)) continue;
+    const asset = await loadLibraryAsset(env.DB, assetId);
     if (!asset) throw new Error("generation_reference_not_found");
     seen.add(asset.id);
     references.push({
       sourceId: node.id,
-      sourceKind: "workspace_asset",
+      sourceKind: node.type === "asset" ? "workspace_asset" : "workspace_result",
       role: "reference",
       assetId: asset.id,
       text: null,
@@ -242,6 +245,8 @@ async function buildInputs(env: Bindings, snapshot: WorkspaceSnapshot, sourceNod
 function imageConfig(snapshot: WorkspaceSnapshot): ImageGenerationConfig {
   return {
     ...DEFAULT_IMAGE_GENERATION_CONFIG,
+    model: snapshot.settings.image.model,
+    quality: snapshot.settings.image.quality,
     resolution: snapshot.settings.resolution,
     aspectRatio: snapshot.settings.ratio,
   };
@@ -249,9 +254,13 @@ function imageConfig(snapshot: WorkspaceSnapshot): ImageGenerationConfig {
 
 function videoConfig(snapshot: WorkspaceSnapshot): WorkspaceVideoConfig {
   return {
+    model: snapshot.settings.video.model,
     resolution: snapshot.settings.video.resolution,
     durationSeconds: snapshot.settings.video.durationSeconds,
     movement: snapshot.settings.video.movement,
+    aspectRatio: snapshot.settings.video.aspectRatio,
+    motionResolution: snapshot.settings.video.motionResolution,
+    characterOrientation: snapshot.settings.video.characterOrientation,
   };
 }
 
@@ -283,14 +292,22 @@ async function buildVideoInputs(
 ) {
   const base = await buildInputs(env, snapshot, sourceNodeId);
   const incoming = snapshot.edges.filter((edge) => edge.target === sourceNodeId && edge.role === "reference");
-  const assetNodes = incoming
-    .map((edge) => snapshot.nodes.find((node) => node.id === edge.source && node.type === "asset"))
-    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" }> => Boolean(node && node.type === "asset"));
+  const mediaNodes = incoming
+    .map((edge) => snapshot.nodes.find((node) => node.id === edge.source))
+    .filter((node): node is Extract<typeof snapshot.nodes[number], { type: "asset" | "result" }> =>
+      Boolean(node && (node.type === "asset" || node.type === "result"))
+    );
 
-  const imageNode = assetNodes.find((node) => node.mediaKind === "image");
-  const videoNode = assetNodes.find((node) => node.mediaKind === "video");
-  let anchor: WorkspaceVideoInput | null = imageNode
-    ? await videoInputFromAsset(env, imageNode.assetId, "image")
+  const imageNode = mediaNodes.find((node) => node.mediaKind === "image");
+  const videoNode = mediaNodes.find((node) => node.mediaKind === "video");
+  const imageAssetId = imageNode
+    ? imageNode.type === "asset" ? imageNode.assetId : imageNode.libraryAssetId
+    : null;
+  const videoAssetId = videoNode
+    ? videoNode.type === "asset" ? videoNode.assetId : videoNode.libraryAssetId
+    : null;
+  let anchor: WorkspaceVideoInput | null = imageAssetId
+    ? await videoInputFromAsset(env, imageAssetId, "image")
     : null;
 
   if (!anchor && base.providerReferences.length) {
@@ -310,23 +327,23 @@ async function buildVideoInputs(
   const inputs: WorkspaceVideoInput[] = [anchor];
   const references = [...base.references];
 
-  if (imageNode) {
-    const existing = references.find((reference) => reference.assetId === imageNode.assetId);
+  if (imageAssetId) {
+    const existing = references.find((reference) => reference.assetId === imageAssetId);
     if (existing) existing.role = "anchor";
   } else {
     const existing = references.find((reference) => reference.assetId === anchor.assetId);
     if (existing) existing.role = "anchor";
   }
 
-  if (videoNode) {
-    const video = await videoInputFromAsset(env, videoNode.assetId, "video");
+  if (videoNode && videoAssetId) {
+    const video = await videoInputFromAsset(env, videoAssetId, "video");
     inputs.push(video);
-    const asset = await loadLibraryAsset(env.DB, videoNode.assetId);
+    const asset = await loadLibraryAsset(env.DB, videoAssetId);
     references.push({
       sourceId: videoNode.id,
-      sourceKind: "workspace_asset",
+      sourceKind: videoNode.type === "asset" ? "workspace_asset" : "workspace_result",
       role: "source",
-      assetId: videoNode.assetId,
+      assetId: videoAssetId,
       text: null,
       name: videoNode.name,
       mediaKind: "video",
@@ -412,10 +429,16 @@ function parseVideoRequest(row: JobRow) {
     const config = request.workspaceVideoConfig;
     const provider = request.workspaceVideoProvider;
     if (!config || !provider) return null;
-    if (config.resolution !== "720p" && config.resolution !== "1080p") return null;
-    if (config.durationSeconds !== 5 && config.durationSeconds !== 10) return null;
-    if (!["subtle","natural","dynamic"].includes(config.movement)) return null;
     if (provider.providerKey !== "poyo-kling-image-to-video" && provider.providerKey !== "poyo-kling-motion-control") return null;
+    if (provider.providerKey === "poyo-kling-image-to-video" && !parseImageAnimationConfig({
+      model: config.model,
+      resolution: config.resolution,
+      durationSeconds: config.durationSeconds,
+      movement: config.movement,
+      aspectRatio: config.aspectRatio,
+    })) return null;
+    if (provider.providerKey === "poyo-kling-motion-control" &&
+        config.motionResolution !== "720p" && config.motionResolution !== "1080p") return null;
     if (typeof provider.providerModel !== "string" || !provider.providerModel) return null;
     return { request, config, provider };
   } catch {
@@ -659,8 +682,8 @@ async function startVideoGeneration(
     videoGenerationConfig: kind === "video_replicate"
       ? {
           ...DEFAULT_MOTION_VIDEO_CONFIG,
-          resolution: config.resolution,
-          characterOrientation: "video",
+          resolution: config.motionResolution,
+          characterOrientation: config.characterOrientation,
         }
       : undefined,
     references: context.references,

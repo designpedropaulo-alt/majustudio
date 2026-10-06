@@ -1,14 +1,50 @@
-export type WorkspaceMode = "image" | "video";
-export type WorkspaceRatio = "1:1" | "4:5" | "3:4" | "9:16" | "16:9";
-export type WorkspaceResolution = "1K" | "2K" | "4K";
+import {
+  IMAGE_ASPECT_RATIOS,
+  IMAGE_MODELS,
+  IMAGE_QUALITIES,
+  IMAGE_RESOLUTIONS,
+  type ImageAspectRatio,
+  type ImageModel,
+  type ImageQuality,
+  type ImageResolution,
+} from "./image-generation-config";
+import {
+  IMAGE_ANIMATION_ASPECT_RATIOS,
+  IMAGE_ANIMATION_MODELS,
+  defaultAnimationResolution,
+  maxAnimationDuration,
+  supportedAnimationResolutions,
+  type ImageAnimationAspectRatio,
+  type ImageAnimationModel,
+  type ImageAnimationMovement,
+  type ImageAnimationResolution,
+} from "./image-animation-config";
+import {
+  MOTION_CHARACTER_ORIENTATIONS,
+  MOTION_VIDEO_RESOLUTIONS,
+  type MotionCharacterOrientation,
+  type MotionVideoResolution,
+} from "./video-generation-config";
 
-export type WorkspaceVideoResolution = "720p" | "1080p";
-export type WorkspaceVideoMovement = "subtle" | "natural" | "dynamic";
+export type WorkspaceMode = "image" | "video";
+export type WorkspaceRatio = ImageAspectRatio;
+export type WorkspaceResolution = ImageResolution;
+export type WorkspaceVideoResolution = ImageAnimationResolution;
+export type WorkspaceVideoMovement = ImageAnimationMovement;
+
+export type WorkspaceImageSettings = {
+  model: ImageModel;
+  quality: ImageQuality;
+};
 
 export type WorkspaceVideoSettings = {
-  resolution: WorkspaceVideoResolution;
-  durationSeconds: 5 | 10;
-  movement: WorkspaceVideoMovement;
+  model: ImageAnimationModel;
+  resolution: ImageAnimationResolution;
+  durationSeconds: number;
+  movement: ImageAnimationMovement;
+  aspectRatio: ImageAnimationAspectRatio;
+  motionResolution: MotionVideoResolution;
+  characterOrientation: MotionCharacterOrientation;
 };
 
 export type WorkspaceSettings = {
@@ -16,6 +52,7 @@ export type WorkspaceSettings = {
   ratio: WorkspaceRatio;
   resolution: WorkspaceResolution;
   quantity: 1 | 2 | 3 | 4;
+  image: WorkspaceImageSettings;
   video: WorkspaceVideoSettings;
 };
 
@@ -33,6 +70,7 @@ export type WorkspaceAssetNode = {
   assetId: string;
   name: string;
   mediaKind: "image" | "video";
+  durationSeconds: number | null;
 };
 
 export type WorkspaceDnaNode = {
@@ -102,10 +140,18 @@ export const EMPTY_WORKSPACE_SNAPSHOT: WorkspaceSnapshot = {
     ratio: "1:1",
     resolution: "2K",
     quantity: 3,
+    image: {
+      model: "gpt-image-2.5-flare",
+      quality: "medium",
+    },
     video: {
+      model: "kling-3.0-turbo/standard",
       resolution: "720p",
       durationSeconds: 5,
       movement: "natural",
+      aspectRatio: "auto",
+      motionResolution: "720p",
+      characterOrientation: "video",
     },
   },
   viewport: { x: 0, y: 0, zoom: 1 },
@@ -113,9 +159,9 @@ export const EMPTY_WORKSPACE_SNAPSHOT: WorkspaceSnapshot = {
   edges: [],
 };
 
-const RATIOS = new Set<WorkspaceRatio>(["1:1", "4:5", "3:4", "9:16", "16:9"]);
-const RESOLUTIONS = new Set<WorkspaceResolution>(["1K", "2K", "4K"]);
-const VIDEO_RESOLUTIONS = new Set<WorkspaceVideoResolution>(["720p", "1080p"]);
+const RATIOS = new Set<WorkspaceRatio>(IMAGE_ASPECT_RATIOS);
+const RESOLUTIONS = new Set<WorkspaceResolution>(IMAGE_RESOLUTIONS);
+const VIDEO_RESOLUTIONS = new Set<WorkspaceVideoResolution>(["480p", "720p", "1080p"]);
 const VIDEO_MOVEMENTS = new Set<WorkspaceVideoMovement>(["subtle", "natural", "dynamic"]);
 const EDGE_ROLES = new Set<WorkspaceEdgeRole>(["reference", "identity", "result"]);
 
@@ -157,16 +203,48 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     ? settingsSource.quantity
     : null;
   if (!mode || !ratio || !resolution || !quantity) return null;
+  const normalizedResolution: WorkspaceResolution = ratio === "auto" ? "1K" : resolution;
+
+  const rawImage = settingsSource.image;
+  const imageSource = rawImage && typeof rawImage === "object" ? rawImage as Record<string, unknown> : {};
+  const imageModel = IMAGE_MODELS.includes(imageSource.model as ImageModel)
+    ? imageSource.model as ImageModel
+    : "gpt-image-2.5-flare";
+  const imageQuality = IMAGE_QUALITIES.includes(imageSource.quality as ImageQuality)
+    ? imageSource.quality as ImageQuality
+    : "medium";
 
   const rawVideo = settingsSource.video;
   const videoSource = rawVideo && typeof rawVideo === "object" ? rawVideo as Record<string, unknown> : {};
-  const videoResolution = typeof videoSource.resolution === "string" && VIDEO_RESOLUTIONS.has(videoSource.resolution as WorkspaceVideoResolution)
+  const videoModel = IMAGE_ANIMATION_MODELS.includes(videoSource.model as ImageAnimationModel)
+    ? videoSource.model as ImageAnimationModel
+    : videoSource.resolution === "1080p"
+      ? "kling-3.0-turbo/pro"
+      : "kling-3.0-turbo/standard";
+  const requestedVideoResolution = typeof videoSource.resolution === "string" && VIDEO_RESOLUTIONS.has(videoSource.resolution as WorkspaceVideoResolution)
     ? videoSource.resolution as WorkspaceVideoResolution
-    : "720p";
-  const videoDurationSeconds = videoSource.durationSeconds === 10 ? 10 : 5;
+    : defaultAnimationResolution(videoModel);
+  const videoResolution = supportedAnimationResolutions(videoModel).includes(requestedVideoResolution)
+    ? requestedVideoResolution
+    : defaultAnimationResolution(videoModel);
+  const minDuration = videoModel.startsWith("seedance-") ? 4 : 3;
+  const maxDuration = maxAnimationDuration(videoModel);
+  const rawDuration = typeof videoSource.durationSeconds === "number" && Number.isFinite(videoSource.durationSeconds)
+    ? Math.round(videoSource.durationSeconds)
+    : 5;
+  const videoDurationSeconds = Math.min(maxDuration, Math.max(minDuration, rawDuration));
   const videoMovement = typeof videoSource.movement === "string" && VIDEO_MOVEMENTS.has(videoSource.movement as WorkspaceVideoMovement)
     ? videoSource.movement as WorkspaceVideoMovement
     : "natural";
+  const videoAspectRatio = IMAGE_ANIMATION_ASPECT_RATIOS.includes(videoSource.aspectRatio as ImageAnimationAspectRatio)
+    ? videoSource.aspectRatio as ImageAnimationAspectRatio
+    : "auto";
+  const motionResolution = MOTION_VIDEO_RESOLUTIONS.includes(videoSource.motionResolution as MotionVideoResolution)
+    ? videoSource.motionResolution as MotionVideoResolution
+    : (videoResolution === "1080p" ? "1080p" : "720p");
+  const characterOrientation = MOTION_CHARACTER_ORIENTATIONS.includes(videoSource.characterOrientation as MotionCharacterOrientation)
+    ? videoSource.characterOrientation as MotionCharacterOrientation
+    : "video";
 
   const rawViewport = source.viewport;
   if (!rawViewport || typeof rawViewport !== "object") return null;
@@ -195,8 +273,13 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
       const assetId = cleanId(nodeSource.assetId);
       const name = cleanName(nodeSource.name);
       const mediaKind = nodeSource.mediaKind === "image" || nodeSource.mediaKind === "video" ? nodeSource.mediaKind : null;
+      const durationSeconds = nodeSource.durationSeconds === null || nodeSource.durationSeconds === undefined
+        ? null
+        : typeof nodeSource.durationSeconds === "number" && Number.isFinite(nodeSource.durationSeconds) && nodeSource.durationSeconds >= 0
+          ? nodeSource.durationSeconds
+          : null;
       if (!assetId || !name || !mediaKind) return null;
-      nodes.push({ id, type: "asset", x: nodeX, y: nodeY, assetId, name, mediaKind });
+      nodes.push({ id, type: "asset", x: nodeX, y: nodeY, assetId, name, mediaKind, durationSeconds });
       continue;
     }
 
@@ -290,12 +373,20 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
     settings: {
       mode,
       ratio,
-      resolution,
+      resolution: normalizedResolution,
       quantity,
+      image: {
+        model: imageModel,
+        quality: imageQuality,
+      },
       video: {
+        model: videoModel,
         resolution: videoResolution,
         durationSeconds: videoDurationSeconds,
         movement: videoMovement,
+        aspectRatio: videoAspectRatio,
+        motionResolution,
+        characterOrientation,
       },
     },
     viewport: { x, y, zoom },
