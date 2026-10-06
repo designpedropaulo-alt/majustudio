@@ -1,7 +1,26 @@
-import { useEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DnaProfile } from "../shared/dna";
+import {
+  IMAGE_ANIMATION_ASPECT_RATIOS,
+  IMAGE_ANIMATION_MODELS,
+  defaultAnimationResolution,
+  estimatedImageAnimationCredits,
+  imageAnimationModelLabel,
+  maxAnimationDuration,
+  supportedAnimationResolutions,
+  type ImageAnimationModel,
+} from "../shared/image-animation-config";
+import {
+  IMAGE_ASPECT_RATIOS,
+  IMAGE_MODELS,
+  IMAGE_QUALITIES,
+  IMAGE_RESOLUTIONS,
+  estimatedImageCredits,
+  type ImageModel,
+} from "../shared/image-generation-config";
 import type { LibraryAsset } from "../shared/library";
 import type { Project } from "../shared/projects";
+import { MOTION_CHARACTER_ORIENTATIONS, MOTION_VIDEO_RESOLUTIONS, estimatedMotionCredits } from "../shared/video-generation-config";
 import type {
   WorkspaceAssetNode,
   WorkspaceEdge,
@@ -15,8 +34,6 @@ import {
   canvasSettingsSummary,
   canvasWorkspaceReducer,
   nextCanvasNodePosition,
-  type CanvasRatio,
-  type CanvasResolution,
 } from "./canvas-state";
 import "./canvas.css";
 
@@ -26,19 +43,10 @@ type Props = {
 };
 
 type ResourceTab = "library" | "dna";
-type DragState = {
-  id: string;
-  startX: number;
-  startY: number;
-  nodeX: number;
-  nodeY: number;
-};
-type PanState = {
-  startX: number;
-  startY: number;
-  viewportX: number;
-  viewportY: number;
-};
+type DragState = { id: string; startX: number; startY: number; nodeX: number; nodeY: number };
+type PanState = { startX: number; startY: number; viewportX: number; viewportY: number };
+type ModelMenu = "image" | "video" | null;
+
 type JobResponse = {
   job: {
     id: string;
@@ -56,16 +64,6 @@ type JobResponse = {
   } | null;
 };
 
-const RATIOS: Array<{ value: CanvasRatio; label: string; width: number; height: number }> = [
-  { value: "1:1", label: "Quadrado", width: 22, height: 22 },
-  { value: "4:5", label: "Retrato", width: 19, height: 24 },
-  { value: "3:4", label: "Retrato", width: 18, height: 24 },
-  { value: "9:16", label: "Story", width: 14, height: 25 },
-  { value: "16:9", label: "Paisagem", width: 26, height: 15 },
-];
-
-const RESOLUTIONS: CanvasResolution[] = ["1K", "2K", "4K"];
-
 function mediaKind(asset: LibraryAsset): "image" | "video" {
   return asset.kind === "video" || asset.mimeType.startsWith("video/") ? "video" : "image";
 }
@@ -81,10 +79,38 @@ function generationLabel(status: WorkspaceGenerationNode["status"]) {
   return "Falhou";
 }
 
+function imageModelLabel(model: ImageModel) {
+  return model === "gpt-image-2.5-sunburst" ? "GPT Image 2.5 · Sunburst" : "GPT Image 2.5 · Flare";
+}
+
+function ratioGlyph(value: string) {
+  if (value === "auto") return { width: 22, height: 22 };
+  const [rawW, rawH] = value.split(":").map(Number);
+  const w = rawW || 1;
+  const h = rawH || 1;
+  const scale = 24 / Math.max(w, h);
+  return {
+    width: Math.max(8, Math.round(w * scale)),
+    height: Math.max(8, Math.round(h * scale)),
+  };
+}
+
+function isEditableTarget(target: EventTarget | null) {
+  const element = target instanceof HTMLElement ? target : null;
+  return Boolean(element?.closest("input,textarea,select,[contenteditable='true'],[contenteditable='']"));
+}
+
+function formatCredits(value: number) {
+  if (!Number.isFinite(value)) return "—";
+  return value < 10 ? value.toFixed(2) : value.toFixed(1);
+}
+
 export function CanvasPage({ project, onBack }: Props) {
   const [state, dispatch] = useReducer(canvasWorkspaceReducer, INITIAL_CANVAS_WORKSPACE_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resourcesOpen, setResourcesOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState<ModelMenu>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [resourceTab, setResourceTab] = useState<ResourceTab>("library");
   const [assets, setAssets] = useState<LibraryAsset[]>([]);
   const [dna, setDna] = useState<DnaProfile | null>(null);
@@ -97,10 +123,57 @@ export function CanvasPage({ project, onBack }: Props) {
   const dragRef = useRef<DragState | null>(null);
   const panRef = useRef<PanState | null>(null);
 
+  const hasVideoSource = state.nodes.some((node) => node.type === "asset" && node.mediaKind === "video");
+  const sourceVideoDuration = state.nodes.find(
+    (node): node is WorkspaceAssetNode => node.type === "asset" && node.mediaKind === "video",
+  )?.durationSeconds ?? null;
+
+  const connectedReferenceCount = useMemo(() => {
+    const assets = state.nodes.filter((node) => node.type === "asset");
+    const identity = state.nodes.some((node) => node.type === "dna") ? 1 : 0;
+    if (state.settings.mode === "image") {
+      return assets.filter((node) => node.mediaKind === "image").length + identity;
+    }
+    const image = assets.some((node) => node.mediaKind === "image") ? 1 : 0;
+    const video = assets.some((node) => node.mediaKind === "video") ? 1 : 0;
+    return image + video + identity;
+  }, [state.nodes, state.settings.mode]);
+
+  const creditEstimate = useMemo(() => {
+    const quantity = state.settings.quantity;
+    if (state.settings.mode === "image") {
+      return {
+        credits: estimatedImageCredits({
+          quality: state.settings.image.quality,
+          resolution: state.settings.resolution,
+        }) * quantity,
+        message: null as string | null,
+      };
+    }
+    if (hasVideoSource) {
+      if (!sourceVideoDuration) {
+        return { credits: null, message: "Conecte um vídeo com duração conhecida para estimar o Motion." };
+      }
+      return {
+        credits: estimatedMotionCredits(sourceVideoDuration, state.settings.video.motionResolution) * quantity,
+        message: null,
+      };
+    }
+    return {
+      credits: estimatedImageAnimationCredits({
+        model: state.settings.video.model,
+        resolution: state.settings.video.resolution,
+        durationSeconds: state.settings.video.durationSeconds,
+      }) * quantity,
+      message: null,
+    };
+  }, [hasVideoSource, sourceVideoDuration, state.settings]);
+
   useEffect(() => {
     let cancelled = false;
     setHydrated(false);
     setSaveStatus("idle");
+    setSelectedNodeId(null);
     dispatch({ type: "load", value: INITIAL_CANVAS_WORKSPACE_STATE });
 
     void fetch(`/api/projects/${project.id}/workspace`)
@@ -135,7 +208,6 @@ export function CanvasPage({ project, onBack }: Props) {
         setSaveStatus("saved");
       }).catch(() => setSaveStatus("error"));
     }, 500);
-
     return () => window.clearTimeout(timer);
   }, [hydrated, project.id, state]);
 
@@ -186,17 +258,14 @@ export function CanvasPage({ project, onBack }: Props) {
             if (!response.ok) continue;
             payloads.push(await response.json() as JobResponse);
           } catch {
-            // Keep polling. A transient request failure should not mutate a job into failed.
+            // transient failure: keep polling
           }
         }
         if (cancelled || !payloads.length) continue;
 
         for (const payload of payloads) {
           if (!payload.result || !payload.result.libraryAssetId) continue;
-          const existing = state.nodes.find(
-            (node) => node.type === "result" && node.jobId === payload.job.id,
-          );
-          if (existing) continue;
+          if (state.nodes.some((node) => node.type === "result" && node.jobId === payload.job.id)) continue;
 
           const source = state.nodes.find(
             (node): node is WorkspaceGenerationNode => node.id === generation.id && node.type === "generation",
@@ -253,7 +322,33 @@ export function CanvasPage({ project, onBack }: Props) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [project.id, state.nodes]);
+  }, [state.nodes]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSettingsOpen(false);
+        setResourcesOpen(false);
+        setModelMenuOpen(null);
+        setSelectedNodeId(null);
+        return;
+      }
+      if (event.key !== "Delete" && event.key !== "Backspace") return;
+      if (isEditableTarget(event.target) || !selectedNodeId) return;
+      const selected = state.nodes.find((node) => node.id === selectedNodeId);
+      if (!selected) {
+        setSelectedNodeId(null);
+        return;
+      }
+      if (selected.type === "generation" && (selected.status === "queued" || selected.status === "running")) return;
+      event.preventDefault();
+      dispatch({ type: "removeNode", id: selectedNodeId });
+      setSelectedNodeId(null);
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedNodeId, state.nodes]);
 
   function addAsset(asset: LibraryAsset) {
     const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
@@ -267,6 +362,7 @@ export function CanvasPage({ project, onBack }: Props) {
         assetId: asset.id,
         name: asset.name,
         mediaKind: mediaKind(asset),
+        durationSeconds: asset.durationSeconds ?? null,
       },
     });
     setResourcesOpen(false);
@@ -296,6 +392,7 @@ export function CanvasPage({ project, onBack }: Props) {
     setGenerationError("");
     setSettingsOpen(false);
     setResourcesOpen(false);
+    setModelMenuOpen(null);
 
     const generationId = crypto.randomUUID();
     const position = nextCanvasNodePosition(state.nodes.length, window.innerWidth);
@@ -310,6 +407,7 @@ export function CanvasPage({ project, onBack }: Props) {
       jobIds: [],
       errorCode: null,
     };
+
     const assetNodes = state.nodes.filter(
       (node): node is WorkspaceAssetNode => node.type === "asset",
     );
@@ -351,7 +449,6 @@ export function CanvasPage({ project, onBack }: Props) {
         body: JSON.stringify({ snapshot: requestSnapshot }),
       });
       if (!saved.ok) throw new Error("workspace_save_failed");
-
       dispatch({ type: "addGenerationNode", value: generation, edges });
 
       const response = await fetch(`/api/projects/${project.id}/workspace-generations`, {
@@ -386,6 +483,7 @@ export function CanvasPage({ project, onBack }: Props) {
 
   function beginNodeDrag(event: ReactPointerEvent<HTMLElement>, node: WorkspaceNode) {
     if (event.button !== 0) return;
+    setSelectedNodeId(node.id);
     const target = event.target as HTMLElement;
     if (target.closest("button,video,input,textarea,select")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -418,6 +516,8 @@ export function CanvasPage({ project, onBack }: Props) {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (target.closest(".canvasNode")) return;
+    setSelectedNodeId(null);
+    setModelMenuOpen(null);
     event.currentTarget.setPointerCapture(event.pointerId);
     panRef.current = {
       startX: event.clientX,
@@ -441,6 +541,13 @@ export function CanvasPage({ project, onBack }: Props) {
     panRef.current = null;
   }
 
+  const animationResolutions = supportedAnimationResolutions(state.settings.video.model);
+  const minAnimationDuration = state.settings.video.model.startsWith("seedance-") ? 4 : 3;
+  const animationDurations = Array.from(
+    { length: maxAnimationDuration(state.settings.video.model) - minAnimationDuration + 1 },
+    (_, index) => minAnimationDuration + index,
+  );
+
   return (
     <main className="canvasWorkspace" aria-label={`Canvas do projeto ${project.name}`}>
       <header className="canvasTopbar">
@@ -454,26 +561,16 @@ export function CanvasPage({ project, onBack }: Props) {
             {saveStatus === "saving" ? "Salvando…" : saveStatus === "error" ? "Erro ao salvar" : saveStatus === "saved" ? "Salvo" : ""}
           </span>
           <div className="canvasZoom" aria-label="Controle de zoom">
-            <button type="button" onClick={() => dispatch({ type: "zoom", value: state.viewport.zoom - .1 })} aria-label="Diminuir zoom">−</button>
-            <button type="button" onClick={() => dispatch({ type: "resetViewport" })} aria-label="Redefinir zoom">{Math.round(state.viewport.zoom * 100)}%</button>
-            <button type="button" onClick={() => dispatch({ type: "zoom", value: state.viewport.zoom + .1 })} aria-label="Aumentar zoom">＋</button>
+            <button type="button" onClick={() => dispatch({ type: "zoom", value: state.viewport.zoom - .1 })}>−</button>
+            <button type="button" onClick={() => dispatch({ type: "resetViewport" })}>{Math.round(state.viewport.zoom * 100)}%</button>
+            <button type="button" onClick={() => dispatch({ type: "zoom", value: state.viewport.zoom + .1 })}>＋</button>
           </div>
         </div>
       </header>
 
-      <section
-        className="canvasStage"
-        onPointerDown={beginCanvasPan}
-        onPointerMove={moveCanvas}
-        onPointerUp={endCanvasPan}
-        onPointerCancel={endCanvasPan}
-      >
-        <div
-          className="canvasWorld"
-          style={{ transform: `translate(${state.viewport.x}px, ${state.viewport.y}px) scale(${state.viewport.zoom})` }}
-        >
+      <section className="canvasStage" onPointerDown={beginCanvasPan} onPointerMove={moveCanvas} onPointerUp={endCanvasPan} onPointerCancel={endCanvasPan}>
+        <div className="canvasWorld" style={{ transform: `translate(${state.viewport.x}px, ${state.viewport.y}px) scale(${state.viewport.zoom})` }}>
           <div className="canvasGrid" aria-hidden="true" />
-
           <svg className="canvasEdges" aria-hidden="true">
             {state.edges.map((edge) => {
               const source = state.nodes.find((node) => node.id === edge.source);
@@ -488,7 +585,7 @@ export function CanvasPage({ project, onBack }: Props) {
           {state.nodes.map((node) => (
             <article
               key={node.id}
-              className={`canvasNode canvasNode${node.type[0].toUpperCase() + node.type.slice(1)}`}
+              className={`canvasNode canvasNode${node.type[0].toUpperCase() + node.type.slice(1)} ${selectedNodeId === node.id ? "selected" : ""}`}
               style={{ left: node.x, top: node.y }}
               onPointerDown={(event) => beginNodeDrag(event, node)}
               onPointerMove={moveNode}
@@ -503,11 +600,10 @@ export function CanvasPage({ project, onBack }: Props) {
                     : (node.mediaKind === "video" ? "RESULTADO · VÍDEO" : "RESULTADO · IMAGEM")}
                 </span>
                 {(node.type !== "generation" || !["queued", "running"].includes(node.status)) && (
-                  <button
-                    type="button"
-                    aria-label="Remover node"
-                    onClick={() => dispatch({ type: "removeNode", id: node.id })}
-                  >×</button>
+                  <button type="button" aria-label="Remover node" onClick={() => {
+                    dispatch({ type: "removeNode", id: node.id });
+                    if (selectedNodeId === node.id) setSelectedNodeId(null);
+                  }}>×</button>
                 )}
               </div>
 
@@ -518,7 +614,6 @@ export function CanvasPage({ project, onBack }: Props) {
                     : <img src={`/api/library/${node.assetId}/content`} alt="" draggable={false} />}
                 </div>
               )}
-
               {node.type === "dna" && (
                 <div className="canvasNodeMedia canvasNodeDnaMedia">
                   {node.identityBoardAssetId
@@ -526,7 +621,6 @@ export function CanvasPage({ project, onBack }: Props) {
                     : <span>◎</span>}
                 </div>
               )}
-
               {node.type === "generation" && (
                 <div className="canvasGenerationBody">
                   <p>{node.prompt}</p>
@@ -534,7 +628,6 @@ export function CanvasPage({ project, onBack }: Props) {
                   {node.errorCode && <small>{node.errorCode}</small>}
                 </div>
               )}
-
               {node.type === "result" && (
                 <div className="canvasNodeMedia">
                   {node.mediaKind === "video"
@@ -544,12 +637,7 @@ export function CanvasPage({ project, onBack }: Props) {
               )}
 
               <div className="canvasNodeLabel">
-                <strong>
-                  {node.type === "dna" ? node.name
-                    : node.type === "asset" ? node.name
-                    : node.type === "generation" ? "Criação"
-                    : node.name}
-                </strong>
+                <strong>{node.type === "generation" ? "Criação" : node.type === "dna" ? node.name : node.name}</strong>
                 <small>
                   {node.type === "dna" ? "Identidade canônica"
                     : node.type === "asset" ? "Referência do Canvas"
@@ -579,24 +667,22 @@ export function CanvasPage({ project, onBack }: Props) {
               className={`canvasAddButton ${resourcesOpen ? "active" : ""}`}
               type="button"
               aria-expanded={resourcesOpen}
-              aria-label="Adicionar recurso"
               onClick={() => {
                 setResourcesOpen((value) => !value);
                 setSettingsOpen(false);
+                setModelMenuOpen(null);
               }}
             >＋</button>
 
             {resourcesOpen && (
-              <div className="canvasResourcePanel" role="dialog" aria-label="Adicionar recurso ao Canvas">
+              <div className="canvasResourcePanel" role="dialog">
                 <div className="canvasResourceTabs">
                   <button className={resourceTab === "library" ? "active" : ""} type="button" onClick={() => setResourceTab("library")}>Biblioteca</button>
                   <button className={resourceTab === "dna" ? "active" : ""} type="button" onClick={() => setResourceTab("dna")}>DNA</button>
-                  <button className="canvasResourceClose" type="button" onClick={() => setResourcesOpen(false)} aria-label="Fechar">×</button>
+                  <button className="canvasResourceClose" type="button" onClick={() => setResourcesOpen(false)}>×</button>
                 </div>
-
                 {resourceLoading && <div className="canvasResourceState">Carregando recursos reais…</div>}
                 {resourceError && <div className="canvasResourceState error">{resourceError}</div>}
-
                 {!resourceLoading && !resourceError && resourceTab === "library" && (
                   <div className="canvasLibraryGrid">
                     {assets.map((asset) => (
@@ -613,19 +699,11 @@ export function CanvasPage({ project, onBack }: Props) {
                     {!assets.length && <div className="canvasResourceState">Sua Biblioteca está vazia.</div>}
                   </div>
                 )}
-
                 {!resourceLoading && !resourceError && resourceTab === "dna" && dna && (
                   <div className="canvasDnaPicker">
                     <button className="canvasDnaCard" type="button" onClick={addDna}>
-                      <span className="canvasDnaThumb">
-                        {dna.identityBoard
-                          ? <img src={dna.identityBoard.url} alt="" />
-                          : <span>◎</span>}
-                      </span>
-                      <div>
-                        <strong>{dna.name}</strong>
-                        <small>DNA canônico · {dna.identityBoard ? "Identity Board conectado" : "sem Identity Board"}</small>
-                      </div>
+                      <span className="canvasDnaThumb">{dna.identityBoard ? <img src={dna.identityBoard.url} alt="" /> : <span>◎</span>}</span>
+                      <div><strong>{dna.name}</strong><small>DNA canônico · {dna.identityBoard ? "Identity Board conectado" : "sem Identity Board"}</small></div>
                       <b>＋</b>
                     </button>
                     <div className="canvasDnaMeta">
@@ -640,13 +718,7 @@ export function CanvasPage({ project, onBack }: Props) {
             )}
           </div>
 
-          <textarea
-            value={state.prompt}
-            onChange={(event) => dispatch({ type: "prompt", value: event.target.value })}
-            placeholder="O que você quer criar?"
-            aria-label="Prompt de criação"
-            rows={1}
-          />
+          <textarea value={state.prompt} onChange={(event) => dispatch({ type: "prompt", value: event.target.value })} placeholder="O que você quer criar?" rows={1} />
 
           <button
             className="canvasSendButton"
@@ -660,7 +732,7 @@ export function CanvasPage({ project, onBack }: Props) {
         {generationError && <div className="canvasGenerationError">{generationError}</div>}
 
         <div className="canvasComposerFooter">
-          <div className="canvasModeSwitch" aria-label="Tipo de geração">
+          <div className="canvasModeSwitch">
             <button className={state.settings.mode === "image" ? "active" : ""} type="button" onClick={() => dispatch({ type: "mode", value: "image" })}>Imagem</button>
             <button className={state.settings.mode === "video" ? "active" : ""} type="button" onClick={() => dispatch({ type: "mode", value: "video" })}>Vídeo</button>
           </div>
@@ -673,49 +745,97 @@ export function CanvasPage({ project, onBack }: Props) {
               onClick={() => {
                 setSettingsOpen((value) => !value);
                 setResourcesOpen(false);
+                setModelMenuOpen(null);
               }}
             >
               {canvasSettingsSummary(state.settings)}
-              <span aria-hidden="true">⌄</span>
+              <span>⌄</span>
             </button>
 
             {settingsOpen && (
-              <div className="canvasSettingsPopover" role="dialog" aria-label="Configurações de criação">
+              <div className="canvasSettingsPopover" role="dialog">
                 <div className="canvasSettingsHead">
-                  <strong>Configurações</strong>
-                  <button type="button" onClick={() => setSettingsOpen(false)} aria-label="Fechar configurações">×</button>
+                  <strong>{state.settings.mode === "image" ? "Imagem" : hasVideoSource ? "Replicar movimento" : "Animar imagem"}</strong>
+                  <button type="button" onClick={() => { setSettingsOpen(false); setModelMenuOpen(null); }}>×</button>
                 </div>
 
                 {state.settings.mode === "image" ? (
                   <>
                     <div className="canvasSettingGroup">
-                      <span>Proporção</span>
-                      <div className="canvasRatioGrid">
-                        {RATIOS.map((ratio) => (
-                          <button
-                            key={ratio.value}
-                            className={state.settings.ratio === ratio.value ? "active" : ""}
-                            type="button"
-                            onClick={() => dispatch({ type: "ratio", value: ratio.value })}
-                          >
-                            <i style={{ width: ratio.width, height: ratio.height }} />
-                            <b>{ratio.value}</b>
-                            <small>{ratio.label}</small>
+                      <span>Modelo</span>
+                      <div className="canvasModelSelect">
+                        <button type="button" className="canvasModelButton" onClick={() => setModelMenuOpen(modelMenuOpen === "image" ? null : "image")}>
+                          <span>{imageModelLabel(state.settings.image.model)}</span><b>⌄</b>
+                        </button>
+                        {modelMenuOpen === "image" && (
+                          <div className="canvasModelMenu">
+                            {IMAGE_MODELS.map((model) => (
+                              <button key={model} type="button" className={state.settings.image.model === model ? "active" : ""} onClick={() => {
+                                dispatch({ type: "imageModel", value: model });
+                                setModelMenuOpen(null);
+                              }}>{imageModelLabel(model)}</button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="canvasSettingGroup">
+                      <span>Qualidade</span>
+                      <div className="canvasSegmented canvasSegmentedThree">
+                        {IMAGE_QUALITIES.map((quality) => (
+                          <button key={quality} className={state.settings.image.quality === quality ? "active" : ""} type="button" onClick={() => dispatch({ type: "imageQuality", value: quality })}>
+                            {quality === "xhigh" ? "XHigh" : quality === "max" ? "Max" : quality[0].toUpperCase() + quality.slice(1)}
                           </button>
                         ))}
                       </div>
                     </div>
 
                     <div className="canvasSettingGroup">
+                      <span>Proporção</span>
+                      <div className="canvasRatioGrid">
+                        {IMAGE_ASPECT_RATIOS.map((ratio) => {
+                          const glyph = ratioGlyph(ratio);
+                          return (
+                            <button key={ratio} className={state.settings.ratio === ratio ? "active" : ""} type="button" onClick={() => dispatch({ type: "ratio", value: ratio })}>
+                              <i style={{ width: glyph.width, height: glyph.height }} />
+                              <b>{ratio}</b>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="canvasSettingGroup">
                       <span>Resolução</span>
                       <div className="canvasSegmented canvasSegmentedThree">
-                        {RESOLUTIONS.map((resolution) => (
-                          <button
-                            key={resolution}
-                            className={state.settings.resolution === resolution ? "active" : ""}
-                            type="button"
-                            onClick={() => dispatch({ type: "resolution", value: resolution })}
-                          >{resolution}</button>
+                        {IMAGE_RESOLUTIONS.map((resolution) => (
+                          <button key={resolution} className={state.settings.resolution === resolution ? "active" : ""} type="button" onClick={() => dispatch({ type: "resolution", value: resolution })}>{resolution}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : hasVideoSource ? (
+                  <>
+                    <div className="canvasSettingGroup">
+                      <span>Modelo</span>
+                      <button className="canvasModelButton fixed" type="button" disabled><span>Kling 3.0 · Motion Control</span></button>
+                    </div>
+                    <div className="canvasSettingGroup">
+                      <span>Resolução</span>
+                      <div className="canvasSegmented canvasSegmentedTwo">
+                        {MOTION_VIDEO_RESOLUTIONS.map((resolution) => (
+                          <button key={resolution} className={state.settings.video.motionResolution === resolution ? "active" : ""} type="button" onClick={() => dispatch({ type: "motionResolution", value: resolution })}>{resolution}</button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="canvasSettingGroup">
+                      <span>Orientação</span>
+                      <div className="canvasSegmented canvasSegmentedTwo">
+                        {MOTION_CHARACTER_ORIENTATIONS.map((orientation) => (
+                          <button key={orientation} className={state.settings.video.characterOrientation === orientation ? "active" : ""} type="button" onClick={() => dispatch({ type: "motionOrientation", value: orientation })}>
+                            {orientation === "image" ? "Seguir imagem" : "Seguir vídeo"}
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -723,65 +843,79 @@ export function CanvasPage({ project, onBack }: Props) {
                 ) : (
                   <>
                     <div className="canvasSettingGroup">
-                      <span>Resolução do vídeo</span>
-                      <div className="canvasSegmented canvasSegmentedTwo">
-                        {(["720p", "1080p"] as const).map((resolution) => (
-                          <button
-                            key={resolution}
-                            className={state.settings.video.resolution === resolution ? "active" : ""}
-                            type="button"
-                            onClick={() => dispatch({ type: "videoResolution", value: resolution })}
-                          >{resolution}</button>
+                      <span>Modelo</span>
+                      <div className="canvasModelSelect">
+                        <button type="button" className="canvasModelButton" onClick={() => setModelMenuOpen(modelMenuOpen === "video" ? null : "video")}>
+                          <span>{imageAnimationModelLabel(state.settings.video.model)}</span><b>⌄</b>
+                        </button>
+                        {modelMenuOpen === "video" && (
+                          <div className="canvasModelMenu">
+                            {IMAGE_ANIMATION_MODELS.map((model) => (
+                              <button key={model} type="button" className={state.settings.video.model === model ? "active" : ""} onClick={() => {
+                                dispatch({ type: "videoModel", value: model as ImageAnimationModel });
+                                setModelMenuOpen(null);
+                              }}>{imageAnimationModelLabel(model)}</button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="canvasSettingGroup">
+                      <span>Resolução</span>
+                      <div className="canvasSegmented canvasSegmentedThree">
+                        {animationResolutions.map((resolution) => (
+                          <button key={resolution} className={state.settings.video.resolution === resolution ? "active" : ""} type="button" onClick={() => dispatch({ type: "videoResolution", value: resolution })}>{resolution}</button>
                         ))}
                       </div>
                     </div>
-
                     <div className="canvasSettingGroup">
                       <span>Duração</span>
-                      <div className="canvasSegmented canvasSegmentedTwo">
-                        {([5, 10] as const).map((duration) => (
-                          <button
-                            key={duration}
-                            className={state.settings.video.durationSeconds === duration ? "active" : ""}
-                            type="button"
-                            onClick={() => dispatch({ type: "videoDuration", value: duration })}
-                          >{duration}s</button>
+                      <div className="canvasDurationGrid">
+                        {animationDurations.map((duration) => (
+                          <button key={duration} className={state.settings.video.durationSeconds === duration ? "active" : ""} type="button" onClick={() => dispatch({ type: "videoDuration", value: duration })}>{duration}s</button>
                         ))}
                       </div>
                     </div>
-
                     <div className="canvasSettingGroup">
                       <span>Movimento</span>
                       <div className="canvasSegmented canvasSegmentedThree">
-                        {([
-                          ["subtle", "Suave"],
-                          ["natural", "Natural"],
-                          ["dynamic", "Dinâmico"],
-                        ] as const).map(([movement, label]) => (
-                          <button
-                            key={movement}
-                            className={state.settings.video.movement === movement ? "active" : ""}
-                            type="button"
-                            onClick={() => dispatch({ type: "videoMovement", value: movement })}
-                          >{label}</button>
+                        {([["subtle","Suave"],["natural","Natural"],["dynamic","Dinâmico"]] as const).map(([movement,label]) => (
+                          <button key={movement} className={state.settings.video.movement === movement ? "active" : ""} type="button" onClick={() => dispatch({ type: "videoMovement", value: movement })}>{label}</button>
                         ))}
+                      </div>
+                    </div>
+                    <div className="canvasSettingGroup">
+                      <span>Proporção</span>
+                      <div className="canvasRatioGrid">
+                        {IMAGE_ANIMATION_ASPECT_RATIOS.map((ratio) => {
+                          const glyph = ratioGlyph(ratio);
+                          return (
+                            <button key={ratio} className={state.settings.video.aspectRatio === ratio ? "active" : ""} type="button" onClick={() => dispatch({ type: "videoAspectRatio", value: ratio })}>
+                              <i style={{ width: glyph.width, height: glyph.height }} /><b>{ratio}</b>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </>
                 )}
 
                 <div className="canvasSettingGroup">
-                  <span>Quantidade</span>
+                  <span>Variações</span>
                   <div className="canvasSegmented">
-                    {([1, 2, 3, 4] as const).map((quantity) => (
-                      <button
-                        key={quantity}
-                        className={state.settings.quantity === quantity ? "active" : ""}
-                        type="button"
-                        onClick={() => dispatch({ type: "quantity", value: quantity })}
-                      >x{quantity}</button>
+                    {([1,2,3,4] as const).map((quantity) => (
+                      <button key={quantity} className={state.settings.quantity === quantity ? "active" : ""} type="button" onClick={() => dispatch({ type: "quantity", value: quantity })}>x{quantity}</button>
                     ))}
                   </div>
+                </div>
+
+                <div className="canvasSettingsFooter">
+                  <div className="canvasCreditEstimate">
+                    {creditEstimate.credits !== null
+                      ? <>Estimado <strong>{formatCredits(creditEstimate.credits)} créditos</strong>{connectedReferenceCount ? ` · ${connectedReferenceCount} ref${connectedReferenceCount === 1 ? "" : "s"} incluída${connectedReferenceCount === 1 ? "" : "s"}` : ""}</>
+                      : creditEstimate.message}
+                  </div>
+                  <button type="button" className="canvasSettingsDone" onClick={() => { setSettingsOpen(false); setModelMenuOpen(null); }}>Pronto</button>
                 </div>
               </div>
             )}
