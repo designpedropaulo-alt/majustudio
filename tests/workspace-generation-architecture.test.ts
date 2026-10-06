@@ -64,6 +64,15 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).toContain("slice(0, 220)");
   });
 
+  it("matches the documented Kling 3.0 Motion Control submit contract", () => {
+    expect(videoProvider).toContain("callback_url:");
+    expect(videoProvider).toContain("/provider-callback/poyo");
+    expect(videoProvider).toContain("poyo_motion_video_too_short");
+    expect(videoProvider).toContain('config.characterOrientation === "image" ? 10 : 30');
+    expect(providerMedia).toContain('post("/provider-callback/poyo"');
+    expect(providerMedia).toContain("status: 204");
+  });
+
   it("surfaces PoYo JSON validation details and supports provider HEAD checks", () => {
     expect(videoProvider).toContain("poyo_video_submit_code_");
     expect(videoProvider).toContain("payload.error_message");
