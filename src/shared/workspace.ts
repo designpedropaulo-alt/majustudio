@@ -218,7 +218,9 @@ export function normalizeWorkspaceSnapshot(value: unknown): WorkspaceSnapshot | 
   const videoSource = rawVideo && typeof rawVideo === "object" ? rawVideo as Record<string, unknown> : {};
   const videoModel = IMAGE_ANIMATION_MODELS.includes(videoSource.model as ImageAnimationModel)
     ? videoSource.model as ImageAnimationModel
-    : "kling-3.0-turbo/standard";
+    : videoSource.resolution === "1080p"
+      ? "kling-3.0-turbo/pro"
+      : "kling-3.0-turbo/standard";
   const requestedVideoResolution = typeof videoSource.resolution === "string" && VIDEO_RESOLUTIONS.has(videoSource.resolution as WorkspaceVideoResolution)
     ? videoSource.resolution as WorkspaceVideoResolution
     : defaultAnimationResolution(videoModel);
