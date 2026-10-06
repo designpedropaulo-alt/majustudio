@@ -4,7 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
-const runtime = fs.readFileSync("src/client/canvas-v42/croqui/connected-runtime.ts", "utf8");
+const runtime = fs.readFileSync("src/client/canvas-v42/croqui/resource-interactions.ts", "utf8");
 
 describe("v42 delegated handler authority", () => {
   it("materializes without legacy fake delegated actions", () => {
