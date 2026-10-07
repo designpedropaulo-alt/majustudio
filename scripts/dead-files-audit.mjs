@@ -9,6 +9,7 @@ const sourceRoots = ["src"];
 const entrypoints = [
   "src/client/main.tsx",
   "src/server/entry.ts",
+  "src/server/provider-media-entry.ts",
 ];
 const sourceExempt = new Set(["src/vite-env.d.ts"]);
 
