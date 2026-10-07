@@ -25,6 +25,7 @@ type RootBindings = AccessBindings & {
   POYO_BASE_URL?: string;
   ENABLE_PAID_IMAGE_PROVIDER?: string;
   ENABLE_PAID_VIDEO_PROVIDER?: string;
+  PROVIDER_MEDIA_ORIGIN?: string;
 };
 
 const root = new Hono<{ Bindings: RootBindings }>();

@@ -1,0 +1,12 @@
+name = "majustudio-media"
+main = "src/server/provider-media-entry.ts"
+compatibility_date = "2026-09-24"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "majustudio-db"
+database_id = "c57f50a7-1c78-4066-99e7-3ae61a93b146"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "majustudio-assets"

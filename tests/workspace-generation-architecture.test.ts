@@ -10,6 +10,9 @@ describe("workspace generation architecture", () => {
   const providerMedia = fs.readFileSync("src/server/provider-media-routes.ts", "utf8");
   const entry = fs.readFileSync("src/server/entry.ts", "utf8");
   const providerMediaMigration = fs.readFileSync("migrations/0036_provider_media_tokens.sql", "utf8");
+  const providerMediaEntry = fs.readFileSync("src/server/provider-media-entry.ts", "utf8");
+  const providerMediaWrangler = fs.readFileSync("wrangler.provider-media.toml", "utf8");
+  const ci = fs.readFileSync(".github/workflows/ci.yml", "utf8");
 
   it("uses provider task ids and request-driven polling instead of long waitUntil work", () => {
     expect(routes).toContain("provider_task_id");
@@ -107,6 +110,17 @@ describe("workspace generation architecture", () => {
     expect(videoProvider).toContain("payload.error_message");
     expect(providerMedia).toContain('on("HEAD", "/provider-media/:token/:filename", providerMediaHead)');
     expect(providerMedia).toContain('"cache-control": "public, max-age=60"');
+  });
+
+  it("uses a separate public Worker for provider media so Cloudflare Access cannot return HTML", () => {
+    expect(routes).toContain("PROVIDER_MEDIA_ORIGIN");
+    expect(routes).toContain("env.PROVIDER_MEDIA_ORIGIN");
+    expect(providerMediaEntry).toContain('providerMediaRoutes');
+    expect(providerMediaEntry).toContain('get("/health"');
+    expect(providerMediaWrangler).toContain('name = "majustudio-media"');
+    expect(providerMediaWrangler).not.toContain("[assets]");
+    expect(ci).toContain("Deploy public provider media gateway");
+    expect(ci).toContain("Public provider media route is still returning HTML");
   });
 
   it("routes provider media through the Worker before SPA asset fallback", () => {

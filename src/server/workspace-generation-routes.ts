@@ -33,6 +33,7 @@ type Bindings = {
   POYO_BASE_URL?: string;
   ENABLE_PAID_IMAGE_PROVIDER?: string;
   ENABLE_PAID_VIDEO_PROVIDER?: string;
+  PROVIDER_MEDIA_ORIGIN?: string;
 };
 
 type WorkspaceRow = { snapshot_json: string };
@@ -342,7 +343,8 @@ async function createProviderMediaUrl(
           : mimeType === "video/x-m4v" ? "m4v"
             : mimeType === "video/mp4" ? "mp4"
               : "bin";
-  return `${origin}/provider-media/${token}/source.${extension}`;
+  const publicOrigin = env.PROVIDER_MEDIA_ORIGIN?.trim().replace(/\/$/, "") || origin;
+  return `${publicOrigin}/provider-media/${token}/source.${extension}`;
 }
 
 async function videoInputFromAsset(
