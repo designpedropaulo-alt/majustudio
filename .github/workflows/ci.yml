@@ -52,6 +52,41 @@ jobs:
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply majustudio-db --remote
 
+      - name: Deploy public provider media gateway
+        run: npx wrangler deploy --config wrangler.provider-media.toml
+
+      - name: Verify public provider media gateway
+        run: |
+          base="https://majustudio-media.designpedropaulo.workers.dev"
+          health_headers="$(mktemp)"
+          health_body="$(mktemp)"
+          status="$(curl --silent --show-error --dump-header "$health_headers" --output "$health_body" --write-out '%{http_code}' "$base/health")"
+          if [ "$status" != "200" ]; then
+            echo "::error::Expected public media gateway health HTTP 200, got $status"
+            cat "$health_headers"
+            exit 1
+          fi
+          if ! grep -qi '^content-type: application/json' "$health_headers"; then
+            echo "::error::Media gateway health did not return JSON"
+            cat "$health_headers"
+            exit 1
+          fi
+          invalid="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          media_headers="$(mktemp)"
+          media_body="$(mktemp)"
+          status="$(curl --silent --show-error --dump-header "$media_headers" --output "$media_body" --write-out '%{http_code}' "$base/provider-media/$invalid/source.png")"
+          if [ "$status" != "404" ]; then
+            echo "::error::Expected invalid public media token HTTP 404, got $status"
+            cat "$media_headers"
+            exit 1
+          fi
+          if grep -qi '^content-type: text/html' "$media_headers"; then
+            echo "::error::Public provider media route is still returning HTML"
+            cat "$media_headers"
+            exit 1
+          fi
+          echo "PASS: provider media gateway is public and bypasses Studio Access"
+
       - name: Deploy production
         run: npm run deploy
 
