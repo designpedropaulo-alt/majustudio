@@ -109,6 +109,13 @@ describe("workspace generation architecture", () => {
     expect(providerMedia).toContain('"cache-control": "public, max-age=60"');
   });
 
+  it("routes provider media through the Worker before SPA asset fallback", () => {
+    const wrangler = fs.readFileSync("wrangler.toml", "utf8");
+    expect(wrangler).toContain('"/provider-media/*"');
+    expect(wrangler).toContain('"/provider-callback/*"');
+    expect(wrangler).toContain('not_found_handling = "single-page-application"');
+  });
+
   it("gives provider media URLs a real file extension and keeps legacy token routes compatible", () => {
     expect(routes).toContain("/provider-media/${token}/source.${extension}");
     expect(providerMedia).toContain('get("/provider-media/:token/:filename", providerMediaGet)');
