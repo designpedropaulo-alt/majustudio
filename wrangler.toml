@@ -12,7 +12,7 @@ ENABLE_PAID_VIDEO_PROVIDER = "true"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/provider-media/*", "/provider-callback/*"]
 
 [[d1_databases]]
 binding = "DB"
