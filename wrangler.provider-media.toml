@@ -1,6 +1,7 @@
 name = "majustudio-media"
 main = "src/server/provider-media-entry.ts"
 compatibility_date = "2026-09-24"
+workers_dev = true
 
 [[d1_databases]]
 binding = "DB"
